@@ -32,13 +32,22 @@ CREATE TABLE IF NOT EXISTS items (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS media (
+  item_id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  hls TEXT NOT NULL,
+  mp4 TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 `
 
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
-  id IN (SELECT item_id FROM scores WHERE score < 30)`
+  id IN (SELECT item_id FROM scores WHERE score < 30),
+  IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, '')`
 
 type item struct {
 	ID            int64
@@ -57,6 +66,14 @@ type item struct {
 	Watch         string // "", later or watched
 	PlaylistItem  string // Its entry in the YouTube playlist.
 	Unlikely      bool   // Whether the reader probably won't like it.
+	Media         media
+}
+
+// media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
+type media struct {
+	Kind          string // "", image or video
+	Width, Height int    // 0 when Redlib doesn't say.
+	HLS, MP4      string
 }
 
 type store struct{ db *sql.DB }
@@ -81,14 +98,25 @@ func (s *store) save(ctx context.Context, items ...item) error {
 	}
 	defer tx.Rollback()
 	for _, i := range items {
-		if _, err := tx.ExecContext(ctx, `
+		var id int64
+		if err := tx.QueryRowContext(ctx, `
 			INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (source, external_id) DO UPDATE SET
 			  title = excluded.title, url = excluded.url, points = excluded.points, comments = excluded.comments,
-			  picture = excluded.picture`,
-			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.Picture, i.At.Unix()); err != nil {
+			  picture = excluded.picture
+			RETURNING id`,
+			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.Picture, i.At.Unix()).Scan(&id); err != nil {
 			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE item_id = ?`, id); err != nil {
+			return err
+		}
+		if m := i.Media; m.Kind != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media (item_id, kind, width, height, hls, mp4) VALUES (?, ?, ?, ?, ?, ?)`,
+				id, m.Kind, m.Width, m.Height, m.HLS, m.MP4); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -119,7 +147,7 @@ func (s *store) list(ctx context.Context, period string, posts []item, missed []
 }
 
 func (s *store) items(ctx context.Context, where string, args ...any) ([]item, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM items WHERE `+where+` ORDER BY at DESC, id DESC`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM items LEFT JOIN media ON item_id = id WHERE `+where+` ORDER BY at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +157,8 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var i item
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
-			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely); err != nil {
+			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely,
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

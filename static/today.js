@@ -1,5 +1,5 @@
-// The pages work without this; it saves votes in place, fades stories as they are opened, fetches
-// summaries and scrolls the filters.
+// The pages work without this; it saves votes in place, fades stories as they are opened, plays
+// videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (!button.dataset.on) return;
@@ -22,8 +22,11 @@ document.addEventListener("submit", async (event) => {
 
 function opened(event) {
   const link = event.button < 2 && event.target.closest("article a[target]");
-  const article = link && link.closest("article");
-  if (!article || article.classList.contains("read")) return;
+  if (link) markRead(link.closest("article"));
+}
+
+function markRead(article) {
+  if (article.classList.contains("read")) return;
   article.classList.add("read");
   fetch(`/item/${article.id}/read`, {
     body: new URLSearchParams({ value: "1" }),
@@ -34,6 +37,62 @@ function opened(event) {
 
 document.addEventListener("click", opened);
 document.addEventListener("auxclick", opened);
+
+// Only one video plays at a time. YouTube's player gives way to its still when another starts.
+let player, still;
+
+function stopOthers(playing) {
+  for (const video of document.querySelectorAll("video")) if (video !== playing) video.pause();
+  player?.replaceWith(still);
+  player = null;
+}
+
+// Media events don't bubble, so this listens on the way down.
+document.addEventListener(
+  "play",
+  (event) => {
+    stopOthers(event.target);
+    markRead(event.target.closest("article"));
+  },
+  true,
+);
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest(".youtube");
+  if (!link || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  stopOthers();
+  still = link;
+  player = document.createElement("iframe");
+  player.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+  player.className = "youtube";
+  // YouTube refuses to play without knowing which site it is on.
+  player.referrerPolicy = "strict-origin-when-cross-origin";
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(link.dataset.video)}?autoplay=1&playsinline=1`;
+  player.title = link.getAttribute("aria-label");
+  link.replaceWith(player);
+  player.focus();
+});
+
+// YouTube sends a tiny grey picture for a video without a large still.
+for (const picture of document.querySelectorAll(".youtube img")) {
+  const check = () => {
+    if (picture.naturalWidth === 120) picture.src = picture.src.replace("hq720", "hqdefault");
+  };
+  picture.addEventListener("load", check);
+  check();
+}
+
+// Reddit's MP4s are silent; the sound is in the HLS source, which not every browser can play.
+document.addEventListener(
+  "loadedmetadata",
+  (event) => {
+    const source = event.target.querySelector('[type="application/vnd.apple.mpegurl"]');
+    if (source && event.target.currentSrc !== source.src)
+      event.target.nextElementSibling.hidden = false;
+  },
+  true,
+);
 
 async function summarise(link) {
   const box = link.closest(".summary");

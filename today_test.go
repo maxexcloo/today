@@ -48,8 +48,16 @@ func TestRedlibPosts(t *testing.T) {
 		t.Errorf("got %+v", posts[1])
 	}
 	var pictures []string
+	var large []media
 	for _, p := range posts[1:] {
 		pictures = append(pictures, p.Picture)
+		large = append(large, p.Media)
+	}
+	if !slices.Equal(large, []media{{}, {Kind: "image", Width: 800, Height: 1024}, {
+		Kind: "video", Width: 1280, Height: 720,
+		HLS: "https://reddit.example/hls/four/HLSPlaylist.m3u8", MP4: "https://reddit.example/vid/four/720.mp4",
+	}, {}, {}}) {
+		t.Errorf("got %+v", large)
 	}
 	if !slices.Equal(pictures, []string{"", "https://reddit.example/img/three.jpg", "https://reddit.example/preview/pre/four.jpg?width=640&s=1", "", ""}) {
 		t.Errorf("got %q", pictures)
@@ -65,6 +73,60 @@ func TestRedlibThread(t *testing.T) {
 	if !strings.Contains(body, `href="https://reddit.example/r/other"`) || strings.Contains(body, "script") {
 		t.Errorf("got %s", body)
 	}
+	if reply := string(thread.Replies[0].Replies[0].Body); !strings.Contains(reply, `src="/media/preview/pre/two.png?s=1"`) {
+		t.Errorf("got %s", reply)
+	}
+}
+
+func TestMediaServesOnlyRedditsMedia(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.Header.Get("Cookie") != "" {
+			t.Error("passed on a cookie")
+		}
+		switch r.URL.Path {
+		case "/img/away.jpg":
+			http.Redirect(w, r, "/settings", http.StatusFound)
+		case "/img/page.jpg":
+			w.Header().Set("Content-Type", "text/html")
+		default:
+			w.Header().Set("Content-Type", "video/mp4")
+			http.ServeContent(w, r, "", time.Unix(1000, 0), strings.NewReader("0123456789"))
+		}
+	}))
+	defer server.Close()
+	handler := (&app{redlib: redlib{url: server.URL}}).handler()
+	get := func(method, path string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, nil)
+		request.Header.Set("Cookie", "secret=1")
+		request.Header.Set("Range", "bytes=2-4")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+
+	got := get(http.MethodGet, "/media/vid/one/720.mp4?s=1")
+	if got.Code != http.StatusPartialContent || got.Body.String() != "234" || got.Header().Get("Content-Range") != "bytes 2-4/10" || !slices.Equal(asked, []string{"/vid/one/720.mp4?s=1"}) {
+		t.Errorf("got %d %q %v, asked for %q", got.Code, got.Body, got.Header(), asked)
+	}
+	asked = nil
+	for _, path := range []string{
+		"/media/settings", "/media/r/example", "/media//example.com/img/a.jpg", "/media/img/", "/media/img/../settings", "/media/img/%2e%2e/settings",
+		"/media/img/..%2fsettings", "/media/img/a%2f..%2f..%2fsettings", "/media/img/%252e%252e/settings", "/media/https://example.com/a.jpg", "/media/img/a.jpg%00",
+	} {
+		if got := get(http.MethodGet, path); got.Code < 300 || len(asked) != 0 {
+			t.Errorf("%s: got %d, asked for %q", path, got.Code, asked)
+		}
+	}
+	if got := get(http.MethodPost, "/media/img/a.jpg"); got.Code != http.StatusMethodNotAllowed || len(asked) != 0 {
+		t.Errorf("POST: got %d, asked for %q", got.Code, asked)
+	}
+	for _, path := range []string{"/media/img/away.jpg", "/media/img/page.jpg"} {
+		if got := get(http.MethodGet, path); got.Code != http.StatusBadGateway {
+			t.Errorf("%s: got %d", path, got.Code)
+		}
+	}
 }
 
 // Fetching an item again must not lose what the reader did with it.
@@ -75,20 +137,21 @@ func TestSaveKeepsReaderState(t *testing.T) {
 	}
 	defer store.db.Close()
 	seen := time.Unix(1000, 0)
-	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "Old", Points: 1, At: seen}); err != nil {
+	video := media{Kind: "video", Width: 1280, Height: 720, MP4: "https://reddit.example/vid/one.mp4"}
+	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "Old", Points: 1, At: seen, Media: media{Kind: "image"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.exec(t.Context(), `UPDATE items SET rating = 1, read = 1, watch = 'later'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "New", Points: 9, At: time.Now()}); err != nil {
+	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "New", Points: 9, At: time.Now(), Media: video}); err != nil {
 		t.Fatal(err)
 	}
 	i, err := store.item(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i.Title != "New" || i.Points != 9 || !i.At.Equal(seen) || i.Rating != 1 || !i.Read || i.Watch != "later" {
+	if i.Title != "New" || i.Points != 9 || !i.At.Equal(seen) || i.Rating != 1 || !i.Read || i.Watch != "later" || i.Media != video {
 		t.Errorf("got %+v", i)
 	}
 }
@@ -258,7 +321,8 @@ func TestLayoutIsRemembered(t *testing.T) {
 	}
 	defer store.db.Close()
 	posts := []item{
-		{Source: "reddit", ExternalID: "1", Title: "One", Section: "one", Picture: "https://reddit.example/img/one.jpg", At: time.Now()},
+		{Source: "reddit", ExternalID: "1", Title: "One", Section: "one", Picture: "https://reddit.example/img/one.jpg", At: time.Now(),
+			Media: media{Kind: "video", Width: 720, Height: 1280, MP4: "https://reddit.example/vid/one.mp4"}},
 		{Source: "reddit", ExternalID: "2", Title: "Two", Section: "two", At: time.Now()},
 	}
 	if err := store.save(t.Context(), posts...); err != nil {
@@ -277,8 +341,13 @@ func TestLayoutIsRemembered(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `<body class="list">`) {
 		t.Error("the list wasn't kept")
 	}
-	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") {
-		t.Error("the list has another subreddit's post or a picture")
+	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") || strings.Contains(page, "<video") {
+		t.Error("the list has another subreddit's post or its media")
+	}
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?source=reddit", nil))
+	if !strings.Contains(response.Body.String(), `<video width="288" height="512"`) {
+		t.Error("the cards have no video in its shape")
 	}
 }
 

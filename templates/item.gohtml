@@ -4,6 +4,7 @@
     <article id="{{.ID}}" class="story">
       {{template "meta" .}}
       <h1><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a></h1>
+      {{if .Large}}{{template "media" .}}{{end}}
       <div class="buttons">
         {{template "votes" .}}{{template "watch" .}}
         {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original Thread</a>{{end}}
