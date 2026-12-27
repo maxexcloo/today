@@ -1,0 +1,17 @@
+[tools]
+go = "latest"
+
+# Development
+[tasks.check]
+depends = ["check:base", "check:go", "test:go"]
+
+[tasks.serve]
+description = "Serve The App On Port 8080"
+run = '''
+mkdir -p data
+DATA_DIR=data go run .
+'''
+
+[tasks."test:go"]
+description = "Run Go Tests"
+run = "go test ./..."

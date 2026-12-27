@@ -1,0 +1,118 @@
+// Today gathers Hacker News, Reddit, YouTube and other feeds into one daily reading page.
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+)
+
+type app struct {
+	client   *http.Client
+	miniflux *miniflux
+	redlib   redlib
+	store    *store
+	youtube  *youtube
+
+	mu     sync.Mutex
+	status map[string]sourceStatus
+}
+
+type sourceStatus struct {
+	Name    string
+	Updated time.Time
+	Failed  bool
+}
+
+func required(name string) string {
+	value := os.Getenv(name)
+	if value == "" {
+		log.Fatalf("%s is required", name)
+	}
+	return strings.TrimRight(value, "/")
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	store, err := openStore(filepath.Join(required("DATA_DIR"), "today.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.db.Close()
+
+	client := &http.Client{Timeout: 45 * time.Second}
+	a := &app{
+		client: client,
+		redlib: redlib{client: client, public: required("REDLIB_PUBLIC_URL"), url: required("REDLIB_URL")},
+		status: map[string]sourceStatus{},
+		store:  store,
+	}
+	go a.poll(ctx, "Hacker News", 5*time.Minute, a.updateHackerNews)
+	go a.poll(ctx, "Reddit", time.Hour, a.updateReddit)
+	if os.Getenv("MINIFLUX_URL") != "" {
+		a.miniflux = &miniflux{client: client, key: required("MINIFLUX_API_KEY"), url: required("MINIFLUX_URL")}
+		go a.poll(ctx, "Feeds", 5*time.Minute, a.updateFeeds)
+	}
+	if os.Getenv("GOOGLE_CLIENT_ID") != "" {
+		a.youtube = newYouTube(required("GOOGLE_CLIENT_ID"), required("GOOGLE_CLIENT_SECRET"), required("PUBLIC_URL"), store)
+		go a.syncYouTube(ctx)
+	}
+
+	address := ":" + cmp.Or(os.Getenv("PORT"), "8080")
+	server := &http.Server{Addr: address, Handler: a.handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		server.Shutdown(shutdown)
+	}()
+	log.Print("Listening on ", address)
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}
+
+// poll runs update now and then at every interval, keeping its outcome for the page's footer.
+func (a *app) poll(ctx context.Context, name string, interval time.Duration, update func(context.Context) error) {
+	for {
+		err := update(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		a.mu.Lock()
+		status := a.status[name]
+		status.Name, status.Failed = name, err != nil
+		if err == nil {
+			status.Updated = time.Now()
+		}
+		a.status[name] = status
+		a.mu.Unlock()
+		if err != nil {
+			log.Printf("%s: %v", name, err)
+		}
+		if !wait(ctx, interval) {
+			return
+		}
+	}
+}
+
+func wait(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}

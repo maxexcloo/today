@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS items (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  discussion_url TEXT NOT NULL,
+  section TEXT NOT NULL,
+  points INTEGER NOT NULL,
+  comments INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  rating INTEGER NOT NULL DEFAULT 0,
+  read INTEGER NOT NULL DEFAULT 0,
+  watch TEXT NOT NULL DEFAULT '',
+  playlist_item_id TEXT NOT NULL DEFAULT '',
+  UNIQUE (source, external_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS items_at ON items (at);
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+`
+
+const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, at, rating, read, watch, playlist_item_id`
+
+type item struct {
+	ID            int64
+	Source        string // feed, hn, reddit or youtube
+	ExternalID    string
+	Title         string
+	URL           string
+	DiscussionURL string
+	Section       string // The subreddit, channel or feed.
+	Points        int
+	Comments      int
+	At            time.Time // When it reached the front page, or was published elsewhere.
+	Rating        int       // -1, 0 or 1
+	Read          bool
+	Watch         string // "", later or watched
+	PlaylistItem  string // Its entry in the YouTube playlist.
+}
+
+type store struct{ db *sql.DB }
+
+func openStore(path string) (*store, error) {
+	query := url.Values{"_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(NORMAL)"}}
+	db, err := sql.Open("sqlite", "file:"+path+"?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(schema); err != nil {
+		return nil, err
+	}
+	return &store{db}, nil
+}
+
+// save adds items, or refreshes what changes on ones already held.
+func (s *store) save(ctx context.Context, items ...item) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, i := range items {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (source, external_id) DO UPDATE SET
+			  title = excluded.title, url = excluded.url, points = excluded.points, comments = excluded.comments`,
+			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.At.Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *store) items(ctx context.Context, where string, args ...any) ([]item, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM items WHERE `+where+` ORDER BY at DESC, id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []item
+	for rows.Next() {
+		var i item
+		var at int64
+		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
+			&i.Comments, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem); err != nil {
+			return nil, err
+		}
+		i.At = time.Unix(at, 0)
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+func (s *store) item(ctx context.Context, id int64) (item, error) {
+	items, err := s.items(ctx, "id = ?", id)
+	if err != nil {
+		return item{}, err
+	}
+	if len(items) == 0 {
+		return item{}, sql.ErrNoRows
+	}
+	return items[0], nil
+}
+
+func (s *store) exec(ctx context.Context, query string, args ...any) error {
+	_, err := s.db.ExecContext(ctx, query, args...)
+	return err
+}
+
+func (s *store) setting(ctx context.Context, name string) (string, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE name = ?`, name).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return value, err
+}
+
+func (s *store) setSetting(ctx context.Context, name, value string) error {
+	return s.exec(ctx, `INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
+}

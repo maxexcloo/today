@@ -1,0 +1,19 @@
+# AGENTS.md
+
+## Scope
+
+A single-user daily reading page: one Go program with server-rendered pages and SQLite. Miniflux
+owns feeds and Redlib owns the subreddit list; read both at runtime rather than copying them here.
+
+## Invariants
+
+- This repository is public: keep subscriptions, ratings, private addresses and captured pages out
+  of it. Files in `testdata/` are made up.
+- The app has no sign-in of its own and must stay behind one.
+- Pass every comment or post body through `clean` before it reaches a page.
+- Fetching an item again must never change what the reader did with it.
+- Keep the browser side to plain CSS and JavaScript without a build step.
+
+## Verification
+
+Run `mise run check`, then look at the page at desktop and phone widths.

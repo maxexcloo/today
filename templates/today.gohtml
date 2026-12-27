@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Today</title>
+    <link rel="icon" href="/static/icon.svg" />
+    <link rel="stylesheet" href="/static/today.css" />
+    <script src="/static/today.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1><a href="/">Today</a></h1>
+      <nav aria-label="Sources">
+        {{range .Sources}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+      </nav>
+      {{if ne .View.Source "later"}}
+        <div class="filters">
+          {{range .Filters}}
+            <span class="choices">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</span>
+          {{end}}
+        </div>
+      {{end}}
+      {{if .Connect}}
+        <form method="post" action="/youtube/connect">
+          <button>Connect YouTube</button> Adds your subscriptions and syncs Watch Later to a playlist.
+        </form>
+      {{end}}
+    </header>
+    <main>
+      {{range .Days}}
+        <section>
+          <h2>{{.Title}} <small>{{len .Items}}</small></h2>
+          {{range .Items}}{{template "item" .}}{{else}}<p class="empty">Nothing here yet.</p>{{end}}
+        </section>
+      {{end}}
+      {{with .Older}}<p><a class="older" href="{{.}}">Earlier Days</a></p>{{end}}
+    </main>
+    <footer>
+      {{range .Status}}
+        <span {{if .Failed}}class="failed"{{end}}>{{.Name}}: {{if .Failed}}update failed{{if not .Updated.IsZero}}, last worked {{ago .Updated}} ago{{end}}{{else}}updated {{ago .Updated}} ago{{end}}</span>
+      {{end}}
+    </footer>
+    <p id="message" role="status" hidden></p>
+  </body>
+</html>
+
+{{define "item"}}
+  <article class="{{.Source}}{{if .Read}} read{{end}}" data-id="{{.ID}}">
+    <div class="counts">
+      {{if or (eq .Source "hn") (eq .Source "reddit")}}
+        <button class="comments" aria-expanded="false" aria-label="{{.Comments}} comments" title="Comments">💬 {{.Comments}}</button>
+        <span class="points" title="Points">{{.Points}}</span>
+      {{else if .Video}}
+        <img src="https://i.ytimg.com/vi/{{.Video}}/default.jpg" alt="" loading="lazy" />
+      {{end}}
+    </div>
+    <div class="story">
+      <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
+      <p>
+        <span class="source">{{if eq .Source "hn"}}Hacker News{{else if eq .Source "reddit"}}r/{{.Section}}{{else}}{{.Section}}{{end}}</span>
+        {{if ne .URL .DiscussionURL}}{{if ne .Source "youtube"}}<span>{{domain .URL}}</span>{{end}}{{end}}
+        <time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>
+        {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Discussion</a>{{end}}
+      </p>
+    </div>
+    <div class="actions">
+      {{if .Video}}
+        <button data-field="watch" data-value="later" aria-pressed="{{eq .Watch "later"}}">Later</button>
+        <button data-field="watch" data-value="watched" aria-pressed="{{eq .Watch "watched"}}">Watched</button>
+      {{end}}
+      <button data-field="rating" data-value="1" aria-pressed="{{eq .Rating 1}}" aria-label="Like" title="Like">👍</button>
+      <button data-field="rating" data-value="-1" aria-pressed="{{eq .Rating -1}}" aria-label="Dislike" title="Dislike">👎</button>
+    </div>
+  </article>
+{{end}}
