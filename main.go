@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -20,7 +21,9 @@ import (
 type app struct {
 	ai       *ai
 	client   *http.Client
+	karakeep *karakeep
 	miniflux *miniflux
+	pages    *template.Template
 	redlib   redlib
 	store    *store
 	youtube  *youtube
@@ -62,6 +65,10 @@ func main() {
 	}
 	go a.poll(ctx, "Hacker News", 5*time.Minute, a.updateHackerNews)
 	go a.poll(ctx, "Reddit", time.Hour, a.updateReddit)
+	if os.Getenv("KARAKEEP_URL") != "" {
+		a.karakeep = newKarakeep(client, required("KARAKEEP_API_KEY"), required("KARAKEEP_URL"))
+		go a.syncKarakeep(ctx)
+	}
 	if os.Getenv("MINIFLUX_URL") != "" {
 		a.miniflux = &miniflux{client: client, key: required("MINIFLUX_API_KEY"), url: required("MINIFLUX_URL")}
 		go a.poll(ctx, "Feeds", 5*time.Minute, a.updateFeeds)

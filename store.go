@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+CREATE TABLE IF NOT EXISTS bookmarks (
+  item_id INTEGER PRIMARY KEY,
+  wanted INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  bookmark_id TEXT NOT NULL DEFAULT '',
+  created INTEGER NOT NULL DEFAULT 0
+) STRICT;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS media (
   item_id INTEGER PRIMARY KEY,
@@ -47,7 +54,10 @@ CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTE
 
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
   id IN (SELECT item_id FROM scores WHERE score < 30),
-  IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, '')`
+  IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
+  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)`
+
+const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
 type item struct {
 	ID            int64
@@ -66,6 +76,7 @@ type item struct {
 	Watch         string // "", later or watched
 	PlaylistItem  string // Its entry in the YouTube playlist.
 	Unlikely      bool   // Whether the reader probably won't like it.
+	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
 	Media         media
 }
 
@@ -158,7 +169,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4); err != nil {
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

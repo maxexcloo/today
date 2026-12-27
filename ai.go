@@ -73,6 +73,7 @@ var signals = []struct{ kind, meaning, where string }{
 	{"disliked", "strong negative", "rating = -1"},
 	{"liked", "strong positive", "rating = 1"},
 	{"saved to watch or watched", "positive", "watch != ''"},
+	{"bookmarked", "positive", isBookmarked},
 	{"opened", "weak positive", "read = 1"},
 }
 
@@ -110,7 +111,7 @@ func (a *app) updateScores(ctx context.Context) error {
 	if err != nil || total < minExamples {
 		return err
 	}
-	unscored, err := a.store.items(ctx, "at > ? AND rating = 0 AND watch = '' AND read = 0 AND id NOT IN (SELECT item_id FROM scores)", time.Now().Add(-48*time.Hour).Unix())
+	unscored, err := a.store.items(ctx, "at > ? AND rating = 0 AND watch = '' AND read = 0 AND NOT "+isBookmarked+" AND id NOT IN (SELECT item_id FROM scores)", time.Now().Add(-48*time.Hour).Unix())
 	if err != nil {
 		return err
 	}
@@ -170,7 +171,7 @@ func parseScores(reply string, batch []item) (map[int64]int, error) {
 // sink splits a day's unlikely items from the rest, keeping the order within each group.
 func sink(items []item) (likely, unlikely []item) {
 	for _, i := range items {
-		if i.Unlikely && i.Rating != 1 && i.Watch == "" {
+		if i.Unlikely && i.Rating != 1 && i.Watch == "" && i.Bookmarked == 0 {
 			unlikely = append(unlikely, i)
 		} else {
 			likely = append(likely, i)

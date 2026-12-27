@@ -13,10 +13,12 @@ person to host themselves.
   play videos in place. YouTube's player loads only when you press play.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
-- **Watch Later:** saved videos go to a private YouTube playlist called Today, and
+- **Bookmarked:** stories, videos and feed entries you bookmark go to
+  [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it.
+- **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched.
-- **Ranking:** an AI model learns from what you like, dislike, open, watch and save to
-  watch later. Stories you probably won't like sort lower in their day or longer period;
+- **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark
+  and keep for later. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
@@ -31,6 +33,7 @@ something that signs people in**: the app has no sign-in of its own.
 | `DATA_DIR`                                 | Where the database lives                                                |
 | `REDLIB_URL`                               | [Redlib](https://github.com/redlib-org/redlib), as the app reaches it   |
 | `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                           |
+| `KARAKEEP_URL`, `KARAKEEP_API_KEY`         | Optional: [Karakeep](https://karakeep.app) 0.31 or later, for bookmarks |
 | `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                               |
 | `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries           |
@@ -51,7 +54,7 @@ subreddit that had no posts among them.
 ### AI
 
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
-then from videos watched or saved for later, and a little from stories opened; not opening
+then from bookmarks and videos watched or kept for later, and a little from stories opened; not opening
 one means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories; summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are off.

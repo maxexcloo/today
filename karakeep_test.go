@@ -1,0 +1,174 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// testKarakeep holds bookmarks by ID, and answers as a proxy does while it is down.
+type testKarakeep struct {
+	bookmarks map[string]string
+	down      bool
+}
+
+func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/api/v1/bookmarks/")
+	switch {
+	case k.down:
+		http.NotFound(w, r)
+	case r.Header.Get("Authorization") != "Bearer key":
+		w.WriteHeader(http.StatusUnauthorized)
+	case id == "check-url":
+		var held any
+		for id, link := range k.bookmarks {
+			if link == r.FormValue("url") {
+				held = id
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"bookmarkId": held})
+	case r.Method == http.MethodPost:
+		var added struct{ Type, Title, URL string }
+		json.NewDecoder(r.Body).Decode(&added)
+		if added.Type != "link" || added.Title == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		k.bookmarks["new"] = added.URL
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"id": "new", "alreadyExists": false})
+	case r.Method == http.MethodDelete && k.bookmarks[id] != "":
+		delete(k.bookmarks, id)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestBookmarks(t *testing.T) {
+	const link = "https://example.com/story?a=1&b=2"
+	setup := func(t *testing.T) (*testKarakeep, *app, func(id, value string), func(wantError bool)) {
+		store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { store.db.Close() })
+		// Two sources have the same link.
+		if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "A story", URL: link, At: time.Now()},
+			item{Source: "feed", ExternalID: "1", Title: "A story", URL: link, At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		fake := &testKarakeep{bookmarks: map[string]string{}}
+		server := httptest.NewServer(fake)
+		t.Cleanup(server.Close)
+		a := &app{karakeep: newKarakeep(server.Client(), "key", server.URL), store: store}
+		handler := a.handler()
+		press := func(id, value string) {
+			t.Helper()
+			request := httptest.NewRequest(http.MethodPost, "/item/"+id+"/bookmark", strings.NewReader(url.Values{"value": {value}}.Encode()))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusSeeOther {
+				t.Fatalf("got %d", response.Code)
+			}
+		}
+		sync := func(wantError bool) {
+			t.Helper()
+			if err := a.syncBookmarks(t.Context()); (err != nil) != wantError {
+				t.Fatalf("got %v", err)
+			}
+		}
+		return fake, a, press, sync
+	}
+
+	t.Run("added then deleted", func(t *testing.T) {
+		fake, a, press, sync := setup(t)
+		press("1", "1")
+		sync(false)
+		if items, err := a.bookmarked(t.Context()); err != nil || len(items) != 1 || fake.bookmarks["new"] != link {
+			t.Errorf("got %v, %v and %v", items, err, fake.bookmarks)
+		}
+		press("1", "0")
+		sync(false)
+		if items, err := a.bookmarked(t.Context()); err != nil || len(items) != 0 || len(fake.bookmarks) != 0 {
+			t.Errorf("got %v, %v and %v", items, err, fake.bookmarks)
+		}
+	})
+
+	t.Run("already in Karakeep", func(t *testing.T) {
+		fake, _, press, sync := setup(t)
+		fake.bookmarks["old"] = link
+		press("1", "1")
+		sync(false)
+		press("1", "0")
+		sync(false)
+		if len(fake.bookmarks) != 1 || fake.bookmarks["old"] != link {
+			t.Errorf("got %v", fake.bookmarks)
+		}
+	})
+
+	t.Run("deleted in Karakeep", func(t *testing.T) {
+		fake, _, press, sync := setup(t)
+		press("1", "1")
+		sync(false)
+		clear(fake.bookmarks)
+		press("1", "0")
+		sync(false)
+		press("1", "1")
+		sync(false)
+		if len(fake.bookmarks) != 1 {
+			t.Errorf("got %v", fake.bookmarks)
+		}
+	})
+
+	t.Run("shared by two items", func(t *testing.T) {
+		fake, _, press, sync := setup(t)
+		press("1", "1")
+		sync(false)
+		press("2", "1")
+		sync(false)
+		press("1", "0")
+		sync(false)
+		if len(fake.bookmarks) != 1 {
+			t.Error("deleted while the other item needs it")
+		}
+		press("2", "0")
+		sync(false)
+		if len(fake.bookmarks) != 0 {
+			t.Errorf("got %v", fake.bookmarks)
+		}
+	})
+
+	t.Run("Karakeep is down", func(t *testing.T) {
+		fake, a, press, sync := setup(t)
+		fake.down = true
+		press("1", "1")
+		sync(true)
+		if items, _ := a.bookmarked(t.Context()); len(items) != 1 {
+			t.Error("the choice was lost")
+		}
+		press("1", "0")
+		sync(false) // Nothing was added.
+		press("1", "1")
+		sync(true)
+		fake.down = false
+		sync(false)
+		if len(fake.bookmarks) != 1 {
+			t.Fatalf("got %v", fake.bookmarks)
+		}
+		fake.down = true
+		press("1", "0")
+		sync(true)
+		fake.down = false
+		sync(false)
+		if len(fake.bookmarks) != 0 {
+			t.Errorf("got %v", fake.bookmarks)
+		}
+	})
+}
