@@ -8,8 +8,8 @@ person to host themselves.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
-- **Ranking:** an AI model compares new stories with your likes and dislikes. Ones you
-  probably won't like sort lower in their day; nothing is hidden.
+- **Ranking:** an AI model learns from what you like, dislike, open, watch and save to
+  watch later. Stories you probably won't like sort lower in their day; nothing is hidden.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -35,8 +35,10 @@ Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`
 
 ### AI
 
-Ranking starts after five votes. It sends the titles, sources and sections of up to 40
-likes, 40 dislikes and the last two days' new stories; summaries send the story's title and
+Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
+then from videos watched or saved for later, and a little from stories opened; not opening
+one means nothing. It sends the titles, sources and sections of up to 40 stories of each
+kind and of the last two days' new stories; summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are off.
 
 ### YouTube

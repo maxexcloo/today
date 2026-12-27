@@ -107,7 +107,7 @@ func TestChooseRanksEachSourceWithinItself(t *testing.T) {
 }
 
 func TestSinkMovesUnlikelyItemsLowerWithoutLosingAny(t *testing.T) {
-	items := []item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5}}
+	items := []item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}}
 	sink(items)
 	var order []int64
 	for _, i := range items {
@@ -115,6 +115,34 @@ func TestSinkMovesUnlikelyItemsLowerWithoutLosingAny(t *testing.T) {
 	}
 	if !slices.Equal(order, []int64{2, 3, 5, 1, 4}) {
 		t.Errorf("got %v", order)
+	}
+}
+
+func TestExamplesUseTheStrongestSignal(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	for n := range 50 {
+		if err := store.save(t.Context(), item{Source: "hn", ExternalID: fmt.Sprint(n), Title: "A story", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.exec(t.Context(), `UPDATE items SET read = id != 50, rating = CASE id WHEN 1 THEN -1 WHEN 2 THEN 1 ELSE 0 END,
+		watch = CASE WHEN id IN (1, 3) THEN 'later' ELSE '' END`); err != nil {
+		t.Fatal(err)
+	}
+	examples, total, err := (&app{store: store}).examples(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counts []int
+	for _, e := range examples {
+		counts = append(counts, len(e.Stories))
+	}
+	if !slices.Equal(counts, []int{1, 1, 1, maxExamples}) || total != maxExamples+3 {
+		t.Errorf("got %v, %d in total", counts, total)
 	}
 }
 
