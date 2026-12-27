@@ -20,16 +20,16 @@ import (
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.today)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
-	mux.HandleFunc("GET /items/{id}/comments", a.comments)
-	mux.HandleFunc("POST /items/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
-	mux.HandleFunc("POST /items/{id}/read", a.change("read", map[string]any{"1": 1}))
-	mux.HandleFunc("POST /items/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
+	mux.HandleFunc("GET /item/{id}", a.discussion)
+	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
+	mux.HandleFunc("POST /item/{id}/read", a.change("read", map[string]any{"1": 1}))
+	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
 	mux.Handle("GET /static/", http.FileServerFS(files))
 	if a.youtube != nil {
 		mux.HandleFunc("POST /youtube/connect", a.youtube.connect)
@@ -38,7 +38,7 @@ func (a *app) handler() http.Handler {
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; img-src 'self' https:")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
 	})
@@ -61,6 +61,8 @@ type view struct {
 	Unread bool
 }
 
+const pageSize = 100
+
 // With is this view's address with one choice changed, back at today.
 func (v view) With(name, value string) string {
 	query := url.Values{}
@@ -80,9 +82,11 @@ func (v view) With(name, value string) string {
 	return "/?" + query.Encode()
 }
 
-type day struct {
-	Title string
-	Items []item
+// row is an item in a list, numbered, under a heading when it starts a day.
+type row struct {
+	item
+	Heading string
+	Number  int
 }
 
 type option struct {
@@ -112,7 +116,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		last = parsed
 	}
 
-	var days []day
+	var rows []row
 	older := ""
 	if v.Source == "later" {
 		items, err := a.store.items(r.Context(), "watch = 'later'")
@@ -120,7 +124,9 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		days = []day{{"Watch Later", items}}
+		for n, i := range items {
+			rows = append(rows, row{item: i, Number: n + 1})
+		}
 	} else {
 		for n := range 2 {
 			start := last.AddDate(0, 0, -n)
@@ -129,20 +135,28 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 				fail(w, err)
 				return
 			}
-			days = append(days, day{start.Format("Monday, 2 January"), v.choose(items)})
+			heading := start.Format("Monday, 2 January")
+			for n, i := range v.choose(items) {
+				rows = append(rows, row{i, heading, n + 1})
+				heading = ""
+			}
 		}
 		older = v.With("day", last.AddDate(0, 0, -2).Format(time.DateOnly))
 	}
+	page, _ := strconv.Atoi(query.Get("p"))
+	first := min(max(page-1, 0)*pageSize, len(rows))
+	more := older
+	if first+pageSize < len(rows) {
+		query.Set("p", strconv.Itoa(max(page, 1)+1))
+		more = "/?" + query.Encode()
+	}
+	rows = rows[first:min(first+pageSize, len(rows))]
 
-	sources := []string{"Everything", "", "Hacker News", "hn", "Reddit", "reddit", "YouTube", "youtube"}
+	sources := []string{"all", "", "hacker news", "hn", "reddit", "reddit", "youtube", "youtube"}
 	if a.miniflux != nil {
-		sources = append(sources, "Feeds", "feed")
+		sources = append(sources, "feeds", "feed")
 	}
-	sources = append(sources, "Watch Later", "later")
-	unread := ""
-	if v.Unread {
-		unread = "1"
-	}
+	sources = append(sources, "watch later", "later")
 	a.mu.Lock()
 	var status []sourceStatus
 	for _, s := range a.status {
@@ -152,15 +166,12 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	render(w, "today.gohtml", map[string]any{
 		"Connect": a.youtube != nil && !a.youtube.connected(r.Context()),
-		"Days":    days,
-		"Filters": [][]option{
-			v.options("top", v.Top, "All", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
-			v.options("sort", v.Sort, "Newest", "", "Highest", "top"),
-			v.options("unread", unread, "Read & Unread", "", "Unread", "1"),
-		},
-		"Older":   older,
+		"More":    more,
+		"Rows":    rows,
+		"Sorts":   v.options("sort", v.Sort, "newest", "", "highest", "top"),
 		"Sources": v.options("source", v.Source, sources...),
 		"Status":  status,
+		"Tops":    v.options("top", v.Top, "all", "", "top 10", "10", "top 20", "20", "top 50%", "half"),
 		"View":    v,
 	})
 }
@@ -206,25 +217,30 @@ func (v view) choose(items []item) []item {
 	return chosen
 }
 
-func (a *app) comments(w http.ResponseWriter, r *http.Request) {
+func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	i, err := a.store.item(r.Context(), id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if i.Source != "hn" && i.Source != "reddit" {
-		http.NotFound(w, r)
+	var discussion thread
+	failed := false
+	if i.Discussed() {
+		if discussion, err = a.thread(r.Context(), i); err != nil {
+			log.Printf("Comments: %v", err)
+			failed = true
+		}
+	}
+	if err := a.store.exec(r.Context(), `UPDATE items SET read = 1 WHERE id = ?`, id); err != nil {
+		fail(w, err)
 		return
 	}
-	discussion, err := a.thread(r.Context(), i)
-	if err != nil {
-		log.Printf("Comments: %v", err)
-		http.Error(w, "The comments didn't load. Try again shortly.", http.StatusBadGateway)
-		return
-	}
-	render(w, "comments.gohtml", discussion)
+	render(w, "item.gohtml", map[string]any{"Failed": failed, "Row": row{item: i}, "Thread": discussion})
 }
+
+// Discussed is whether the item's comments can be shown here.
+func (i item) Discussed() bool { return i.Source == "hn" || i.Source == "reddit" }
 
 // change sets one of an item's columns to the posted value.
 func (a *app) change(column string, values map[string]any) http.HandlerFunc {
@@ -256,7 +272,16 @@ func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 				}
 			}()
 		}
-		w.WriteHeader(http.StatusNoContent)
+		// The page's script changes the button itself; without it, go back to the same row.
+		if r.Header.Get("Sec-Fetch-Dest") == "empty" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		back := "/"
+		if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host {
+			back = from.RequestURI()
+		}
+		http.Redirect(w, r, back+"#"+itoa(id), http.StatusSeeOther)
 	}
 }
 
@@ -269,17 +294,21 @@ func render(w http.ResponseWriter, name string, data any) {
 
 func ago(t time.Time) string {
 	d := time.Since(t)
+	unit, n := "day", int(d.Hours()/24)
 	switch {
-	case t.IsZero():
-		return ""
-	case d < 2*time.Minute:
-		return "1m"
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
+		unit, n = "minute", max(1, int(d.Minutes()))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
+		unit, n = "hour", int(d.Hours())
 	}
-	return fmt.Sprintf("%dd", int(d.Hours()/24))
+	return plural(n, unit) + " ago"
+}
+
+func plural(n int, unit string) string {
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
 }
 
 func domain(address string) string {

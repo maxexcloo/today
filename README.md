@@ -5,7 +5,7 @@ person to host themselves.
 
 - **By Day:** every Hacker News front page story and each subreddit's top posts, with
   top 10, 20 and 50% filters ranked within each source.
-- **Comments:** Hacker News and Reddit threads open on the page.
+- **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
 - **Likes & Dislikes:** kept for ranking stories later.
