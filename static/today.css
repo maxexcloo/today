@@ -462,6 +462,11 @@ main > h2:first-child {
   color: #ffffff;
 }
 
+/* Bookmark becomes Bookmarked. */
+[aria-pressed="false"] .ed {
+  display: none;
+}
+
 .line {
   display: grid;
   gap: 0 5px;
@@ -661,8 +666,22 @@ pre {
 
   .buttons a,
   .buttons button {
+    align-content: center;
     font-size: 13px;
-    padding: 10px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 6px;
+  }
+
+  .buttons,
+  .buttons form {
+    gap: 4px;
+  }
+
+  /* Only the arrows fit beside a video's other buttons. */
+  .buttons .votes span {
+    clip-path: inset(50%);
+    position: absolute;
   }
 
   .silent a {
@@ -686,7 +705,18 @@ pre {
   .details a,
   .details button {
     display: inline-block;
-    padding: 9px 0;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 12px 0;
+  }
+
+  /* The buttons have a row of their own. */
+  .details > span {
+    flex-basis: 100%;
+  }
+
+  .details > span + *::before {
+    display: none;
   }
 
   .comment summary {

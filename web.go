@@ -22,9 +22,10 @@ const font = "inter-4.1.woff2"
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "local": local, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "karakeep": func() bool { return false }, "local": local, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
+	a.pages = template.Must(pages.Clone()).Funcs(template.FuncMap{"karakeep": func() bool { return a.karakeep != nil }})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.today)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
@@ -32,6 +33,9 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
 	mux.HandleFunc("POST /item/{id}/read", a.change("read", map[string]any{"1": 1}))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
+	if a.karakeep != nil {
+		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
+	}
 	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
 	if a.ai != nil {
 		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
@@ -68,7 +72,7 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	Period string // "" for days, or one of the longer periods on Reddit
 	Sort   string // "" for the source's default, top, or new on Reddit
-	Source string // A source, or later
+	Source string // A source, bookmarked or later
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
@@ -110,7 +114,7 @@ type card struct {
 	Number int
 }
 
-// group is a run of a day's cards, a longer period's, or of Watch Later's, under a heading when it is the first there.
+// group is a run of a day's cards, a longer period's, Bookmarked's or Later's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
 	Unlikely     bool
@@ -262,7 +266,14 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Watch Later", Cards: cards(items, 1)})
+		groups = append(groups, group{day: "Later", Cards: cards(items, 1)})
+	} else if v.Source == "bookmarked" && a.karakeep != nil {
+		items, err := a.bookmarked(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{day: "Bookmarked", Cards: cards(items, 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
 			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
@@ -306,20 +317,21 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
-	render(w, "today.gohtml", map[string]any{
-		"Connect": (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
-		"Groups":  groups,
-		"Layout":  layout(r),
-		"Later":   v.Source == "later",
-		"More":    more,
-		"Other":   otherLayout(r),
-		"Periods": v.options("period", v.Period, periods...),
-		"Places":  places,
-		"Sorts":   v.options("sort", v.Sort, sorts...),
-		"Status":  status,
-		"Title":   "Today",
-		"Tops":    v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
-		"View":    v,
+	a.render(w, "today.gohtml", map[string]any{
+		"Bookmarked": v.Source == "bookmarked",
+		"Connect":    (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
+		"Groups":     groups,
+		"Layout":     layout(r),
+		"Later":      v.Source == "later",
+		"More":       more,
+		"Other":      otherLayout(r),
+		"Periods":    v.options("period", v.Period, periods...),
+		"Places":     places,
+		"Sorts":      v.options("sort", v.Sort, sorts...),
+		"Status":     status,
+		"Title":      "Today",
+		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
+		"View":       v,
 	})
 }
 
@@ -441,7 +453,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			fail(w, err)
 			return
 		}
-		render(w, "item.gohtml", map[string]any{
+		a.render(w, "item.gohtml", map[string]any{
 			"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": i, "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
 			"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
 		})
@@ -481,22 +493,27 @@ func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 				}
 			}()
 		}
-		// The page's script changes the button itself; without it, go back to the same row.
-		if r.Header.Get("Sec-Fetch-Dest") == "empty" {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		back := "/"
-		if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host {
-			back = from.RequestURI()
-		}
-		http.Redirect(w, r, back+"#"+itoa(id), http.StatusSeeOther)
+		changed(w, r, id)
 	}
 }
 
-func render(w http.ResponseWriter, name string, data any) {
+// changed answers a button. The page's script changes the button itself; without it, go back to
+// the same row.
+func changed(w http.ResponseWriter, r *http.Request, id int64) {
+	if r.Header.Get("Sec-Fetch-Dest") == "empty" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	back := "/"
+	if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host {
+		back = from.RequestURI()
+	}
+	http.Redirect(w, r, back+"#"+itoa(id), http.StatusSeeOther)
+}
+
+func (a *app) render(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := pages.ExecuteTemplate(w, name, data); err != nil {
+	if err := a.pages.ExecuteTemplate(w, name, data); err != nil {
 		log.Print(err)
 	}
 }

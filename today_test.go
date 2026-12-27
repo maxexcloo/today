@@ -254,14 +254,14 @@ func TestFailedFetchKeepsAPeriodsPosts(t *testing.T) {
 }
 
 func TestSinkSplitsUnlikelyItemsWithoutLosingAny(t *testing.T) {
-	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}})
+	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}, {ID: 6, Unlikely: true, Bookmarked: 1}})
 	ids := func(items []item) (ids []int64) {
 		for _, i := range items {
 			ids = append(ids, i.ID)
 		}
 		return ids
 	}
-	if !slices.Equal(ids(likely), []int64{2, 3, 5}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
+	if !slices.Equal(ids(likely), []int64{2, 3, 5, 6}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
 		t.Errorf("got %v and %v", ids(likely), ids(unlikely))
 	}
 }
@@ -366,6 +366,9 @@ func TestExamplesUseTheStrongestSignal(t *testing.T) {
 		watch = CASE WHEN id IN (1, 3) THEN 'later' ELSE '' END`); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.exec(t.Context(), `INSERT INTO bookmarks (item_id, wanted, at) VALUES (2, 1, 1), (4, 1, 1), (5, 0, 1)`); err != nil {
+		t.Fatal(err)
+	}
 	examples, total, err := (&app{store: store}).examples(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -374,7 +377,7 @@ func TestExamplesUseTheStrongestSignal(t *testing.T) {
 	for _, e := range examples {
 		counts = append(counts, len(e.Stories))
 	}
-	if !slices.Equal(counts, []int{1, 1, 1, maxExamples}) || total != maxExamples+3 {
+	if !slices.Equal(counts, []int{1, 1, 1, 1, maxExamples}) || total != maxExamples+4 {
 		t.Errorf("got %v, %d in total", counts, total)
 	}
 }
