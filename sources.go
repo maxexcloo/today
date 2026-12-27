@@ -261,31 +261,64 @@ func (r redlib) posts(page *html.Node) []item {
 			continue
 		}
 		i.At = at
-		i.Picture = r.picture(post)
+		i.Picture, i.Media = r.media(post)
 		items = append(items, i)
 	}
 	return items
 }
 
-// picture is the address of a post's picture or video still. Posts marked NSFW or spoiler, and
-// pictures Redlib doesn't serve itself, have none.
-func (r redlib) picture(post *html.Node) string {
+// media is a post's picture or video still, and what to show large. Posts marked NSFW or spoiler,
+// and media Redlib doesn't serve itself, have none.
+func (r redlib) media(post *html.Node) (picture string, large media) {
 	if title := find(post, class("post_title")); find(title, class("nsfw")) != nil || find(title, class("spoiler")) != nil {
+		return "", media{}
+	}
+	address := func(n *html.Node, name string) string {
+		if path := attribute(n, name); strings.HasPrefix(path, "/") {
+			return r.public + path
+		}
 		return ""
 	}
-	media := find(post, class("post_media_content"))
-	if media == nil {
-		media = find(post, class("post_thumbnail"))
+	element := func(n *html.Node, name string) *html.Node {
+		return find(n, func(n *html.Node) bool { return n.Data == name })
 	}
-	path := attribute(find(media, func(n *html.Node) bool { return n.Data == "img" }), "src")
-	if video := find(media, func(n *html.Node) bool { return n.Data == "video" }); video != nil {
-		path = attribute(video, "poster")
+	content := find(post, class("post_media_content"))
+	if content == nil {
+		return address(element(find(post, class("post_thumbnail")), "img"), "src"), media{}
 	}
-	if !strings.HasPrefix(path, "/") {
-		return ""
+	if video := element(content, "video"); video != nil {
+		large = media{Width: pixels(video, "width"), Height: pixels(video, "height"), MP4: address(video, "src")}
+		for source := range matches(video, func(n *html.Node) bool { return n.Data == "source" }) {
+			if attribute(source, "type") == "video/mp4" {
+				large.MP4 = address(source, "src")
+			} else {
+				large.HLS = address(source, "src")
+			}
+		}
+		if large.HLS != "" || large.MP4 != "" {
+			large.Kind = "video"
+		}
+		return address(video, "poster"), large
 	}
-	return r.public + path
+	picture = address(element(content, "img"), "src")
+	if picture != "" {
+		svg := element(content, "svg")
+		large = media{Kind: "image", Width: pixels(svg, "width"), Height: pixels(svg, "height")}
+	}
+	return picture, large
 }
+
+// pixels reads a size such as 640 or 640px; others, such as 100%, are 0.
+func pixels(n *html.Node, name string) int {
+	size, _ := strconv.Atoi(strings.TrimSuffix(attribute(n, name), "px"))
+	return size
+}
+
+const tallest = 512
+
+// ShownWidth and ShownHeight keep the shape of media with a known size within the tallest shown.
+func (m media) ShownWidth() int  { return m.Width * m.ShownHeight() / m.Height }
+func (m media) ShownHeight() int { return min(m.Height, tallest) }
 
 // number reads the leading digits of a count such as "418 comments"; hidden scores are 0.
 func number(s string) int {
@@ -356,13 +389,8 @@ func (a *app) updateFeeds(ctx context.Context) error {
 	}
 }
 
-// Image is the picture to show with an item, if there is one.
-func (i item) Image() string {
-	if video := i.Video(); i.Source == "youtube" && video != "" {
-		return "https://i.ytimg.com/vi/" + url.PathEscape(video) + "/mqdefault.jpg"
-	}
-	return i.Picture
-}
+// Large is whether the item's picture or video is shown large.
+func (i item) Large() bool { return i.Source == "youtube" || i.Media.Kind != "" }
 
 // Video is the YouTube video an item links to, if it does.
 func (i item) Video() string {

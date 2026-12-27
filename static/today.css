@@ -358,6 +358,75 @@ main > h2:first-child {
   width: 100%;
 }
 
+.media {
+  grid-column: 1 / -1;
+  margin: 6px 0;
+}
+
+/* The width and height given keep its space until it loads. */
+.media img,
+.media video {
+  background: var(--raised);
+  display: block;
+  height: auto;
+  margin: auto;
+  max-width: 100%;
+}
+
+/* Redlib doesn't give every size, so these hold a likely one. */
+.media img:not([width]),
+.media video:not([width]) {
+  aspect-ratio: auto 4 / 3;
+  background: none;
+  max-height: 512px;
+  object-fit: contain;
+  width: 100%;
+}
+
+.media .youtube {
+  aspect-ratio: 16 / 9;
+  border: 0;
+  display: block;
+  margin: auto;
+  max-width: 910px;
+  position: relative;
+  width: 100%;
+}
+
+.media .youtube img {
+  background: var(--raised);
+  height: 100%;
+  object-fit: cover;
+}
+
+.youtube svg {
+  background: #000000b3;
+  border-radius: 99px;
+  color: #ffffff;
+  fill: currentColor;
+  height: 68px;
+  inset: 0;
+  margin: auto;
+  padding: 18px;
+  position: absolute;
+  width: 68px;
+}
+
+.youtube:hover svg {
+  background: var(--fill);
+}
+
+.silent {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0 0;
+  text-align: center;
+}
+
+.silent a {
+  text-decoration: underline;
+}
+
 .buttons,
 .buttons form {
   display: flex;

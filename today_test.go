@@ -48,8 +48,16 @@ func TestRedlibPosts(t *testing.T) {
 		t.Errorf("got %+v", posts[1])
 	}
 	var pictures []string
+	var large []media
 	for _, p := range posts[1:] {
 		pictures = append(pictures, p.Picture)
+		large = append(large, p.Media)
+	}
+	if !slices.Equal(large, []media{{}, {Kind: "image", Width: 800, Height: 1024}, {
+		Kind: "video", Width: 1280, Height: 720,
+		HLS: "https://reddit.example/hls/four/HLSPlaylist.m3u8", MP4: "https://reddit.example/vid/four/720.mp4",
+	}, {}, {}}) {
+		t.Errorf("got %+v", large)
 	}
 	if !slices.Equal(pictures, []string{"", "https://reddit.example/img/three.jpg", "https://reddit.example/preview/pre/four.jpg?width=640&s=1", "", ""}) {
 		t.Errorf("got %q", pictures)
@@ -75,20 +83,21 @@ func TestSaveKeepsReaderState(t *testing.T) {
 	}
 	defer store.db.Close()
 	seen := time.Unix(1000, 0)
-	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "Old", Points: 1, At: seen}); err != nil {
+	video := media{Kind: "video", Width: 1280, Height: 720, MP4: "https://reddit.example/vid/one.mp4"}
+	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "Old", Points: 1, At: seen, Media: media{Kind: "image"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.exec(t.Context(), `UPDATE items SET rating = 1, read = 1, watch = 'later'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "New", Points: 9, At: time.Now()}); err != nil {
+	if err := store.save(t.Context(), item{Source: "hn", ExternalID: "1", Title: "New", Points: 9, At: time.Now(), Media: video}); err != nil {
 		t.Fatal(err)
 	}
 	i, err := store.item(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i.Title != "New" || i.Points != 9 || !i.At.Equal(seen) || i.Rating != 1 || !i.Read || i.Watch != "later" {
+	if i.Title != "New" || i.Points != 9 || !i.At.Equal(seen) || i.Rating != 1 || !i.Read || i.Watch != "later" || i.Media != video {
 		t.Errorf("got %+v", i)
 	}
 }
@@ -258,7 +267,8 @@ func TestLayoutIsRemembered(t *testing.T) {
 	}
 	defer store.db.Close()
 	posts := []item{
-		{Source: "reddit", ExternalID: "1", Title: "One", Section: "one", Picture: "https://reddit.example/img/one.jpg", At: time.Now()},
+		{Source: "reddit", ExternalID: "1", Title: "One", Section: "one", Picture: "https://reddit.example/img/one.jpg", At: time.Now(),
+			Media: media{Kind: "video", Width: 720, Height: 1280, MP4: "https://reddit.example/vid/one.mp4"}},
 		{Source: "reddit", ExternalID: "2", Title: "Two", Section: "two", At: time.Now()},
 	}
 	if err := store.save(t.Context(), posts...); err != nil {
@@ -277,8 +287,13 @@ func TestLayoutIsRemembered(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `<body class="list">`) {
 		t.Error("the list wasn't kept")
 	}
-	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") {
-		t.Error("the list has another subreddit's post or a picture")
+	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") || strings.Contains(page, "<video") {
+		t.Error("the list has another subreddit's post or its media")
+	}
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?source=reddit", nil))
+	if !strings.Contains(response.Body.String(), `<video width="288" height="512"`) {
+		t.Error("the cards have no video in its shape")
 	}
 }
 

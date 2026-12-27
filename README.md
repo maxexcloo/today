@@ -9,7 +9,8 @@ person to host themselves.
 - **Balanced:** Reddit's default order shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
-  Cards show a picture for videos and Reddit posts, except those marked NSFW or spoiler.
+  Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
+  play videos in place. YouTube's player loads only when you press play.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
@@ -38,7 +39,9 @@ something that signs people in**: the app has no sign-in of its own.
 | `PORT`                                     | Defaults to 8080                                                        |
 | `TZ`                                       | Decides when a day starts                                               |
 
-Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`.
+Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`. Reddit
+videos have sound only through HLS, so set `REDLIB_DEFAULT_USE_HLS=on` in Redlib. Browsers that
+can't play HLS, such as Firefox on a computer, play them without sound and link to the post.
 
 The day's posts are fetched hourly, the week's every six hours and the rest daily, with at most one
 of these longer periods an hour. With N subreddits, each fetch takes N/6 requests, and one more for each

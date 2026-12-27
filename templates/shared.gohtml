@@ -73,6 +73,29 @@
 {{end}}
 {{end}}
 
+{{define "media"}}
+<div class="media">
+  {{if .Media.Kind}}
+    {{if eq .Media.Kind "video"}}
+      <video {{template "size" .Media}} {{with .Picture}}poster="{{.}}"{{end}} controls playsinline preload="none">
+        {{with .Media.HLS}}<source src="{{.}}" type="application/vnd.apple.mpegurl" />{{end}}
+        {{with .Media.MP4}}<source src="{{.}}" type="video/mp4" />{{end}}
+      </video>
+      {{if .Media.HLS}}<p class="silent" hidden>This browser plays Reddit videos without sound. <a href="{{.DiscussionURL}}" target="_blank" rel="noopener noreferrer">Open the Post</a></p>{{end}}
+    {{else}}
+      <a href="{{.Picture}}" target="_blank" rel="noopener noreferrer" aria-label="Open Picture"><img {{template "size" .Media}} src="{{.Picture}}" alt="" loading="lazy" /></a>
+    {{end}}
+  {{else}}
+    <a class="youtube" href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="Play {{.Title}}" data-video="{{.Video}}">
+      <img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+    </a>
+  {{end}}
+</div>
+{{end}}
+
+{{define "size"}}{{if and .Width .Height}}width="{{.ShownWidth}}" height="{{.ShownHeight}}"{{end}}{{end}}
+
 {{define "origin"}}{{if eq .Source "hn"}}{{domain .URL}}{{else}}{{if eq .Source "reddit"}}r/{{end}}{{.Section}}{{end}}{{end}}
 
 {{define "meta"}}<div class="meta"><b>{{template "origin" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>{{end}}
