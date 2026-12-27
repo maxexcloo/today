@@ -11,6 +11,11 @@
   {{if .Failed}}
     <p>The comments didn't load. Try again shortly, or open the original.</p>
   {{else}}
+    {{if .Summarisable}}
+      <div class="post summary" aria-live="polite">
+        {{if .Summary}}<p class="meta">AI summary of the comments</p><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Row.ID}}/summary">Try again</a></p>{{else}}<p><a href="/item/{{.Row.ID}}/summary" data-fetch>Summarise the comments</a></p>{{end}}
+      </div>
+    {{end}}
     <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
   {{end}}
 </main>

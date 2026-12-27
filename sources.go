@@ -245,15 +245,18 @@ func (a *app) updateFeeds(ctx context.Context) error {
 		}
 		var items []item
 		for _, e := range page.Entries {
+			last = strconv.FormatInt(e.ID, 10)
+			if strings.Contains(e.URL, "youtube.com/shorts/") {
+				continue
+			}
 			i := item{
-				Source: "feed", ExternalID: strconv.FormatInt(e.ID, 10), Title: e.Title, URL: e.URL,
+				Source: "feed", ExternalID: last, Title: e.Title, URL: e.URL,
 				DiscussionURL: e.CommentsURL, Section: e.Feed.Title, At: e.PublishedAt,
 			}
 			if i.Video() != "" {
 				i.Source = "youtube"
 			}
 			items = append(items, i)
-			last = i.ExternalID
 		}
 		if err := a.store.save(ctx, items...); err != nil {
 			return err

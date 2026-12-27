@@ -18,6 +18,7 @@ import (
 )
 
 type app struct {
+	ai       *ai
 	client   *http.Client
 	miniflux *miniflux
 	redlib   redlib
@@ -64,6 +65,11 @@ func main() {
 	if os.Getenv("MINIFLUX_URL") != "" {
 		a.miniflux = &miniflux{client: client, key: required("MINIFLUX_API_KEY"), url: required("MINIFLUX_URL")}
 		go a.poll(ctx, "Feeds", 5*time.Minute, a.updateFeeds)
+	}
+	if os.Getenv("OPENAI_BASE_URL") != "" {
+		// Models can take longer to answer than other sources.
+		a.ai = &ai{client: &http.Client{Timeout: 2 * time.Minute}, key: required("OPENAI_API_KEY"), model: required("OPENAI_MODEL"), url: required("OPENAI_BASE_URL")}
+		go a.poll(ctx, "Ranking", 15*time.Minute, a.updateScores)
 	}
 	if os.Getenv("GOOGLE_CLIENT_ID") != "" {
 		a.youtube = newYouTube(required("GOOGLE_CLIENT_ID"), required("GOOGLE_CLIENT_SECRET"), required("PUBLIC_URL"), store)

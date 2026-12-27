@@ -8,7 +8,10 @@ person to host themselves.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
-- **Likes & Dislikes:** kept for ranking stories later.
+- **Ranking:** an AI model learns from what you like, dislike, open, watch and save to
+  watch later. Stories you probably won't like sort lower in their day; nothing is hidden.
+- **Summaries:** opening a thread with ten or more comments adds a summary above them.
+- **No Shorts:** YouTube Shorts are left out of your feeds.
 
 ## Setup
 
@@ -22,11 +25,21 @@ something that signs people in**: the app has no sign-in of its own.
 | `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it                                      |
 | `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                               |
+| `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries           |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                        |
 | `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                          |
 | `PORT`                                     | Defaults to 8080                                                        |
 | `TZ`                                       | Decides when a day starts                                               |
 
 Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`.
+
+### AI
+
+Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
+then from videos watched or saved for later, and a little from stories opened; not opening
+one means nothing. It sends the titles, sources and sections of up to 40 stories of each
+kind and of the last two days' new stories; summaries send the story's title and
+part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are off.
 
 ### YouTube
 

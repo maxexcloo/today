@@ -26,10 +26,13 @@ func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.today)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
-	mux.HandleFunc("GET /item/{id}", a.discussion)
+	mux.HandleFunc("GET /item/{id}", a.discussion(false))
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
 	mux.HandleFunc("POST /item/{id}/read", a.change("read", map[string]any{"1": 1}))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
+	if a.ai != nil {
+		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
+	}
 	mux.Handle("GET /static/", http.FileServerFS(files))
 	if a.youtube != nil {
 		mux.HandleFunc("POST /youtube/connect", a.youtube.connect)
@@ -136,7 +139,11 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			heading := start.Format("Monday, 2 January")
-			for n, i := range v.choose(items) {
+			items = v.choose(items)
+			if a.ai != nil {
+				sink(items)
+			}
+			for n, i := range items {
 				rows = append(rows, row{i, heading, n + 1})
 				heading = ""
 			}
@@ -217,26 +224,42 @@ func (v view) choose(items []item) []item {
 	return chosen
 }
 
-func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	i, err := a.store.item(r.Context(), id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	var discussion thread
-	failed := false
-	if i.Discussed() {
-		if discussion, err = a.thread(r.Context(), i); err != nil {
-			log.Printf("Comments: %v", err)
-			failed = true
+// discussion shows an item's comments with any summary held, making one first when asked to.
+func (a *app) discussion(summarise bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		i, err := a.store.item(r.Context(), id)
+		if err != nil {
+			fail(w, err)
+			return
 		}
+		var discussion thread
+		failed := false
+		if i.Discussed() {
+			if discussion, err = a.thread(r.Context(), i); err != nil {
+				log.Printf("Comments: %v", err)
+				failed = true
+			}
+		}
+		if err := a.store.exec(r.Context(), `UPDATE items SET read = 1 WHERE id = ?`, id); err != nil {
+			fail(w, err)
+			return
+		}
+		summary := ""
+		summarisable := a.ai != nil && count(discussion.Replies) >= minComments
+		if summarisable {
+			summary, err = a.savedSummary(r.Context(), i, discussion)
+			if err == nil && summary == "" && summarise {
+				summary, err = a.summarise(r.Context(), i, discussion)
+			}
+			if err != nil {
+				log.Printf("Summary: %v", err)
+			}
+		}
+		render(w, "item.gohtml", map[string]any{
+			"Failed": failed, "Row": row{item: i}, "Summarisable": summarisable, "Summary": summary, "SummaryFailed": err != nil, "Thread": discussion,
+		})
 	}
-	if err := a.store.exec(r.Context(), `UPDATE items SET read = 1 WHERE id = ?`, id); err != nil {
-		fail(w, err)
-		return
-	}
-	render(w, "item.gohtml", map[string]any{"Failed": failed, "Row": row{item: i}, "Thread": discussion})
 }
 
 // Discussed is whether the item's comments can be shown here.
