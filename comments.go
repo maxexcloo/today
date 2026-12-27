@@ -22,7 +22,7 @@ type thread struct {
 
 type comment struct {
 	Author  string
-	Score   string
+	Points  int
 	At      time.Time
 	Body    template.HTML
 	Replies []comment
@@ -78,7 +78,7 @@ func (r redlib) comments(n *html.Node) []comment {
 		at, _ := time.Parse(redlibTime, attribute(find(c, class("created")), "title"))
 		comments = append(comments, comment{
 			Author:  strings.TrimPrefix(text(find(c, class("comment_author"))), "u/"),
-			Score:   text(find(c, class("comment_score"))),
+			Points:  number(attribute(find(c, class("comment_score")), "title")),
 			At:      at,
 			Body:    r.body(body),
 			Replies: r.comments(find(c, class("replies"))),

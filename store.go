@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS items (
   section TEXT NOT NULL,
   points INTEGER NOT NULL,
   comments INTEGER NOT NULL,
+  picture TEXT NOT NULL,
   at INTEGER NOT NULL,
   rating INTEGER NOT NULL DEFAULT 0,
   read INTEGER NOT NULL DEFAULT 0,
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 `
 
-const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, at, rating, read, watch, playlist_item_id,
+const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
   id IN (SELECT item_id FROM scores WHERE score < 30)`
 
 type item struct {
@@ -47,6 +48,7 @@ type item struct {
 	Section       string // The subreddit, channel or feed.
 	Points        int
 	Comments      int
+	Picture       string    // A Reddit post's picture on Redlib.
 	At            time.Time // When it reached the front page, or was published elsewhere.
 	Rating        int       // -1, 0 or 1
 	Read          bool
@@ -78,11 +80,12 @@ func (s *store) save(ctx context.Context, items ...item) error {
 	defer tx.Rollback()
 	for _, i := range items {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (source, external_id) DO UPDATE SET
-			  title = excluded.title, url = excluded.url, points = excluded.points, comments = excluded.comments`,
-			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.At.Unix()); err != nil {
+			  title = excluded.title, url = excluded.url, points = excluded.points, comments = excluded.comments,
+			  picture = excluded.picture`,
+			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.Picture, i.At.Unix()); err != nil {
 			return err
 		}
 	}
@@ -100,13 +103,37 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var i item
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
-			&i.Comments, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely); err != nil {
+			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
 		items = append(items, i)
 	}
 	return items, rows.Err()
+}
+
+type tally struct {
+	Source, Section string
+	Items, Unread   int
+}
+
+// tallies count the items of each source and section in a period, busiest section first.
+func (s *store) tallies(ctx context.Context, from, to time.Time) ([]tally, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT source, section, COUNT(*) AS items, SUM(read = 0) FROM items WHERE at >= ? AND at < ?
+		GROUP BY source, section ORDER BY items DESC, section COLLATE NOCASE`, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tallies []tally
+	for rows.Next() {
+		var t tally
+		if err := rows.Scan(&t.Source, &t.Section, &t.Items, &t.Unread); err != nil {
+			return nil, err
+		}
+		tallies = append(tallies, t)
+	}
+	return tallies, rows.Err()
 }
 
 func (s *store) item(ctx context.Context, id int64) (item, error) {

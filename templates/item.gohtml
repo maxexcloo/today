@@ -1,30 +1,33 @@
-{{template "head" .Row.Title}}
-<header>
-  <nav>
-    <a class="home" href="/"><img src="/static/icon.svg" alt="" width="18" height="18" /> <b>Today</b></a>
-    <a href="/?source={{.Row.Source}}">{{if eq .Row.Source "hn"}}hacker news{{else if eq .Row.Source "feed"}}feeds{{else}}{{.Row.Source}}{{end}}</a>
-  </nav>
-</header>
-<main class="item">
-  {{template "row" .Row}}
-  {{with .Thread.Body}}<div class="post">{{.}}</div>{{end}}
+{{template "head" .}}
+<main>
+  {{with .Item}}
+    <article id="{{.ID}}" class="story">
+      {{template "meta" .}}
+      <h1><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a></h1>
+      <div class="buttons">
+        {{template "votes" .}}{{template "watch" .}}
+        {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original Thread</a>{{end}}
+      </div>
+    </article>
+  {{end}}
+  {{with .Thread.Body}}<div class="text">{{.}}</div>{{end}}
   {{if .Failed}}
     <p>The comments didn't load. Try again shortly, or open the original.</p>
   {{else}}
     {{if .Summarisable}}
-      <div class="post summary" aria-live="polite">
-        {{if .Summary}}<p class="meta">AI summary of the comments</p><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Row.ID}}/summary">Try again</a></p>{{else}}<p><a href="/item/{{.Row.ID}}/summary" data-fetch>Summarise the comments</a></p>{{end}}
+      <div class="summary" aria-live="polite">
+        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Item.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Item.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
-    <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
+    {{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}
   {{end}}
 </main>
 {{template "foot"}}
 
 {{define "comment"}}
-<details open>
-  <summary>{{.Author}} {{with .Score}}<i>|</i> {{.}} {{end}}<i>|</i> {{ago .At}}</summary>
-  <div class="body">{{.Body}}</div>
+<details class="comment" open>
+  <summary><b>{{.Author}}</b> {{with .Points}}{{plural . "Point"}}, {{end}}{{ago .At}}</summary>
+  <div class="text">{{.Body}}</div>
   {{range .Replies}}{{template "comment" .}}{{end}}
 </details>
 {{end}}

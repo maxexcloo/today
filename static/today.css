@@ -1,16 +1,30 @@
-/* Hacker News by day, Redlib by night. */
+/* Cards look like Redlib, and the list like Hacker News. */
+@font-face {
+  font-display: swap;
+  font-family: Inter;
+  font-weight: 100 900;
+  src: url("inter-4.1.woff2") format("woff2");
+}
+
 :root {
-  --background: light-dark(#ffffff, #0f0f0f);
-  --bar: light-dark(#ff6600, #1f1f1f);
-  --bar-text: light-dark(#000000, #dddddd);
-  --bar-current: light-dark(#ffffff, #ff7a33);
-  --line: light-dark(#dcdcd2, #333333);
-  --link: light-dark(#ff6600, #ff7a33);
-  --muted: light-dark(#6e6e6e, #999999);
-  --page: light-dark(#f6f6ef, #161616);
-  --post: light-dark(#ecece3, #1f1f1f);
-  --text: light-dark(#000000, #dddddd);
+  --accent: light-dark(#b02435, #ec6b7b);
+  --card: light-dark(#f7f7f7, #161616);
+  --fill: light-dark(#b02435, #c13a4b);
+  --high: light-dark(#ffffff, #333333);
+  --line: light-dark(#c8c8c8, #333333);
+  --muted: light-dark(#555555, #a6a6a6);
+  --page: light-dark(#dddddd, #0f0f0f);
+  --raised: light-dark(#ececec, #1f1f1f);
+  --text: light-dark(#111111, #f2f2f2);
   color-scheme: light dark;
+  /* Links to a post stop below the header. */
+  scroll-padding-top: 70px;
+}
+
+.list {
+  --accent: light-dark(#b34700, #ff8a3d);
+  --fill: #b34700;
+  --page: light-dark(#f6f6ef, #0f0f0f);
 }
 
 * {
@@ -21,16 +35,20 @@ body {
   background: var(--page);
   color: var(--text);
   font:
-    14px/1.35 Verdana,
-    Geneva,
-    "DejaVu Sans",
+    15px/1.4 Inter,
+    system-ui,
     sans-serif;
-  margin: 8px auto;
-  width: min(85%, 1200px);
+  margin: 0 auto;
+  max-width: 1188px;
+  overflow-wrap: anywhere;
+  padding: 0 16px 50px;
 }
 
-html {
-  background: var(--background);
+.line,
+.list h1,
+.list .text,
+.list .summary p {
+  font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
 }
 
 a,
@@ -52,164 +70,442 @@ button {
   padding: 0;
 }
 
-i {
-  font-style: normal;
-  opacity: 0.6;
-  padding: 0 0.35em;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
-nav {
+.on {
+  color: var(--accent);
+}
+
+small,
+h2,
+.divide,
+.meta,
+.number,
+.details,
+.read .title,
+.comment summary,
+footer {
+  color: var(--muted);
+}
+
+.divide,
+.meta,
+.comment summary,
+footer {
+  font-size: 13px;
+}
+
+small {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.meta b,
+.comment b {
+  color: var(--text);
+}
+
+header {
   align-items: center;
-  background: var(--bar);
-  color: var(--bar-text);
-  display: flex;
-  flex-wrap: wrap;
-  padding: 4px 6px;
-}
-
-nav [aria-current] {
-  color: var(--bar-current);
+  backdrop-filter: blur(16px) saturate(1.5);
+  background: color-mix(in srgb, var(--page) 80%, transparent);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  height: 60px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .home {
-  align-items: center;
+  font-size: 23px;
+  font-weight: 750;
+  justify-self: start;
+  letter-spacing: -0.03em;
+}
+
+.pill,
+.round {
   display: flex;
-  gap: 6px;
-  margin-right: 12px;
 }
 
-.home img {
-  border: 1px solid #ffffff;
+.pill {
+  background: color-mix(in srgb, var(--text) 9%, var(--page));
+  border-radius: 99px;
+  padding: 3px;
 }
 
-.choices,
-.connect,
-.meta,
-footer,
-summary {
+/* The last icon, rather than its button, lines up with the posts. */
+.round {
+  justify-self: end;
+  margin-right: -10px;
+}
+
+.pill a,
+.round a {
+  border-radius: 99px;
+  display: grid;
+  height: 38px;
+  place-items: center;
+  width: 40px;
+}
+
+.pill a:not([aria-current], :hover),
+.round a:not(.on, :hover) {
   color: var(--muted);
-  font-size: 11.5px;
 }
 
-.choices,
-.connect,
-main {
-  margin: 0;
-  padding: 8px 10px 0;
+.pill [aria-current] {
+  background: var(--high);
+  box-shadow: 0 1px 3px #00000044;
 }
 
-.choices > span {
-  white-space: nowrap;
+svg {
+  fill: none;
+  height: 20px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: 20px;
 }
 
-.choices > * + span,
-.choices > span + a {
-  margin-left: 1.5em;
+@media (pointer: coarse), (max-width: 800px) {
+  .pill a,
+  .round a {
+    height: 44px;
+    width: 44px;
+  }
 }
 
-.choices [aria-current] {
-  color: var(--text);
-  font-weight: bold;
+.page {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  padding-top: 6px;
 }
 
-.connect button {
-  color: var(--link);
+.side {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  position: sticky;
+  top: 66px;
+}
+
+.side a,
+.side summary {
+  align-items: baseline;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  outline-offset: -2px;
+  padding: 6px 10px;
+}
+
+.side > summary {
+  font-weight: 600;
+}
+
+.side nav {
+  padding: 8px;
+}
+
+.side [aria-current] {
+  background: var(--high);
+  font-weight: 600;
+}
+
+.subreddits {
+  font-size: 14px;
+}
+
+.subreddits a,
+.subreddits summary {
+  padding-left: 24px;
+}
+
+.subreddits summary {
+  color: var(--muted);
+}
+
+/* Beside the posts the sidebar is always open. Browsers that can't do this keep it as a menu. */
+@media (min-width: 801px) {
+  @supports selector(::details-content) {
+    .side::details-content {
+      content-visibility: visible;
+    }
+
+    .side > summary {
+      display: none;
+    }
+  }
+}
+
+h1 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 4px 0 8px;
+}
+
+.list h1 {
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+h2,
+.divide {
+  margin: 14px 0 8px;
 }
 
 h2 {
-  color: var(--muted);
   font-size: 14px;
-  margin: 12px 0 8px;
+  font-weight: 600;
 }
 
-article {
-  display: grid;
-  gap: 5px;
-  grid-template-columns: 2.4em 14px 1fr;
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
+/* With no filters above it, the first heading lines up with the sidebar. */
+main > h2:first-child {
+  margin-top: 0;
 }
 
-article:target {
-  background: var(--post);
-}
-
-.number {
-  color: var(--muted);
-  text-align: right;
-}
-
-.votes {
+.tools {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 8px;
 }
 
-.votes button {
+.choices {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  display: flex;
+  overflow: hidden;
+}
+
+.choices a {
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
+  outline-offset: -3px;
+  padding: 6px 11px;
 }
 
-.votes button:hover {
-  color: var(--link);
+.choices [aria-current] {
+  background: var(--fill);
+  color: #ffffff;
+  font-weight: 600;
+  outline-color: #ffffff;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  display: grid;
+  gap: 4px 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 6px;
+  padding: 9px 12px;
+}
+
+.card .title {
+  display: inline-block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.card.read .title {
+  font-weight: 400;
+}
+
+.card .meta {
+  margin-top: 3px;
+}
+
+.picture {
+  align-self: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  height: 60px;
+  overflow: hidden;
+  width: 96px;
+}
+
+.picture img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.buttons,
+.buttons form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card .buttons {
+  grid-column: 1;
+}
+
+.buttons a,
+.buttons button {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
   text-decoration: none;
 }
 
-button[aria-pressed="true"],
-.votes button[aria-pressed="true"] {
-  color: var(--link);
-  font-weight: bold;
+.buttons a:hover,
+.buttons button:hover {
+  background: var(--high);
+  color: var(--text);
 }
 
-.read .title {
+.buttons [aria-pressed="true"] {
+  background: var(--fill);
+  border-color: var(--fill);
+  color: #ffffff;
+}
+
+.line {
+  display: grid;
+  gap: 0 5px;
+  grid-template-columns: 2em 16px minmax(0, 1fr);
+  margin-bottom: 9px;
+}
+
+.number {
+  text-align: right;
+}
+
+.line .votes button {
   color: var(--muted);
+  display: block;
+  font-size: 11px;
+  height: 18px;
+  overflow: hidden;
+  width: 100%;
 }
 
-.site {
-  color: var(--muted);
-  font-size: 11.5px;
+/* The arrows' names are left to screen readers. */
+.line .votes span {
+  clip-path: inset(50%);
+  position: absolute;
 }
 
-.meta {
-  margin-top: 2px;
+.details {
+  font-size: 12px;
 }
 
-.meta b {
-  font-weight: normal;
-  color: var(--link);
+.details,
+.details form {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
 }
 
-.meta form {
-  display: inline;
+.details > * + *::before,
+.details button + button::before {
+  content: "|";
+  display: inline-block;
+  padding: 0 5px;
+}
+
+.line [aria-pressed="true"],
+.line .votes button:hover {
+  color: var(--accent);
+}
+
+article:target .title {
+  text-decoration: underline;
 }
 
 .more {
-  margin: 16px 0 0 calc(2.4em + 24px);
-}
-
-footer {
-  border-top: 2px solid var(--bar);
-  margin-top: 16px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  display: block;
+  font-weight: 600;
+  margin-top: 14px;
   padding: 10px;
   text-align: center;
 }
 
-.item article {
-  grid-template-columns: 0 14px 1fr;
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+  margin-top: 16px;
 }
 
-.item .title {
-  color: var(--text);
-  font-size: 16px;
+.text,
+.summary {
+  max-width: 80ch;
 }
 
-.post {
-  background: var(--post);
+.text a,
+.summary a {
+  text-decoration: underline;
+}
+
+.text p,
+.summary p {
+  margin: 4px 0;
+}
+
+.text img {
+  max-height: 20rem;
+  max-width: 100%;
+}
+
+.list .text,
+.list .summary p {
+  font-size: 14px;
+}
+
+.story + .text {
+  margin-top: 16px;
+}
+
+.summary {
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
-  margin: 10px 0 10px 19px;
-  max-width: 80ch;
-  padding: 4px 12px;
+  margin-top: 18px;
+  padding: 12px 16px;
+}
+
+.list .summary {
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+  padding: 2px 14px;
+}
+
+.summary h2 {
+  color: var(--text);
+  margin: 0;
 }
 
 /* Summaries are plain text. */
@@ -217,94 +513,98 @@ footer {
   white-space: pre-line;
 }
 
-section {
-  margin: 20px 0 0 19px;
-  padding-bottom: 20px;
-}
-
-details {
+.comment {
   border-left: 2px solid var(--line);
-  margin-top: 14px;
+  margin-top: 16px;
   padding-left: 12px;
 }
 
-summary {
+.comment summary {
   cursor: pointer;
-}
-
-.body {
-  max-width: 90ch;
-  overflow-wrap: anywhere;
-}
-
-.body a,
-.post a {
-  text-decoration: underline;
-}
-
-.body p,
-.post p {
-  margin: 6px 0;
-}
-
-.body img,
-.post img {
-  max-height: 20rem;
-  max-width: 100%;
 }
 
 pre {
   overflow: auto;
 }
 
-@media (max-width: 750px) {
+@media (max-width: 800px) {
   body {
-    font-size: 15px;
-    margin: 0;
-    width: 100%;
+    padding: 0 6px 50px;
   }
 
-  nav {
-    padding: 8px;
-    row-gap: 8px;
+  .home {
+    padding: 6px 4px;
   }
 
-  .choices,
-  .connect,
-  .meta,
-  .site,
-  footer,
-  summary {
+  .round {
+    margin-right: -6px;
+  }
+
+  .page {
+    display: block;
+  }
+
+  .side {
+    margin-bottom: 10px;
+    max-height: none;
+    position: static;
+  }
+
+  .side a,
+  .side summary {
+    padding-bottom: 10px;
+    padding-top: 10px;
+  }
+
+  .choices {
     font-size: 13px;
-    line-height: 1.7;
   }
 
-  article {
-    gap: 8px;
-    grid-template-columns: 1.9em 22px 1fr;
-    margin-bottom: 12px;
+  .choices a {
+    padding: 11px 9px;
   }
 
-  .number {
-    font-size: 12px;
+  .picture {
+    align-self: start;
+    grid-row: 1;
+    height: 62px;
+    width: 88px;
   }
 
-  .votes button {
-    font-size: 17px;
-    line-height: 1.5;
+  .card .buttons {
+    grid-column: 1 / -1;
   }
 
-  .item article {
-    gap: 4px;
-    grid-template-columns: 0 22px 1fr;
+  .buttons a,
+  .buttons button {
+    font-size: 13px;
+    padding: 10px;
   }
 
-  .post,
-  section {
-    margin-left: 0;
+  .line {
+    grid-template-columns: 1.8em 36px minmax(0, 1fr);
   }
 
-  details {
+  .line .votes button {
+    font-size: 16px;
+    height: 36px;
+  }
+
+  .details {
+    font-size: 13px;
+  }
+
+  .details a,
+  .details button {
+    display: inline-block;
+    padding: 9px 0;
+  }
+
+  .comment summary {
+    padding: 9px 0;
+  }
+
+  .comment .comment {
     padding-left: 8px;
   }
 }

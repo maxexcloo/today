@@ -167,15 +167,16 @@ func parseScores(reply string, batch []item) (map[int64]int, error) {
 	return scores, nil
 }
 
-// sink moves a day's unlikely items below the rest, keeping the order within each group.
-func sink(items []item) {
-	unlikely := func(i item) int {
+// sink splits a day's unlikely items from the rest, keeping the order within each group.
+func sink(items []item) (likely, unlikely []item) {
+	for _, i := range items {
 		if i.Unlikely && i.Rating != 1 && i.Watch == "" {
-			return 1
+			unlikely = append(unlikely, i)
+		} else {
+			likely = append(likely, i)
 		}
-		return 0
 	}
-	slices.SortStableFunc(items, func(x, y item) int { return unlikely(x) - unlikely(y) })
+	return likely, unlikely
 }
 
 // savedSummary is the summary held for an item, unless its thread has doubled since.

@@ -3,8 +3,11 @@
 A daily reading page for Hacker News, Reddit, YouTube and any other feed, for one
 person to host themselves.
 
-- **By Day:** every Hacker News front page story and each subreddit's top posts, with
-  top 10, 20 and 50% filters ranked within each source.
+- **By Day:** a page for each source, with every Hacker News front page story and each
+  subreddit's top posts, and top 10, 20 and 50% filters.
+- **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
+  Cards show a picture for videos and Reddit posts, except those marked NSFW or spoiler.
+- **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
@@ -49,7 +52,7 @@ part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are of
    in testing, Google ends each sign-in after seven days.
 3. Create an OAuth client for a **web application**, with
    `<PUBLIC_URL>/youtube/callback` as its redirect address.
-4. Set the client's ID and secret, then choose **Connect YouTube** on the page. Google
+4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
 
 Subscriptions are kept in a Miniflux category called YouTube Subscriptions. Channels
@@ -66,4 +69,5 @@ REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example mise 
 
 ## Licence
 
-AGPL-3.0 - see [LICENSE](LICENSE).
+AGPL-3.0 - see [LICENSE](LICENSE). The bundled [Inter](https://rsms.me/inter/) font has its
+own [licence](static/inter-LICENSE.txt).

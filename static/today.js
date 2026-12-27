@@ -21,7 +21,7 @@ document.addEventListener("submit", async (event) => {
 });
 
 function opened(event) {
-  const link = event.button < 2 && event.target.closest(".title");
+  const link = event.button < 2 && event.target.closest("article a[target]");
   const article = link && link.closest("article");
   if (!article || article.classList.contains("read")) return;
   article.classList.add("read");

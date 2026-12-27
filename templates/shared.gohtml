@@ -1,0 +1,80 @@
+{{define "head"}}<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{.Title}}</title>
+  <link rel="icon" href="/static/icon.svg" />
+  <link rel="stylesheet" href="/static/today.css" />
+  <script src="/static/today.js" defer></script>
+</head>
+<body class="{{.Layout}}">
+<header>
+  <a class="home" href="/">Today.</a>
+  <nav class="pill" aria-label="Pages">
+    <a href="/" aria-label="News" title="News" {{if not .Later}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM17 9h4v9a2 2 0 0 1-4 0M7 8h6M7 12h6M7 16h6" /></svg></a>
+    <a href="/?source=later" aria-label="Watch Later" title="Watch Later" {{if .Later}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></a>
+  </nav>
+  <div class="round">
+    {{if eq .Layout "list"}}
+      <a href="{{.Other}}" aria-label="Show as Cards" title="Show as Cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1" /><rect x="3" y="14" width="18" height="7" rx="1" /></svg></a>
+    {{else}}
+      <a href="{{.Other}}" aria-label="Show as List" title="Show as List"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg></a>
+    {{end}}
+    {{if and .View (not .Later)}}
+      {{if .View.Unread}}
+        <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2" /></svg></a>
+      {{else}}
+        <a href="{{.View.With "unread" "1"}}" aria-label="Hide Read" title="Hide Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 20 20 4" /></svg></a>
+      {{end}}
+    {{end}}
+  </div>
+</header>
+<div class="page">
+<details class="side">
+  <summary>{{if .Later}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Shown}}{{if .Current}}{{.Label}}{{end}}{{end}}{{range .More}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
+  <nav aria-label="Sources">
+    {{range .Places}}
+      {{template "place" .}}
+      {{if .Shown}}
+        <div class="subreddits">
+          {{range .Shown}}{{template "place" .}}{{end}}
+          {{if .More}}
+            <details {{if .Open}}open{{end}}>
+              <summary>More Subreddits <small>{{len .More}}</small></summary>
+              {{range .More}}{{template "place" .}}{{end}}
+            </details>
+          {{end}}
+        </div>
+      {{end}}
+    {{end}}
+  </nav>
+</details>{{end}}
+
+{{define "foot"}}</div>
+</body>
+</html>{{end}}
+
+{{define "place"}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}} <small>{{.Count}}</small></a>{{end}}
+
+{{define "votes"}}
+<form class="votes" method="post" action="/item/{{.ID}}/rating">
+  <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">▲ <span>Like</span></button>
+  <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">▼ <span>Dislike</span></button>
+</form>
+{{end}}
+
+{{define "watch"}}
+{{if .Video}}
+  <form method="post" action="/item/{{.ID}}/watch">
+    <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Watch Later</button>
+    <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}">Watched</button>
+  </form>
+{{end}}
+{{end}}
+
+{{define "origin"}}{{if eq .Source "hn"}}{{domain .URL}}{{else}}{{if eq .Source "reddit"}}r/{{end}}{{.Section}}{{end}}{{end}}
+
+{{define "meta"}}<div class="meta"><b>{{template "origin" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>{{end}}
+
+{{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}
