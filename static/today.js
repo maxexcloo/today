@@ -50,14 +50,17 @@ async function file(button) {
 }
 
 function opened(event) {
-  const link = event.button < 2 && event.target.closest("article[id] a[target]");
-  if (link) markRead(link.closest("article"));
+  const link = event.button < 2 && event.target.closest(":is(article[id], .briefing li) a[target]");
+  if (link) markRead(link.closest("article, li"));
 }
 
-function markRead(article) {
-  if (article.classList.contains("read")) return;
-  article.classList.add("read");
-  fetch(`/item/${article.id}/read`, {
+// A story in the briefing can have a card here too.
+function markRead(story) {
+  if (story.classList.contains("read")) return;
+  const id = story.id || story.dataset.id;
+  for (const each of document.querySelectorAll(`article[id="${id}"], .briefing [data-id="${id}"]`))
+    each.classList.add("read");
+  fetch(`/item/${id}/read`, {
     body: new URLSearchParams({ value: "1" }),
     keepalive: true,
     method: "POST",
@@ -66,6 +69,12 @@ function markRead(article) {
 
 document.addEventListener("click", opened);
 document.addEventListener("auxclick", opened);
+
+// The server reads this, so a folded briefing never opens for a moment first.
+document.querySelector(".briefing")?.addEventListener("toggle", (event) => {
+  const value = event.target.open ? "open" : "folded";
+  document.cookie = `briefing=${value}; max-age=31536000; path=/; samesite=lax`;
+});
 
 // Only one video plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;

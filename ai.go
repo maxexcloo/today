@@ -141,7 +141,19 @@ func (a *app) updateScores(ctx context.Context) error {
 	return failed
 }
 
-// parseScores reads the batch's scores from a reply, which may wrap its JSON in a code block.
+// decodeReply reads a reply's JSON, which may be in a code block.
+func decodeReply(reply string, into any) error {
+	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if start < 0 || end < start {
+		return errors.New("the model's reply has no JSON")
+	}
+	if err := json.Unmarshal([]byte(reply[start:end+1]), into); err != nil {
+		return fmt.Errorf("the model's reply: %w", err)
+	}
+	return nil
+}
+
+// parseScores reads the batch's scores from a reply.
 func parseScores(reply string, batch []item) (map[int64]int, error) {
 	var parsed struct {
 		Scores []struct {
@@ -149,12 +161,8 @@ func parseScores(reply string, batch []item) (map[int64]int, error) {
 			Score *int
 		}
 	}
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start {
-		return nil, errors.New("the model's reply has no JSON")
-	}
-	if err := json.Unmarshal([]byte(reply[start:end+1]), &parsed); err != nil {
-		return nil, fmt.Errorf("the model's scores: %w", err)
+	if err := decodeReply(reply, &parsed); err != nil {
+		return nil, err
 	}
 	scores := map[int64]int{}
 	for _, s := range parsed.Scores {

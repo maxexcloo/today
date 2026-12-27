@@ -28,6 +28,8 @@ person to host themselves.
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
   keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.
+- **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
+  stories you will probably like most, from every source, each linked to its story. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -65,7 +67,12 @@ Ranking starts once you have acted on five stories. It learns most from likes an
 then from bookmarks, lists and videos watched or kept for later, and a little from stories opened; not opening
 one means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories; summaries send the story's title and
-part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are off.
+part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
+
+The briefing is one request, made three times a day: within an hour of 5 am, 11 am and 5 pm. A failed
+one is tried again hourly, keeping the last briefing until then. It sends the titles, sources, sections,
+points, comment counts and scores of up to 12 stories from each source, and needs five from the
+last day that you haven't touched and will probably like.
 
 ### Karakeep
 

@@ -78,6 +78,7 @@ func main() {
 		// Models can take longer to answer than other sources.
 		a.ai = &ai{client: &http.Client{Timeout: 2 * time.Minute}, key: required("OPENAI_API_KEY"), model: required("OPENAI_MODEL"), url: required("OPENAI_BASE_URL")}
 		go a.poll(ctx, "Ranking", 15*time.Minute, a.updateScores)
+		go a.poll(ctx, "Briefing", time.Hour, a.updateBriefing)
 	}
 	if os.Getenv("GOOGLE_CLIENT_ID") != "" {
 		a.youtube = newYouTube(required("GOOGLE_CLIENT_ID"), required("GOOGLE_CLIENT_SECRET"), required("PUBLIC_URL"), store)
