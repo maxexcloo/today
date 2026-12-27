@@ -29,10 +29,13 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 `
 
-const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, at, rating, read, watch, playlist_item_id`
+const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, at, rating, read, watch, playlist_item_id,
+  id IN (SELECT item_id FROM scores WHERE score < 30)`
 
 type item struct {
 	ID            int64
@@ -49,6 +52,7 @@ type item struct {
 	Read          bool
 	Watch         string // "", later or watched
 	PlaylistItem  string // Its entry in the YouTube playlist.
+	Unlikely      bool   // Whether the reader probably won't like it.
 }
 
 type store struct{ db *sql.DB }
@@ -96,7 +100,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var i item
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
-			&i.Comments, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem); err != nil {
+			&i.Comments, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

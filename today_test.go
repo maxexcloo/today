@@ -1,8 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,5 +103,84 @@ func TestChooseRanksEachSourceWithinItself(t *testing.T) {
 	}
 	if got := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 30 || got[0].Points != 30 {
 		t.Errorf("got %d items, first %+v", len(got), got[0])
+	}
+}
+
+func TestSinkMovesUnlikelyItemsLowerWithoutLosingAny(t *testing.T) {
+	items := []item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5}}
+	sink(items)
+	var order []int64
+	for _, i := range items {
+		order = append(order, i.ID)
+	}
+	if !slices.Equal(order, []int64{2, 3, 5, 1, 4}) {
+		t.Errorf("got %v", order)
+	}
+}
+
+func TestScoresIgnoreBadReplies(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	for n := range 8 {
+		if err := store.save(t.Context(), item{Source: "hn", ExternalID: fmt.Sprint(n), Title: "A story", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.exec(t.Context(), `UPDATE items SET rating = 1 WHERE id <= 5`); err != nil {
+		t.Fatal(err)
+	}
+	reply := "Sorry, I can't {do that}"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": reply}}}})
+	}))
+	defer server.Close()
+	a := &app{ai: &ai{client: server.Client(), url: server.URL}, store: store}
+
+	if err := a.updateScores(t.Context()); err == nil {
+		t.Error("a malformed reply succeeded")
+	}
+	if unlikely, err := store.items(t.Context(), "id IN (SELECT item_id FROM scores)"); err != nil || len(unlikely) != 0 {
+		t.Errorf("got %v, %v", unlikely, err)
+	}
+
+	reply = "```json\n" + `{"scores":[{"id":6,"score":10},{"id":7,"score":900},{"id":8},{"id":99,"score":10}]}` + "\n```"
+	if err := a.updateScores(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	scored, err := store.items(t.Context(), "id IN (SELECT item_id FROM scores)")
+	if err != nil || len(scored) != 1 || scored[0].ID != 6 || !scored[0].Unlikely {
+		t.Errorf("got %+v, %v", scored, err)
+	}
+}
+
+func TestFeedsLeaveOutShorts(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("after_entry_id") != "0" {
+			fmt.Fprint(w, `{"entries":[]}`)
+			return
+		}
+		fmt.Fprint(w, `{"entries":[
+			{"id":1,"title":"A video","url":"https://www.youtube.com/watch?v=one","feed":{"title":"A channel"}},
+			{"id":2,"title":"A Short","url":"https://www.youtube.com/shorts/two","feed":{"title":"A channel"}}]}`)
+	}))
+	defer server.Close()
+	a := &app{miniflux: &miniflux{client: server.Client(), url: server.URL}, store: store}
+	if err := a.updateFeeds(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	items, err := store.items(t.Context(), "TRUE")
+	if err != nil || len(items) != 1 || items[0].Title != "A video" {
+		t.Errorf("got %+v, %v", items, err)
+	}
+	if last, _ := store.setting(t.Context(), "miniflux-entry"); last != "2" {
+		t.Errorf("got %q as the last entry", last)
 	}
 }
