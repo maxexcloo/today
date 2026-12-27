@@ -42,6 +42,7 @@ func (a *app) handler() http.Handler {
 		mux.HandleFunc("POST /lists/{id}", a.editList)
 	}
 	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
+	mux.HandleFunc("GET /search", a.searchPage)
 	if a.ai != nil {
 		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
 	}

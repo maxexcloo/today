@@ -22,6 +22,9 @@ person to host themselves.
   lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
   lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
   YouTube and Karakeep, as do a list's notes and files.
+- **Search:** every story stored here and everything in your lists, by title, site, subreddit or
+  channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
+  ranking.
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
   keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.

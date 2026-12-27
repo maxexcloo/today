@@ -1,0 +1,269 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+const maxQuery = 200
+
+// fold is text as searches compare it. Phones type curly quotes, and stories have either.
+func fold(text string) string {
+	return strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`).Replace(strings.ToLower(text))
+}
+
+// pattern is a LIKE pattern for anything that may hold the word, which match then decides. LIKE
+// ignores case only in ASCII, so other letters and quotes stand for any character.
+func pattern(word string) string {
+	var b strings.Builder
+	for _, r := range word {
+		switch {
+		case r >= utf8.RuneSelf || r == '\'' || r == '"':
+			b.WriteByte('_')
+		case strings.ContainsRune(`%_\`, r):
+			b.WriteByte('\\')
+			fallthrough
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return "%" + b.String() + "%"
+}
+
+// fit is how well a word fits the text: 0 when it isn't there, 1 inside a word, 2 at the start of
+// one and 3 as a whole one.
+func fit(text, word string) int {
+	best := 0
+	for from := 0; ; {
+		n := strings.Index(text[from:], word)
+		if n < 0 {
+			return best
+		}
+		start, end := from+n, from+n+len(word)
+		before, size := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		joined := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+		switch {
+		case size > 0 && joined(before):
+			best = max(best, 1)
+		case joined(after):
+			best = max(best, 2)
+		default:
+			return 3
+		}
+		_, size = utf8.DecodeRuneInString(text[start:])
+		from = start + size
+	}
+}
+
+// match scores an item holding every word in its title, section or site, or gives 0. Titles count
+// for most, then whole words and words together as typed.
+func match(i item, words []string) int {
+	title, origin := fold(i.Title), i.Section
+	if i.Source == "reddit" {
+		origin = "r/" + origin
+	}
+	// Every video is on YouTube, and a text post is only on Reddit.
+	if site := domain(i.URL); i.Source != "youtube" && !(i.Source == "reddit" && site == domain(i.DiscussionURL)) {
+		origin += " " + site
+	}
+	origin = fold(origin)
+	score := 0
+	for _, word := range words {
+		best := max(2*fit(title, word), 2*fit(origin, word)-1)
+		if best < 1 {
+			return 0
+		}
+		score += best
+	}
+	if len(words) > 1 && strings.Contains(title, strings.Join(words, " ")) {
+		score += 3
+	}
+	return score
+}
+
+// filing is an address in a list.
+type filing struct {
+	list int64
+	url  string
+}
+
+// search finds the items holding every word, best first and then newest, with entries of the lists
+// that aren't items here. It also gives what the lists hold.
+func (a *app) search(ctx context.Context, words []string, lists []list) ([]item, map[filing]bool, error) {
+	var patterns []any
+	for _, word := range words {
+		patterns = append(patterns, pattern(word))
+	}
+	found, err := a.store.items(ctx, `TRUE`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	services := map[int64]string{}
+	for _, l := range lists {
+		services[l.ID] = l.Service
+	}
+	filed := map[filing]bool{}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT list_id, url FROM `+held)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f filing
+		if err := rows.Scan(&f.list, &f.url); err != nil {
+			return nil, nil, err
+		}
+		filed[f] = services[f.list] != ""
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	// Joining these to the ones above would take seconds, as entries have no index by address.
+	entries, err := a.store.db.QueryContext(ctx, `SELECT list_id, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id
+		WHERE CASE service WHEN 'youtube' THEN url NOT IN (SELECT url FROM items WHERE source = 'youtube') ELSE url NOT IN (SELECT url FROM items WHERE source != 'youtube') END`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer entries.Close()
+	seen := map[string]bool{}
+	for entries.Next() {
+		var f filing
+		var at int64
+		i := item{Source: "feed"}
+		if err := entries.Scan(&f.list, &f.url, &i.Title, &i.Section, &at); err != nil {
+			return nil, nil, err
+		}
+		service := services[f.list]
+		if service == "youtube" {
+			i.Source = "youtube"
+		}
+		if i.URL, i.At = f.url, time.Unix(at, 0); filed[f] && !seen[service+f.url] {
+			seen[service+f.url] = true
+			found = append(found, i)
+		}
+	}
+	if err := entries.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	type scored struct {
+		item
+		score int
+	}
+	var ranked []scored
+	for _, i := range found {
+		if score := match(i, words); score > 0 {
+			ranked = append(ranked, scored{i, score})
+		}
+	}
+	slices.SortStableFunc(ranked, func(x, y scored) int { return cmp.Or(cmp.Compare(y.score, x.score), y.At.Compare(x.At)) })
+	found = nil
+	for _, s := range ranked {
+		found = append(found, s.item)
+	}
+	return found, filed, nil
+}
+
+// searchPage shows what matches q, in everything or only in a source, Bookmarked or a list.
+func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
+	if chooseLayout(w, r) {
+		return
+	}
+	query := r.URL.Query()
+	typed := []rune(strings.TrimSpace(query.Get("q")))
+	q, in := string(typed[:min(len(typed), maxQuery)]), query.Get("in")
+	lists, err := a.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var found []item
+	var filed map[filing]bool
+	words := strings.Fields(fold(q))
+	if len(words) > 0 {
+		if found, filed, err = a.search(r.Context(), words, lists); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+
+	var shown []item
+	known := false
+	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
+	scope := func(places []place, label, name string, holds func(item) bool) []place {
+		matches := slices.DeleteFunc(slices.Clone(found), func(i item) bool { return !holds(i) })
+		if name == in {
+			shown, known = matches, true
+		} else if len(matches) == 0 && name != "" {
+			return places
+		}
+		link := url.Values{"q": {q}}
+		if name != "" {
+			link.Set("in", name)
+		}
+		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches)})
+	}
+	sources := scope(nil, "Everything", "", func(item) bool { return true })
+	for _, s := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
+		// Karakeep's other entries came from no feed.
+		sources = scope(sources, s[0], s[1], func(i item) bool { return i.Source == s[1] && (i.ID != 0 || s[1] != "feed") })
+	}
+	if a.karakeep != nil {
+		sources = scope(sources, "Bookmarked", "bookmarked", func(i item) bool { return i.Bookmarked != 0 })
+	}
+	var holders []place
+	var chosen int64
+	for _, l := range lists {
+		holders = scope(holders, l.Name(), itoa(l.ID), func(i item) bool { return i.Shelf() == l.Service && filed[filing{l.ID, i.URL}] })
+		if itoa(l.ID) == in && l.Editable {
+			chosen = l.ID
+		}
+	}
+	if !known {
+		fail(w, sql.ErrNoRows)
+		return
+	}
+
+	results := cards(shown, 1)
+	for n := range results {
+		if results[n].ID == 0 {
+			results[n].List = chosen
+		}
+	}
+	p, _ := strconv.Atoi(query.Get("p"))
+	groups, further := page([]group{{Cards: results}}, max(p-1, 0)*pageSize)
+	if err := a.file(r.Context(), groups); err != nil {
+		fail(w, err)
+		return
+	}
+	more := ""
+	if further {
+		query.Set("p", strconv.Itoa(max(p, 1)+1))
+		more = "/search?" + query.Encode()
+	}
+	places, err := a.places(r.Context(), view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	title := "Search"
+	if q != "" {
+		title += ": " + q
+	}
+	a.render(w, "search.gohtml", map[string]any{
+		"Groups": groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
+		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title,
+	})
+}
