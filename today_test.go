@@ -115,6 +115,81 @@ func TestChooseTakesTheTopOfASource(t *testing.T) {
 	}
 }
 
+func TestBalancedTakesEverySubredditInTurn(t *testing.T) {
+	items := []item{
+		{ID: 1, Section: "big", Points: 900}, {ID: 2, Section: "big", Points: 800}, {ID: 3, Section: "big", Points: 700},
+		{ID: 4, Section: "small", Points: 5}, {ID: 5, Section: "small", Points: 9}, {ID: 6, Section: "middle", Points: 60},
+	}
+	ids := func(v view) (ids []int64) {
+		v.Source = "reddit"
+		for _, i := range v.choose(items) {
+			ids = append(ids, i.ID)
+		}
+		return ids
+	}
+	if got := ids(view{}); !slices.Equal(got, []int64{1, 6, 5, 2, 4, 3}) {
+		t.Errorf("got %v", got)
+	}
+	if got := ids(view{Top: "half"}); !slices.Equal(got, []int64{1, 6, 5}) {
+		t.Errorf("got %v as the top half", got)
+	}
+	if got := ids(view{Sort: "top"}); !slices.Equal(got, []int64{1, 2, 3, 6, 5, 4}) {
+		t.Errorf("got %v by points", got)
+	}
+}
+
+func TestFailedFetchKeepsAPeriodsPosts(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	round := "old"
+	down := map[string]bool{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		names := strings.Split(strings.Split(r.URL.Path, "/")[2], "+")
+		if down[names[0]] {
+			http.Error(w, "Down", http.StatusBadGateway)
+			return
+		}
+		for _, name := range names {
+			if name == "quiet" && len(names) > 1 {
+				continue // Crowded out of its group.
+			}
+			fmt.Fprintf(w, `<div class="post" id="%[1]s-%[2]s"><a class="post_subreddit">r/%[1]s</a><span class="created" title="Jan 02 2020, 03:04:05 UTC"></span>
+				<h2 class="post_title"><a>A post</a></h2><a class="post_comments" href="/%[1]s" title="1 comment"></a></div>`, name, round)
+		}
+	}))
+	defer server.Close()
+	a := &app{redlib: redlib{client: server.Client(), url: server.URL}, store: store}
+	subreddits := []string{"a", "b", "c", "d", "e", "quiet", "g"}
+	update := func() ([]string, error) {
+		failed := a.updatePeriod(t.Context(), subreddits, "week")
+		items, err := store.items(t.Context(), "id IN (SELECT item_id FROM listed WHERE period = 'week')")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, i := range items {
+			ids = append(ids, i.ExternalID)
+		}
+		slices.Sort(ids)
+		return ids, failed
+	}
+	old := []string{"a-old", "b-old", "c-old", "d-old", "e-old", "g-old", "quiet-old"}
+	if got, err := update(); err != nil || !slices.Equal(got, old) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	round, down["a"] = "new", true
+	if got, err := update(); err == nil || !slices.Equal(got, old) {
+		t.Errorf("got %v, %v when most failed", got, err)
+	}
+	down = map[string]bool{"g": true}
+	if got, err := update(); err == nil || !slices.Equal(got, []string{"a-new", "b-new", "c-new", "d-new", "e-new", "g-old", "quiet-new"}) {
+		t.Errorf("got %v, %v when one failed", got, err)
+	}
+}
+
 func TestSinkSplitsUnlikelyItemsWithoutLosingAny(t *testing.T) {
 	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}})
 	ids := func(items []item) (ids []int64) {

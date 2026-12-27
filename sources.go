@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,6 +121,7 @@ func (a *app) updateHackerNews(ctx context.Context) error {
 
 type redlib struct {
 	client      *http.Client
+	pause       time.Duration // Before each listing.
 	public, url string
 }
 
@@ -128,8 +133,19 @@ func (r redlib) page(ctx context.Context, path string) (*html.Node, error) {
 	return html.Parse(bytes.NewReader(content))
 }
 
-// updateReddit saves the day's top posts from the subreddits Redlib follows by default. A listing
-// holds 25 posts, so small groups keep busy subreddits from crowding out quiet ones.
+// longer are the periods kept beside each day's posts, with how often each is fetched.
+var longer = []struct {
+	name, label, title string
+	every              time.Duration
+}{
+	{"week", "Week", "This Week", 6 * time.Hour},
+	{"month", "Month", "This Month", 24 * time.Hour},
+	{"year", "Year", "This Year", 24 * time.Hour},
+	{"all", "All Time", "All Time", 24 * time.Hour},
+}
+
+// updateReddit saves the day's top posts from the subreddits Redlib follows by default, then
+// updates at most one longer period, so they are never all fetched at once.
 func (a *app) updateReddit(ctx context.Context) error {
 	home, err := a.redlib.page(ctx, "/")
 	if err != nil {
@@ -146,23 +162,75 @@ func (a *app) updateReddit(ctx context.Context) error {
 	if len(subreddits) == 0 {
 		return fmt.Errorf("Redlib lists no subreddits")
 	}
-	const size = 6
-	var failed error
-	for start := 0; start < len(subreddits); start += size {
-		if start > 0 && !wait(ctx, 3*time.Second) {
-			return ctx.Err()
-		}
-		group := strings.Join(subreddits[start:min(start+size, len(subreddits))], "+")
-		page, err := a.redlib.page(ctx, "/r/"+group+"/top?t=day")
+	_, _, failed := a.fetchTop(ctx, subreddits, "day")
+	for _, period := range longer {
+		value, err := a.store.setting(ctx, "reddit-"+period.name)
 		if err != nil {
-			failed = err
-			continue
-		}
-		if err := a.store.save(ctx, a.redlib.posts(page)...); err != nil {
 			return err
+		}
+		fetched, _ := strconv.ParseInt(value, 10, 64)
+		if time.Since(time.Unix(fetched, 0)) >= period.every {
+			return errors.Join(failed, a.updatePeriod(ctx, subreddits, period.name))
 		}
 	}
 	return failed
+}
+
+// updatePeriod replaces a longer period's posts, unless most subreddits didn't load.
+func (a *app) updatePeriod(ctx context.Context, subreddits []string, period string) error {
+	started := time.Now()
+	posts, missed, failed := a.fetchTop(ctx, subreddits, period)
+	if len(posts) == 0 || len(missed)*2 > len(subreddits) {
+		return errors.Join(failed, fmt.Errorf("kept the old posts for %s: %d of %d subreddits didn't load", period, len(missed), len(subreddits)))
+	}
+	if err := a.store.list(ctx, period, posts, missed); err != nil {
+		return err
+	}
+	return errors.Join(failed, a.store.setSetting(ctx, "reddit-"+period, strconv.FormatInt(started.Unix(), 10)))
+}
+
+// fetchTop saves a period's top posts and returns them with the subreddits that didn't load. A
+// listing holds 25 posts, so small groups keep busy subreddits from crowding out quiet ones, and
+// those left with none are fetched alone.
+func (a *app) fetchTop(ctx context.Context, subreddits []string, period string) (posts []item, missed []string, failed error) {
+	found := map[string]bool{}
+	fetch := func(names ...string) error {
+		if !wait(ctx, a.redlib.pause) {
+			return ctx.Err()
+		}
+		page, err := a.redlib.page(ctx, "/r/"+strings.Join(names, "+")+"/top?t="+period)
+		top := a.redlib.posts(page)
+		if err == nil {
+			err = a.store.save(ctx, top...)
+		}
+		if err != nil {
+			missed = append(missed, names...)
+			return err
+		}
+		for _, p := range top {
+			found[strings.ToLower(p.Section)] = true
+		}
+		posts = append(posts, top...)
+		return nil
+	}
+	for group := range slices.Chunk(subreddits, 6) {
+		if err := fetch(group...); err != nil {
+			failed = err
+		}
+	}
+	for _, name := range subreddits {
+		if ctx.Err() != nil {
+			break
+		}
+		if found[strings.ToLower(name)] || slices.Contains(missed, name) {
+			continue
+		}
+		// A private or banned subreddit always fails, so this doesn't count against the source.
+		if err := fetch(name); err != nil {
+			log.Printf("Reddit: %v", err)
+		}
+	}
+	return posts, missed, cmp.Or(ctx.Err(), failed)
 }
 
 const redlibTime = "Jan 02 2006, 15:04:05 MST"

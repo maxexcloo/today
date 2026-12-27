@@ -1,5 +1,5 @@
-// The pages work without this; it saves votes in place, fades stories as they are opened and
-// fetches summaries.
+// The pages work without this; it saves votes in place, fades stories as they are opened, fetches
+// summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (!button.dataset.on) return;
@@ -53,3 +53,11 @@ async function summarise(link) {
 
 const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
+
+// On a phone, show the last filter that was changed from its default.
+const filter = [...document.querySelectorAll(".choices :not(:first-child)[aria-current]")].at(-1);
+if (filter) {
+  const tools = filter.closest(".tools");
+  const end = filter.offsetLeft + filter.offsetWidth - tools.offsetLeft;
+  tools.scrollLeft = end - tools.clientWidth + 24;
+}

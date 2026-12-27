@@ -5,6 +5,9 @@ person to host themselves.
 
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
+- **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
+- **Balanced:** Reddit's default order shows the best post of every subreddit, then every
+  second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
   Cards show a picture for videos and Reddit posts, except those marked NSFW or spoiler.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
@@ -12,7 +15,8 @@ person to host themselves.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
 - **Ranking:** an AI model learns from what you like, dislike, open, watch and save to
-  watch later. Stories you probably won't like sort lower in their day; nothing is hidden.
+  watch later. Stories you probably won't like sort lower in their day or longer period;
+  nothing is hidden.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -35,6 +39,10 @@ something that signs people in**: the app has no sign-in of its own.
 | `TZ`                                       | Decides when a day starts                                               |
 
 Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`.
+
+The day's posts are fetched hourly, the week's every six hours and the rest daily, with at most one
+of these longer periods an hour. With N subreddits, each fetch takes N/6 requests, and one more for each
+subreddit that had no posts among them.
 
 ### AI
 

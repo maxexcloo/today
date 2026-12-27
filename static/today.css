@@ -306,6 +306,13 @@ main > h2:first-child {
   outline-color: #ffffff;
 }
 
+@media (pointer: coarse), (max-width: 800px) {
+  .choices a {
+    padding-bottom: 13px;
+    padding-top: 13px;
+  }
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -556,12 +563,20 @@ pre {
     padding-top: 10px;
   }
 
+  /* One row that scrolls sideways, so the filters don't push the posts down. */
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
   .choices {
+    flex: none;
     font-size: 13px;
   }
 
   .choices a {
-    padding: 11px 9px;
+    padding-left: 9px;
+    padding-right: 9px;
   }
 
   .picture {
