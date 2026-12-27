@@ -55,16 +55,21 @@ function opened(event) {
 }
 
 // A story in the briefing can have a card here too.
+function entries({ dataset, id }) {
+  return document.querySelectorAll(
+    `article[id="${id || dataset.id}"], .briefing [data-id="${id || dataset.id}"]`,
+  );
+}
+
 function markRead(story) {
-  if (story.classList.contains("read")) return;
   const id = story.id || story.dataset.id;
-  for (const each of document.querySelectorAll(`article[id="${id}"], .briefing [data-id="${id}"]`))
+  if (!id || story.dataset.opened) return;
+  for (const each of entries(story)) {
     each.classList.add("read");
-  fetch(`/item/${id}/read`, {
-    body: new URLSearchParams({ value: "1" }),
-    keepalive: true,
-    method: "POST",
-  });
+    // A story already marked as read may only have been skipped over, so this is sent regardless.
+    each.dataset.opened = true;
+  }
+  fetch(`/item/${id}/read`, { keepalive: true, method: "POST" });
 }
 
 document.addEventListener("click", opened);

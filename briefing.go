@@ -154,7 +154,7 @@ type shownPoint struct {
 // whole, on Hacker News and Reddit. One older than the two days shown there is left out.
 func (a *app) showBriefing(r *http.Request, v view, last time.Time) (*shownBriefing, error) {
 	today := midnight(time.Now())
-	if a.ai == nil || !v.Scored() || v.Period != "" || v.Sub != "" || !last.Equal(today) || r.URL.Query().Get("p") != "" {
+	if a.ai == nil || !v.Scored() || v.Period != "" || v.Sub != "" || !last.Equal(today) || r.URL.Query().Get("from") != "" {
 		return nil, nil
 	}
 	b, err := a.briefing(r.Context())

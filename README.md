@@ -11,6 +11,10 @@ person to host themselves.
 - **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
+- **Mark Above as Read:** the button beside a story's time marks it and everything above it on
+  the page, which can be undone.
+- **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
+  bookmark it, or left to mark it as read.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
@@ -67,7 +71,7 @@ subreddit that had no posts among them.
 
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
 then from bookmarks, lists and videos watched or kept for later, and a little from stories opened; not opening
-one means nothing. It sends the titles, sources and sections of up to 40 stories of each
+one, or marking it as read without opening it, means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories; summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
 

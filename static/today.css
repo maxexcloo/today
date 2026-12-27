@@ -993,3 +993,160 @@ pre {
     padding-left: 8px;
   }
 }
+
+/* Mark Above as Read sits beside a story's time, as its buttons already fill a phone. */
+.under,
+.line .details > span {
+  align-items: center;
+  display: flex;
+  gap: 5px;
+}
+
+.under .meta {
+  flex: 1;
+}
+
+.above {
+  color: var(--muted);
+  display: grid;
+  height: 24px;
+  margin: -4px 0;
+  place-items: center;
+  width: 28px;
+}
+
+.above:hover {
+  color: var(--text);
+}
+
+.above svg {
+  height: 17px;
+  width: 17px;
+}
+
+.undo {
+  align-items: center;
+  background: var(--text);
+  border-radius: 5px;
+  bottom: 16px;
+  box-shadow: 0 6px 24px #00000055;
+  color: var(--page);
+  display: flex;
+  gap: 16px;
+  left: 50%;
+  padding: 0 16px;
+  position: fixed;
+  translate: -50%;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.undo[hidden] {
+  display: none;
+}
+
+.undo button {
+  font-weight: 600;
+  min-height: 44px;
+  min-width: 44px;
+  text-decoration: underline;
+}
+
+.shortcuts {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: 0 6px 24px #00000055;
+  color: var(--text);
+  outline: none;
+  padding: 16px 20px;
+}
+
+.shortcuts dl {
+  display: grid;
+  gap: 8px 16px;
+  grid-template-columns: auto 1fr;
+  margin: 0;
+}
+
+.shortcuts dt {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 24px;
+  padding: 2px;
+  text-align: center;
+}
+
+.shortcuts dd {
+  margin: 0;
+}
+
+@media (hover: none) {
+  .help {
+    display: none;
+  }
+}
+
+/* Sideways movement is for swipes. */
+.card,
+.line {
+  scroll-margin-bottom: 8px;
+  touch-action: pan-y pinch-zoom;
+}
+
+main:has([data-swipe]) {
+  overflow-x: clip;
+}
+
+[data-swipe]::after {
+  align-content: center;
+  color: var(--muted);
+  content: attr(data-swipe);
+  font-size: 13px;
+  font-weight: 600;
+  height: 100%;
+  left: 100%;
+  position: absolute;
+  text-align: center;
+  top: 0;
+  width: 110px;
+}
+
+[data-swipe="Bookmark"]::after {
+  left: auto;
+  right: 100%;
+}
+
+.ready::after {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card:not([data-swipe]),
+  .line:not([data-swipe]) {
+    transition: translate 0.15s;
+  }
+}
+
+@media (max-width: 800px) {
+  .line .above,
+  .under .above {
+    height: 44px;
+    margin: -13px 0;
+    padding: 0;
+    width: 44px;
+  }
+
+  .line .above {
+    margin-left: auto;
+  }
+
+  /* Reaches over the gap beside it, leaving more room for the time. */
+  .under .above {
+    margin-left: -10px;
+    margin-right: -14px;
+  }
+}

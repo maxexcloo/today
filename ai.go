@@ -75,7 +75,7 @@ var signals = []struct{ kind, meaning, where string }{
 	{"saved to watch or watched", "positive", "watch != ''"},
 	{"bookmarked", "positive", isBookmarked},
 	{"added to a list", "positive", isListed},
-	{"opened", "weak positive", "read = 1"},
+	{"opened", "weak positive", isOpened},
 }
 
 type example struct {

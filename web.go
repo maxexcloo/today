@@ -31,8 +31,10 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item/{id}", a.discussion(false))
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
-	mux.HandleFunc("POST /item/{id}/read", a.change("read", map[string]any{"1": 1}))
+	mux.HandleFunc("POST /item/{id}/read", a.open)
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
+	mux.HandleFunc("POST /skip", a.skip)
+	mux.HandleFunc("POST /unskip", a.unskip)
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
 	}
@@ -231,6 +233,7 @@ func chooseLayout(w http.ResponseWriter, r *http.Request) bool {
 // otherLayout is this page's address in the other view.
 func otherLayout(r *http.Request) string {
 	query := r.URL.Query()
+	query.Del("skipped")
 	query.Set("view", map[string]string{"cards": "list", "list": "cards"}[layout(r)])
 	return "?" + query.Encode()
 }
@@ -363,19 +366,27 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	p, _ := strconv.Atoi(query.Get("p"))
-	groups, further := page(groups, max(p-1, 0)*pageSize)
+	batch, _ := strconv.ParseInt(query.Get("skipped"), 10, 64)
+	query.Del("skipped")
+	from, _ := strconv.Atoi(query.Get("from"))
+	from = max(from, 0)
+	groups, further := page(groups, from)
 	if err := a.file(r.Context(), groups); err != nil {
 		fail(w, err)
 		return
 	}
 	more := older
 	if further {
-		query.Set("p", strconv.Itoa(max(p, 1)+1))
+		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "/?" + query.Encode()
 	}
 
 	briefing, err := a.showBriefing(r, v, last)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	skipped, err := a.store.skipped(r.Context(), batch)
 	if err != nil {
 		fail(w, err)
 		return
@@ -390,6 +401,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	connect := (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context())
 	a.render(w, "today.gohtml", map[string]any{
+		"Batch":      batch,
 		"Bookmarked": service == "karakeep",
 		"Briefing":   briefing,
 		"Connect":    connect,
@@ -405,6 +417,8 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
 		"Service":    service,
+		"ShownIDs":   shownIDs(groups),
+		"Skipped":    len(skipped),
 		"Sorts":      v.options("sort", v.Sort, sorts...),
 		"Status":     status,
 		"Title":      "Today",
@@ -555,7 +569,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 				failed = true
 			}
 		}
-		if err := a.store.exec(r.Context(), `UPDATE items SET read = 1 WHERE id = ?`, id); err != nil {
+		if err := a.store.open(r.Context(), id); err != nil {
 			fail(w, err)
 			return
 		}
@@ -605,7 +619,7 @@ func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 			http.Error(w, "Bad request", http.StatusBadRequest)
 			return
 		}
-		i, err := a.store.item(r.Context(), id)
+		_, err = a.store.item(r.Context(), id)
 		if err == nil {
 			err = a.store.exec(r.Context(), `UPDATE items SET `+column+` = ? WHERE id = ?`, value, id)
 		}
@@ -615,16 +629,6 @@ func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 		}
 		if column == "watch" && a.youtube != nil {
 			a.youtube.sync()
-		}
-		if column == "read" && (i.Source == "feed" || i.Source == "youtube") && a.miniflux != nil {
-			entry, _ := strconv.ParseInt(i.ExternalID, 10, 64)
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				if err := a.miniflux.call(ctx, http.MethodPut, "/entries", map[string]any{"entry_ids": []int64{entry}, "status": "read"}, nil); err != nil {
-					log.Printf("Mark read in Miniflux: %v", err)
-				}
-			}()
 		}
 		changed(w, r, id)
 	}
@@ -637,11 +641,7 @@ func changed(w http.ResponseWriter, r *http.Request, id int64) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	back := "/"
-	if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host {
-		back = from.RequestURI()
-	}
-	http.Redirect(w, r, back+"#"+itoa(id), http.StatusSeeOther)
+	http.Redirect(w, r, cameFrom(r).String()+"#"+itoa(id), http.StatusSeeOther)
 }
 
 func (a *app) render(w http.ResponseWriter, name string, data any) {
