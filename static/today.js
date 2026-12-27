@@ -52,16 +52,23 @@ function stopOthers(playing) {
 document.addEventListener(
   "play",
   (event) => {
-    const video = event.target;
-    stopOthers(video);
-    markRead(video.closest("article"));
-    // Chrome plays HLS from another site only with this, and Redlib allows it only for these
-    // videos. It would hide the still if it were set any earlier.
-    if (video.querySelector(hls) && !video.crossOrigin) {
-      video.crossOrigin = "anonymous";
-      video.load();
-      video.play();
-    }
+    stopOthers(event.target);
+    markRead(event.target.closest("article"));
+  },
+  true,
+);
+
+// Chrome plays HLS from another site only with crossorigin, which would hide the still if it were
+// set from the start, so this tries again with it before the browser settles for the MP4.
+document.addEventListener(
+  "error",
+  (event) => {
+    if (!event.target.matches?.(hls)) return;
+    const video = event.target.parentElement;
+    if (video.crossOrigin) return;
+    video.crossOrigin = "anonymous";
+    video.load();
+    video.play();
   },
   true,
 );
@@ -77,7 +84,7 @@ document.addEventListener("click", (event) => {
   player.className = "youtube";
   // YouTube refuses to play without knowing which site it is on.
   player.referrerPolicy = "strict-origin-when-cross-origin";
-  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(link.dataset.video)}?autoplay=1`;
+  player.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(link.dataset.video)}?autoplay=1&playsinline=1`;
   player.title = link.getAttribute("aria-label");
   link.replaceWith(player);
   player.focus();
