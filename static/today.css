@@ -1,4 +1,11 @@
 /* Cards look like Redlib, and the list like Hacker News. */
+@font-face {
+  font-display: swap;
+  font-family: Inter;
+  font-weight: 100 900;
+  src: url("inter-4.1.woff2") format("woff2");
+}
+
 :root {
   --accent: light-dark(#b02435, #ec6b7b);
   --card: light-dark(#f7f7f7, #161616);
@@ -416,15 +423,18 @@ summary b {
   font-size: 12px;
 }
 
+.line .actions,
 .line .actions form {
-  display: inline;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .line .actions > * + *::before,
 .line .actions button + button::before {
   content: "|";
   display: inline-block;
-  padding-right: 4px;
+  padding: 0 5px;
 }
 
 .line [aria-pressed="true"],
@@ -603,10 +613,6 @@ pre {
   .line .actions a,
   .line .actions button {
     padding: 9px 0;
-  }
-
-  .line .actions a {
-    display: inline-block;
   }
 
   .post button {

@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const font = "inter-4.1.woff2"
+
 //go:embed static templates
 var files embed.FS
 
@@ -33,7 +35,12 @@ func (a *app) handler() http.Handler {
 	if a.ai != nil {
 		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
 	}
-	mux.Handle("GET /static/", http.FileServerFS(files))
+	static := http.FileServerFS(files)
+	mux.Handle("GET /static/", static)
+	mux.HandleFunc("GET /static/"+font, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		static.ServeHTTP(w, r)
+	})
 	if a.youtube != nil {
 		mux.HandleFunc("POST /youtube/connect", a.youtube.connect)
 		mux.HandleFunc("GET /youtube/callback", a.youtube.callback)
@@ -448,7 +455,7 @@ func plural(n int, unit string) string {
 		unit += "s"
 	}
 	digits := strconv.Itoa(n)
-	for i := len(digits) - 3; i > 0; i -= 3 {
+	for i := len(digits) - 3; i > 0 && digits[i-1] != '-'; i -= 3 {
 		digits = digits[:i] + "," + digits[i:]
 	}
 	return digits + " " + unit

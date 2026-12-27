@@ -5,8 +5,9 @@ person to host themselves.
 
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
-- **Cards or List:** a choice each device remembers. Reddit posts and videos show a picture,
-  except posts marked NSFW or spoiler.
+- **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
+  Cards show a picture for videos and Reddit posts, except those marked NSFW or spoiler.
+- **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
@@ -68,4 +69,5 @@ REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example mise 
 
 ## Licence
 
-AGPL-3.0 - see [LICENSE](LICENSE).
+AGPL-3.0 - see [LICENSE](LICENSE). The bundled [Inter](https://rsms.me/inter/) font has its
+own [licence](static/inter-LICENSE.txt).
