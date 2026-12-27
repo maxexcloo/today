@@ -77,7 +77,8 @@ document.addEventListener("click", (event) => {
 // YouTube sends a tiny grey picture for a video without a large still.
 for (const picture of document.querySelectorAll(".youtube img")) {
   const check = () => {
-    if (picture.naturalWidth === 120) picture.src = picture.src.replace("hq720", "hqdefault");
+    if (picture.naturalWidth === 120 && picture.src.includes("hq720"))
+      picture.src = picture.src.replace("hq720", "hqdefault");
   };
   picture.addEventListener("load", check);
   check();
