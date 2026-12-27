@@ -1,7 +1,6 @@
-{{template "head" .Card.Title}}
-{{template "bar" .Sources}}
+{{template "head" .}}
 <main>
-  {{template "card" .Card}}
+  {{if eq .Layout "list"}}{{template "line" .Card}}{{else}}{{template "card" .Card}}{{end}}
   {{with .Thread.Body}}<div class="post">{{.}}</div>{{end}}
   {{if .Failed}}
     <p>The comments didn't load. Try again shortly, or open the original.</p>
@@ -11,6 +10,7 @@
         {{if .Summary}}<h2>AI Summary</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Card.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Card.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
+    <h2>{{if .Card.Comments}}{{plural .Card.Comments "Comment"}}{{else}}Comments{{end}}</h2>
     <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
   {{end}}
 </main>

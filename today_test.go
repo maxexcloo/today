@@ -39,7 +39,7 @@ func TestRedlibPosts(t *testing.T) {
 	first := item{
 		Source: "reddit", ExternalID: "abc1", Title: "A title & more", URL: "https://example.com/story",
 		DiscussionURL: "https://reddit.example/r/example/comments/abc1/a_title/", Section: "example",
-		Points: 1356, Comments: 418, Picture: "https://reddit.example/thumb/b/one.jpg", Small: true, At: posts[0].At,
+		Points: 1356, Comments: 418, Picture: "https://reddit.example/thumb/b/one.jpg", At: posts[0].At,
 	}
 	if posts[0] != first || !first.At.Equal(time.Date(2026, 12, 27, 3, 21, 22, 0, time.UTC)) {
 		t.Errorf("got %+v", posts[0])
@@ -143,24 +143,67 @@ func TestPageKeepsHeadingsAcrossPages(t *testing.T) {
 	}
 }
 
+func TestSidebarCountsUnreadAndFoldsQuietSubreddits(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	today := midnight(time.Now())
+	for n := range 7 {
+		for post := range n + 1 { // sub6 is the busiest.
+			if err := store.save(t.Context(), item{Source: "reddit", ExternalID: fmt.Sprint(n, "-", post), Title: "A post", Section: fmt.Sprint("sub", n), At: today}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := store.save(t.Context(), item{Source: "reddit", ExternalID: "old", Title: "Old", Section: "old", At: today.AddDate(0, 0, -2)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.exec(t.Context(), `UPDATE items SET read = 1 WHERE external_id = '6-0'`); err != nil {
+		t.Fatal(err)
+	}
+	places, err := (&app{store: store}).places(t.Context(), view{Source: "reddit", Sub: "sub0"}, today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reddit := places[1]
+	if reddit.Count != 27 || reddit.Current || len(reddit.Shown) != shownSubreddits || reddit.Shown[0].Label != "r/sub6" || reddit.Shown[0].Count != 6 {
+		t.Errorf("got %+v", reddit)
+	}
+	if len(reddit.More) != 2 || !reddit.More[1].Current || !reddit.Open || reddit.More[1].URL != "/?source=reddit&sub=sub0" {
+		t.Errorf("got %+v", reddit.More)
+	}
+}
+
 func TestLayoutIsRemembered(t *testing.T) {
 	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.db.Close()
+	posts := []item{
+		{Source: "reddit", ExternalID: "1", Title: "One", Section: "one", Picture: "https://reddit.example/img/one.jpg", At: time.Now()},
+		{Source: "reddit", ExternalID: "2", Title: "Two", Section: "two", At: time.Now()},
+	}
+	if err := store.save(t.Context(), posts...); err != nil {
+		t.Fatal(err)
+	}
 	handler := (&app{store: store}).handler()
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?day=2026-01-31&source=reddit&view=list", nil))
 	if location := response.Header().Get("Location"); location != "/?day=2026-01-31&source=reddit" {
 		t.Errorf("went to %q", location)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request := httptest.NewRequest(http.MethodGet, "/?source=reddit&sub=one", nil)
 	request.AddCookie(response.Result().Cookies()[0])
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if !strings.Contains(response.Body.String(), `<main class="list">`) {
+	if !strings.Contains(response.Body.String(), `<body class="list">`) {
 		t.Error("the list wasn't kept")
+	}
+	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") {
+		t.Error("the list has another subreddit's post or a picture")
 	}
 }
 

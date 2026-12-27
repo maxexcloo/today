@@ -20,7 +20,7 @@ import (
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural, "short": short}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
@@ -60,13 +60,14 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	Sort   string // "" for newest or top
 	Source string // A source, or later
+	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
 }
 
 const pageSize = 100
 
-// With is this view's address with one choice changed, back at today.
+// With is this view's address with one choice changed. Only the sidebar's links keep the day.
 func (v view) With(name, value string) string {
 	query := url.Values{}
 	set := func(name, value string) {
@@ -76,6 +77,12 @@ func (v view) With(name, value string) string {
 	}
 	set("sort", v.Sort)
 	set("source", v.Source)
+	if name == "source" || name == "sub" {
+		set("day", v.Day)
+	}
+	if name != "source" {
+		set("sub", v.Sub)
+	}
 	set("top", v.Top)
 	if v.Unread {
 		set("unread", "1")
@@ -103,6 +110,16 @@ type option struct {
 	Current    bool
 }
 
+// place is a sidebar link with how many stories wait there. Reddit's holds its subreddits.
+type place struct {
+	option
+	Count       int
+	Shown, More []place
+	Open        bool // Whether More holds the current one.
+}
+
+const shownSubreddits = 5
+
 func (v view) options(name, current string, choices ...string) []option {
 	var options []option
 	for n := 0; n < len(choices); n += 2 {
@@ -111,29 +128,82 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-func (a *app) sources(v view) []option {
-	sources := []string{"Hacker News", "hn", "Reddit", "reddit", "YouTube", "youtube"}
-	if a.miniflux != nil {
-		sources = append(sources, "Feeds", "feed")
+// places are the sidebar's sources, with unread counts for the two days up to last.
+func (a *app) places(ctx context.Context, v view, last time.Time) ([]place, error) {
+	tallies, err := a.store.tallies(ctx, last.AddDate(0, 0, -1), last.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, err
 	}
-	return v.options("source", v.Source, append(sources, "Watch Later", "later")...)
+	if v.Sub != "" && !slices.ContainsFunc(tallies, func(t tally) bool { return t.Source == "reddit" && t.Section == v.Sub }) {
+		tallies = append(tallies, tally{Source: "reddit", Section: v.Sub})
+	}
+	unread := map[string]int{}
+	var subreddits []place
+	for _, t := range tallies {
+		unread[t.Source] += t.Unread
+		if t.Source == "reddit" {
+			on := view{v.Day, v.Sort, "reddit", v.Sub, v.Top, v.Unread}
+			subreddits = append(subreddits, place{option: option{"r/" + t.Section, on.With("sub", t.Section), t.Section == v.Sub}, Count: t.Unread})
+		}
+	}
+	var places []place
+	for _, source := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
+		if source[1] == "feed" && a.miniflux == nil {
+			continue
+		}
+		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]]}
+		if source[1] == "reddit" {
+			shown := min(shownSubreddits, len(subreddits))
+			p.Shown, p.More = subreddits[:shown], subreddits[shown:]
+			p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
+		}
+		places = append(places, p)
+	}
+	return places, nil
+}
+
+// layout is the view chosen on this device.
+func layout(r *http.Request) string {
+	if cookie, err := r.Cookie("view"); err == nil && cookie.Value == "list" {
+		return "list"
+	}
+	return "cards"
+}
+
+// chooseLayout remembers a view asked for in the address, then goes back to the same page.
+func chooseLayout(w http.ResponseWriter, r *http.Request) bool {
+	query := r.URL.Query()
+	chosen := query.Get("view")
+	if chosen != "cards" && chosen != "list" {
+		return false
+	}
+	http.SetCookie(w, &http.Cookie{Name: "view", Value: chosen, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	query.Del("view")
+	http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
+	return true
+}
+
+// otherLayout is this page's address in the other view.
+func otherLayout(r *http.Request) string {
+	query := r.URL.Query()
+	query.Set("view", map[string]string{"cards": "list", "list": "cards"}[layout(r)])
+	return "?" + query.Encode()
+}
+
+func midnight(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 }
 
 func (a *app) today(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	if chosen := query.Get("view"); chosen == "cards" || chosen == "list" {
-		http.SetCookie(w, &http.Cookie{Name: "view", Value: chosen, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		query.Del("view")
-		http.Redirect(w, r, "/?"+query.Encode(), http.StatusSeeOther)
+	if chooseLayout(w, r) {
 		return
 	}
-	layout := "cards"
-	if cookie, err := r.Cookie("view"); err == nil && cookie.Value == "list" {
-		layout = "list"
+	query := r.URL.Query()
+	v := view{query.Get("day"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
+	if v.Source != "reddit" {
+		v.Sub = ""
 	}
-	v := view{query.Get("day"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("top"), query.Get("unread") == "1"}
-	now := time.Now()
-	last := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	last := midnight(time.Now())
 	if v.Day != "" {
 		parsed, err := time.ParseInLocation(time.DateOnly, v.Day, time.Local)
 		if err != nil {
@@ -143,6 +213,11 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		last = parsed
 	}
 
+	places, err := a.places(r.Context(), v, last)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	var groups []group
 	older := ""
 	if v.Source == "later" {
@@ -155,7 +230,8 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	} else {
 		for n := range 2 {
 			start := last.AddDate(0, 0, -n)
-			items, err := a.store.items(r.Context(), "source = ? AND at >= ? AND at < ?", v.Source, start.Unix(), start.AddDate(0, 0, 1).Unix())
+			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND at >= ? AND at < ?",
+				v.Source, v.Sub, v.Sub, start.Unix(), start.AddDate(0, 0, 1).Unix())
 			if err != nil {
 				fail(w, err)
 				return
@@ -177,13 +253,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		more = "/?" + query.Encode()
 	}
 
-	// Changing the layout keeps the day and page.
-	var layouts []option
-	for _, choice := range [][2]string{{"Cards", "cards"}, {"List", "list"}} {
-		same := r.URL.Query()
-		same.Set("view", choice[1])
-		layouts = append(layouts, option{choice[0], "/?" + same.Encode(), choice[1] == layout})
-	}
 	a.mu.Lock()
 	var status []sourceStatus
 	for _, s := range a.status {
@@ -194,12 +263,14 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	render(w, "today.gohtml", map[string]any{
 		"Connect": (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
 		"Groups":  groups,
-		"Layout":  layout,
-		"Layouts": layouts,
+		"Layout":  layout(r),
+		"Later":   v.Source == "later",
 		"More":    more,
-		"Sorts":   v.options("sort", v.Sort, "Newest", "", "Highest", "top"),
-		"Sources": a.sources(v),
+		"Other":   otherLayout(r),
+		"Places":  places,
+		"Sorts":   v.options("sort", v.Sort, "Newest", "", "Most Points", "top"),
 		"Status":  status,
+		"Title":   "Today",
 		"Tops":    v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":    v,
 	})
@@ -262,6 +333,9 @@ func (v view) choose(items []item) []item {
 // discussion shows an item's comments with any summary held, making one first when asked to.
 func (a *app) discussion(summarise bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if chooseLayout(w, r) {
+			return
+		}
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		i, err := a.store.item(r.Context(), id)
 		if err != nil {
@@ -291,8 +365,15 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 				log.Printf("Summary: %v", err)
 			}
 		}
+		summaryFailed := err != nil
+		places, err := a.places(r.Context(), view{Source: i.Source}, midnight(time.Now()))
+		if err != nil {
+			fail(w, err)
+			return
+		}
 		render(w, "item.gohtml", map[string]any{
-			"Card": card{item: i}, "Failed": failed, "Sources": a.sources(view{Source: i.Source}), "Summarisable": summarisable, "Summary": summary, "SummaryFailed": err != nil, "Thread": discussion,
+			"Card": card{item: i}, "Failed": failed, "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
+			"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
 		})
 	}
 }
@@ -366,15 +447,11 @@ func plural(n int, unit string) string {
 	if n != 1 {
 		unit += "s"
 	}
-	return fmt.Sprintf("%d %s", n, unit)
-}
-
-// short is a count in the space beside a story, such as 5.2k.
-func short(n int) string {
-	if n < 1000 {
-		return strconv.Itoa(n)
+	digits := strconv.Itoa(n)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
 	}
-	return fmt.Sprintf("%.1fk", float64(n)/1000)
+	return digits + " " + unit
 }
 
 func domain(address string) string {

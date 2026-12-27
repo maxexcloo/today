@@ -193,30 +193,30 @@ func (r redlib) posts(page *html.Node) []item {
 			continue
 		}
 		i.At = at
-		i.Picture, i.Small = r.picture(post)
+		i.Picture = r.picture(post)
 		items = append(items, i)
 	}
 	return items
 }
 
-// picture is the address of a post's picture or video still, and whether it is only a thumbnail.
-// Posts marked NSFW or spoiler, and pictures Redlib doesn't serve itself, have none.
-func (r redlib) picture(post *html.Node) (address string, small bool) {
+// picture is the address of a post's picture or video still. Posts marked NSFW or spoiler, and
+// pictures Redlib doesn't serve itself, have none.
+func (r redlib) picture(post *html.Node) string {
 	if title := find(post, class("post_title")); find(title, class("nsfw")) != nil || find(title, class("spoiler")) != nil {
-		return "", false
+		return ""
 	}
 	media := find(post, class("post_media_content"))
 	if media == nil {
-		media, small = find(post, class("post_thumbnail")), true
+		media = find(post, class("post_thumbnail"))
 	}
 	path := attribute(find(media, func(n *html.Node) bool { return n.Data == "img" }), "src")
 	if video := find(media, func(n *html.Node) bool { return n.Data == "video" }); video != nil {
 		path = attribute(video, "poster")
 	}
 	if !strings.HasPrefix(path, "/") {
-		return "", false
+		return ""
 	}
-	return r.public + path, small
+	return r.public + path
 }
 
 // number reads the leading digits of a count such as "418 comments"; hidden scores are 0.
