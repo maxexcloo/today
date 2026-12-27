@@ -6,9 +6,10 @@
       <h1><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a></h1>
       {{if .Large}}{{template "media" .}}{{end}}
       <div class="buttons">
-        {{template "votes" .}}{{template "bookmark" .}}{{template "watch" .}}
+        {{template "votes" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}
         {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original Thread</a>{{end}}
       </div>
+      {{template "menu" .}}
     </article>
   {{end}}
   {{with .Thread.Body}}<div class="text">{{.}}</div>{{end}}

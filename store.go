@@ -38,7 +38,38 @@ CREATE TABLE IF NOT EXISTS bookmarks (
   bookmark_id TEXT NOT NULL DEFAULT '',
   created INTEGER NOT NULL DEFAULT 0
 ) STRICT;
+CREATE TABLE IF NOT EXISTS changes (
+  list_id INTEGER NOT NULL,
+  url TEXT NOT NULL,
+  item_id INTEGER NOT NULL,
+  wanted INTEGER NOT NULL,
+  sent INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (list_id, url)
+) STRICT;
+CREATE TABLE IF NOT EXISTS entries (
+  list_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  url TEXT NOT NULL,
+  title TEXT NOT NULL,
+  section TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  PRIMARY KEY (list_id, key)
+) STRICT;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS lists (
+  id INTEGER PRIMARY KEY,
+  service TEXT NOT NULL,
+  remote_id TEXT NOT NULL DEFAULT '',
+  parents TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  renamed INTEGER NOT NULL DEFAULT 0,
+  editable INTEGER NOT NULL DEFAULT 1,
+  owned INTEGER NOT NULL DEFAULT 1,
+  size INTEGER NOT NULL DEFAULT 0,
+  read_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS lists_new ON lists (service, title) WHERE remote_id = '';
 CREATE TABLE IF NOT EXISTS media (
   item_id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -55,7 +86,7 @@ CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTE
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
   id IN (SELECT item_id FROM scores WHERE score < 30),
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
-  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)`
+  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed
 
 const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
@@ -77,6 +108,7 @@ type item struct {
 	PlaylistItem  string // Its entry in the YouTube playlist.
 	Unlikely      bool   // Whether the reader probably won't like it.
 	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
+	Listed        bool   // Whether a list the reader fills holds it.
 	Media         media
 }
 
@@ -169,7 +201,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked); err != nil {
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
@@ -213,6 +245,12 @@ func (s *store) item(ctx context.Context, id int64) (item, error) {
 		return item{}, sql.ErrNoRows
 	}
 	return items[0], nil
+}
+
+// bookmark keeps the reader's choice to bookmark an item, for syncBookmarks to carry out.
+func (s *store) bookmark(ctx context.Context, id int64) error {
+	return s.exec(ctx, `INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
+		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`, id, time.Now().UnixMilli())
 }
 
 func (s *store) exec(ctx context.Context, query string, args ...any) error {

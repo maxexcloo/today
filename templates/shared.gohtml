@@ -42,7 +42,7 @@
           {{range .Shown}}{{template "place" .}}{{end}}
           {{if .More}}
             <details {{if .Open}}open{{end}}>
-              <summary>More Subreddits <small>{{len .More}}</small></summary>
+              <summary>More {{.Kind}} <small>{{len .More}}</small></summary>
               {{range .More}}{{template "place" .}}{{end}}
             </details>
           {{end}}
@@ -78,6 +78,16 @@
   <form method="post" action="/item/{{.ID}}/watch">
     <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Later</button>
     <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}">Watched</button>
+  </form>
+{{end}}
+{{end}}
+
+{{define "lists"}}{{if .Lists}}<button type="button" class="lists {{if .Listed}}on{{end}}" popovertarget="lists-{{.ID}}">Lists</button>{{end}}{{end}}
+
+{{define "menu"}}
+{{if .Lists}}
+  <form popover id="lists-{{.ID}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists">
+    {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
   </form>
 {{end}}
 {{end}}

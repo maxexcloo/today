@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,10 +16,12 @@ import (
 type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
+	lists     map[string][]string // The bookmarks in each.
 }
 
 func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/v1/bookmarks/")
+	list, inList := strings.CutPrefix(r.URL.Path, "/api/v1/lists")
 	switch {
 	case k.down:
 		http.NotFound(w, r)
@@ -32,6 +35,16 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarkId": held})
+	case inList:
+		k.serveList(w, r, strings.Split(list, "/"))
+	case strings.HasSuffix(id, "/lists") && k.bookmarks[strings.TrimSuffix(id, "/lists")] != "":
+		holding := []any{}
+		for list, held := range k.lists {
+			if slices.Contains(held, strings.TrimSuffix(id, "/lists")) {
+				holding = append(holding, map[string]any{"id": list, "type": "manual"})
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"lists": holding})
 	case r.Method == http.MethodPost:
 		var added struct{ Type, Title, URL string }
 		json.NewDecoder(r.Body).Decode(&added)
@@ -44,6 +57,9 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"id": "new", "alreadyExists": false})
 	case r.Method == http.MethodDelete && k.bookmarks[id] != "":
 		delete(k.bookmarks, id)
+		for list, held := range k.lists {
+			k.lists[list] = slices.DeleteFunc(held, func(in string) bool { return in == id })
+		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)

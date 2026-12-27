@@ -2,6 +2,11 @@
 // videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
+  if (button.closest(".menu")) {
+    event.preventDefault();
+    file(button);
+    return;
+  }
   if (!button.dataset.on) return;
   event.preventDefault();
   const response = await fetch(event.target.action, {
@@ -20,8 +25,32 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
+// file adds a story to a list or removes it, keeping the menu open for others.
+async function file(button) {
+  const menu = button.form;
+  const adding = button.name === "add";
+  const response = await fetch(menu.action, {
+    body: new URLSearchParams({ [button.name]: button.value }),
+    method: "POST",
+  }).catch(() => null);
+  if (!response?.ok) {
+    alert("That didn't save. Try again.");
+    return;
+  }
+  button.name = adding ? "remove" : "add";
+  button.setAttribute("aria-pressed", adding);
+  const article = menu.closest("article");
+  article.querySelector(".lists").classList.toggle("on", menu.querySelector("[name=remove]"));
+  // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too.
+  const bookmark = article.querySelector('[action$="/bookmark"] button');
+  if (adding && bookmark && !article.querySelector('[action$="/watch"]')) {
+    bookmark.setAttribute("aria-pressed", true);
+    bookmark.value = "0";
+  }
+}
+
 function opened(event) {
-  const link = event.button < 2 && event.target.closest("article a[target]");
+  const link = event.button < 2 && event.target.closest("article[id] a[target]");
   if (link) markRead(link.closest("article"));
 }
 
