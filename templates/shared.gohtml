@@ -23,7 +23,7 @@
     {{end}}
     {{if and .View (not .Later)}}
       {{if .View.Unread}}
-        <a href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2" /></svg></a>
+        <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2" /></svg></a>
       {{else}}
         <a href="{{.View.With "unread" "1"}}" aria-label="Hide Read" title="Hide Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 20 20 4" /></svg></a>
       {{end}}
@@ -57,33 +57,6 @@
 
 {{define "place"}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}} <small>{{.Count}}</small></a>{{end}}
 
-{{define "card"}}
-<article id="{{.ID}}" class="card {{if and .Read .Number}}read{{end}}">
-  <div class="words">
-    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
-    <div class="meta"><b>{{template "origin" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>
-  </div>
-  {{with .Image}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.}}" alt="" loading="lazy" /></a>{{end}}
-  <div class="actions">{{template "votes" .}}{{template "actions" .}}</div>
-</article>
-{{end}}
-
-{{define "line"}}
-<article id="{{.ID}}" class="line {{if and .Read .Number}}read{{end}}">
-  <span class="number">{{with .Number}}{{.}}.{{end}}</span>
-  {{template "votes" .}}
-  <div>
-    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
-    <small>({{template "origin" .}})</small>
-    <div class="actions"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{template "actions" .}}</div>
-  </div>
-</article>
-{{end}}
-
-{{define "origin"}}{{if eq .Source "hn"}}{{domain .URL}}{{else}}{{if eq .Source "reddit"}}r/{{end}}{{.Section}}{{end}}{{end}}
-
-{{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}
-
 {{define "votes"}}
 <form class="votes" method="post" action="/item/{{.ID}}/rating">
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">▲ <span>Like</span></button>
@@ -91,12 +64,7 @@
 </form>
 {{end}}
 
-{{define "actions"}}
-{{if not .Number}}
-  {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original</a>{{end}}
-{{else if .Discussed}}
-  <a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>
-{{end}}
+{{define "watch"}}
 {{if .Video}}
   <form method="post" action="/item/{{.ID}}/watch">
     <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Watch Later</button>
@@ -104,3 +72,9 @@
   </form>
 {{end}}
 {{end}}
+
+{{define "origin"}}{{if eq .Source "hn"}}{{domain .URL}}{{else}}{{if eq .Source "reddit"}}r/{{end}}{{.Section}}{{end}}{{end}}
+
+{{define "meta"}}<div class="meta"><b>{{template "origin" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>{{end}}
+
+{{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}

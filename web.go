@@ -99,13 +99,13 @@ func (v view) With(name, value string) string {
 	return "/?" + query.Encode()
 }
 
-// card is an item in a list, numbered within its day, or alone above its comments without one.
+// card is an item in a list, numbered within its day.
 type card struct {
 	item
 	Number int
 }
 
-// group is a run of a day's cards, under a heading when it is the day's first on the page.
+// group is a run of a day's cards, or of Watch Later's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
 	Unlikely     bool
@@ -233,7 +233,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{Cards: cards(items, 1)})
+		groups = append(groups, group{day: "Watch Later", Cards: cards(items, 1)})
 	} else {
 		for n := range 2 {
 			start := last.AddDate(0, 0, -n)
@@ -379,7 +379,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			return
 		}
 		render(w, "item.gohtml", map[string]any{
-			"Card": card{item: i}, "Failed": failed, "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
+			"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": i, "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
 			"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
 		})
 	}

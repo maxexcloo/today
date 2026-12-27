@@ -1,24 +1,32 @@
 {{template "head" .}}
 <main>
-  {{if eq .Layout "list"}}{{template "line" .Card}}{{else}}{{template "card" .Card}}{{end}}
-  {{with .Thread.Body}}<div class="post">{{.}}</div>{{end}}
+  {{with .Item}}
+    <article id="{{.ID}}" class="story">
+      {{template "meta" .}}
+      <h1><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a></h1>
+      <div class="buttons">
+        {{template "votes" .}}{{template "watch" .}}
+        {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original Thread</a>{{end}}
+      </div>
+    </article>
+  {{end}}
+  {{with .Thread.Body}}<div class="text">{{.}}</div>{{end}}
   {{if .Failed}}
     <p>The comments didn't load. Try again shortly, or open the original.</p>
   {{else}}
     {{if .Summarisable}}
-      <div class="post summary" aria-live="polite">
-        {{if .Summary}}<h2>AI Summary</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Card.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Card.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
+      <div class="summary" aria-live="polite">
+        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Item.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Item.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
-    <h2>{{if .Card.Comments}}{{plural .Card.Comments "Comment"}}{{else}}Comments{{end}}</h2>
-    <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
+    {{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}
   {{end}}
 </main>
 {{template "foot"}}
 
 {{define "comment"}}
-<details open>
-  <summary><b>{{.Author}}</b> {{with .Score}}<i>|</i> {{.}} {{end}}<i>|</i> {{ago .At}}</summary>
+<details class="comment" open>
+  <summary><b>{{.Author}}</b> {{with .Points}}{{plural . "Point"}}, {{end}}{{ago .At}}</summary>
   <div class="text">{{.Body}}</div>
   {{range .Replies}}{{template "comment" .}}{{end}}
 </details>
