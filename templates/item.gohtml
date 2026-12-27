@@ -1,19 +1,14 @@
-{{template "head" .Row.Title}}
-<header>
-  <nav>
-    <a class="home" href="/"><img src="/static/icon.svg" alt="" width="18" height="18" /> <b>Today</b></a>
-    <a href="/?source={{.Row.Source}}">{{if eq .Row.Source "hn"}}hacker news{{else if eq .Row.Source "feed"}}feeds{{else}}{{.Row.Source}}{{end}}</a>
-  </nav>
-</header>
-<main class="item">
-  {{template "row" .Row}}
+{{template "head" .Card.Title}}
+{{template "bar" .Sources}}
+<main>
+  {{template "card" .Card}}
   {{with .Thread.Body}}<div class="post">{{.}}</div>{{end}}
   {{if .Failed}}
     <p>The comments didn't load. Try again shortly, or open the original.</p>
   {{else}}
     {{if .Summarisable}}
       <div class="post summary" aria-live="polite">
-        {{if .Summary}}<p class="meta">AI summary of the comments</p><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Row.ID}}/summary">Try again</a></p>{{else}}<p><a href="/item/{{.Row.ID}}/summary" data-fetch>Summarise the comments</a></p>{{end}}
+        {{if .Summary}}<h2>AI Summary</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Card.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Card.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
     <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
@@ -23,8 +18,8 @@
 
 {{define "comment"}}
 <details open>
-  <summary>{{.Author}} {{with .Score}}<i>|</i> {{.}} {{end}}<i>|</i> {{ago .At}}</summary>
-  <div class="body">{{.Body}}</div>
+  <summary><b>{{.Author}}</b> {{with .Score}}<i>|</i> {{.}} {{end}}<i>|</i> {{ago .At}}</summary>
+  <div class="text">{{.Body}}</div>
   {{range .Replies}}{{template "comment" .}}{{end}}
 </details>
 {{end}}

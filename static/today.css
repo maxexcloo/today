@@ -1,15 +1,15 @@
-/* Hacker News by day, Redlib by night. */
+/* Redlib's cards with a Hacker News bar. */
 :root {
-  --background: light-dark(#ffffff, #0f0f0f);
-  --bar: light-dark(#ff6600, #1f1f1f);
-  --bar-text: light-dark(#000000, #dddddd);
-  --bar-current: light-dark(#ffffff, #ff7a33);
-  --line: light-dark(#dcdcd2, #333333);
-  --link: light-dark(#ff6600, #ff7a33);
-  --muted: light-dark(#6e6e6e, #999999);
-  --page: light-dark(#f6f6ef, #161616);
-  --post: light-dark(#ecece3, #1f1f1f);
-  --text: light-dark(#000000, #dddddd);
+  --bar: light-dark(#d98a55, #7d4320);
+  --bar-text: light-dark(#000000, #ffffff);
+  --card: light-dark(#fbfbf7, #141210);
+  --line: light-dark(#d3d3c8, #2b2622);
+  --link: light-dark(#ad4400, #ff8a3d);
+  --muted: light-dark(#626059, #a19a92);
+  --page: light-dark(#e9e9e0, #0b0a09);
+  --raised: light-dark(#f1f1e9, #1c1916);
+  --read: light-dark(#706d66, #8f8880);
+  --text: light-dark(#1a1816, #e8e4df);
   color-scheme: light dark;
 }
 
@@ -21,16 +21,14 @@ body {
   background: var(--page);
   color: var(--text);
   font:
-    14px/1.35 Verdana,
+    14px/1.4 Verdana,
     Geneva,
     "DejaVu Sans",
     sans-serif;
-  margin: 8px auto;
-  width: min(85%, 1200px);
-}
-
-html {
-  background: var(--background);
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  padding: 10px 0 40px;
+  width: min(1200px, 85%);
 }
 
 a,
@@ -52,164 +50,316 @@ button {
   padding: 0;
 }
 
-i {
-  font-style: normal;
-  opacity: 0.6;
-  padding: 0 0.35em;
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
 }
 
 nav {
   align-items: center;
   background: var(--bar);
+  border-radius: 5px;
   color: var(--bar-text);
   display: flex;
   flex-wrap: wrap;
-  padding: 4px 6px;
+  gap: 0 14px;
+  margin-bottom: 12px;
+  padding: 4px 15px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
-nav [aria-current] {
-  color: var(--bar-current);
+nav :focus-visible {
+  outline-color: var(--bar-text);
 }
 
 .home {
   align-items: center;
   display: flex;
-  gap: 6px;
-  margin-right: 12px;
+  font-size: 18px;
+  font-weight: 600;
+  gap: 8px;
 }
 
-.home img {
-  border: 1px solid #ffffff;
+.home span {
+  border: 1px solid;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  width: 22px;
 }
 
-.choices,
-.connect,
-.meta,
-footer,
-summary {
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.choices,
-.connect,
-main {
-  margin: 0;
-  padding: 8px 10px 0;
-}
-
-.choices > span {
+.tabs {
+  display: flex;
+  overflow-x: auto;
   white-space: nowrap;
 }
 
-.choices > * + span,
-.choices > span + a {
-  margin-left: 1.5em;
+.tabs a {
+  padding: 6px 9px;
 }
 
-.choices [aria-current] {
-  color: var(--text);
-  font-weight: bold;
+.tabs a + a {
+  border-left: 1px solid #00000044;
 }
 
-.connect button {
+.tabs [aria-current] {
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+
+.tools {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 0 24px;
+}
+
+.tools span {
+  display: flex;
+  gap: 14px;
+}
+
+.tools .layouts {
+  margin-left: auto;
+}
+
+.tools [aria-current],
+.actions [aria-pressed="true"],
+.votes [aria-pressed="true"],
+.votes button:hover {
   color: var(--link);
 }
 
-h2 {
+.tools [aria-current] {
+  font-weight: 600;
+}
+
+h2,
+.divide {
   color: var(--muted);
   font-size: 14px;
-  margin: 12px 0 8px;
+  margin: 14px 0 8px;
+}
+
+.divide {
+  font-size: 13px;
+}
+
+article,
+.post,
+section > details {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  margin-bottom: 10px;
 }
 
 article {
   display: grid;
-  gap: 5px;
-  grid-template-columns: 2.4em 14px 1fr;
-  margin-bottom: 8px;
-  overflow-wrap: anywhere;
+  grid-template-columns: 54px minmax(0, 1fr);
+  overflow: hidden;
+  scroll-margin-top: 90px;
 }
 
 article:target {
-  background: var(--post);
-}
-
-.number {
-  color: var(--muted);
-  text-align: right;
+  border-color: var(--link);
 }
 
 .votes {
+  align-items: center;
+  background: var(--raised);
   display: flex;
   flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 0;
 }
 
 .votes button {
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
+  height: 28px;
+  width: 100%;
 }
 
-.votes button:hover {
-  color: var(--link);
-  text-decoration: none;
+.body {
+  padding: 10px 14px;
 }
 
-button[aria-pressed="true"],
-.votes button[aria-pressed="true"] {
+.meta,
+.actions,
+.title small,
+summary,
+footer {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+i {
+  font-style: normal;
+  padding: 0 0.35em;
+}
+
+.meta b,
+summary b,
+footer b {
   color: var(--link);
-  font-weight: bold;
+  font-weight: 600;
+}
+
+.title {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3;
+  margin: 3px 0 8px;
+}
+
+.title span {
+  color: var(--muted);
 }
 
 .read .title {
-  color: var(--muted);
+  color: var(--read);
 }
 
-.site {
-  color: var(--muted);
-  font-size: 11.5px;
+.picture {
+  aspect-ratio: 16 / 9;
+  background: var(--raised);
+  border-radius: 5px;
+  display: block;
+  margin-bottom: 8px;
+  overflow: hidden;
+  width: min(100%, 560px);
 }
 
-.meta {
-  margin-top: 2px;
+.picture img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
 }
 
-.meta b {
-  font-weight: normal;
-  color: var(--link);
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
 }
 
-.meta form {
-  display: inline;
+.actions form {
+  align-items: center;
+  display: flex;
+}
+
+.actions > * + *::before,
+.actions button + button::before {
+  content: "|";
+  display: inline-block;
+  padding: 0 8px;
+}
+
+.actions a,
+.actions button {
+  padding: 4px 0;
+}
+
+/* Small pictures sit on the right: every one in a list, and Reddit's thumbnails in cards. */
+.list .body,
+.small .body {
+  align-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.list .body > *,
+.small .body > * {
+  grid-column: 1;
+}
+
+.list .picture,
+.small .picture {
+  align-self: center;
+  aspect-ratio: auto;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  height: 70px;
+  margin: 0 0 0 12px;
+  width: 120px;
+}
+
+.list article {
+  border-radius: 0;
+  margin: 0;
+}
+
+.list article + article {
+  border-top: 0;
+}
+
+.list article:first-child {
+  border-radius: 5px 5px 0 0;
+}
+
+.list article:last-child {
+  border-radius: 0 0 5px 5px;
+}
+
+.list article:only-child {
+  border-radius: 5px;
+}
+
+.list .votes {
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.list .votes button {
+  height: 24px;
+}
+
+.list .title {
+  margin: 2px 0;
 }
 
 .more {
-  margin: 16px 0 0 calc(2.4em + 24px);
-}
-
-footer {
-  border-top: 2px solid var(--bar);
-  margin-top: 16px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  display: block;
+  font-weight: 600;
+  margin-top: 14px;
   padding: 10px;
   text-align: center;
 }
 
-.item article {
-  grid-template-columns: 0 14px 1fr;
-}
-
-.item .title {
-  color: var(--text);
-  font-size: 16px;
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+  margin-top: 16px;
 }
 
 .post {
-  background: var(--post);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  margin: 10px 0 10px 19px;
+  padding: 10px 14px;
+}
+
+.post h2 {
+  color: var(--link);
+  font-size: 13px;
+  margin: 0;
+}
+
+.post button {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.post > *,
+.text {
   max-width: 80ch;
-  padding: 4px 12px;
 }
 
 /* Summaries are plain text. */
@@ -217,38 +367,33 @@ footer {
   white-space: pre-line;
 }
 
-section {
-  margin: 20px 0 0 19px;
-  padding-bottom: 20px;
-}
-
 details {
   border-left: 2px solid var(--line);
-  margin-top: 14px;
+  margin-top: 10px;
   padding-left: 12px;
+}
+
+section > details {
+  margin-top: 0;
+  padding: 10px 14px;
 }
 
 summary {
   cursor: pointer;
 }
 
-.body {
-  max-width: 90ch;
-  overflow-wrap: anywhere;
-}
-
-.body a,
-.post a {
+.post a,
+.text a {
   text-decoration: underline;
 }
 
-.body p,
-.post p {
+.post p,
+.text p {
   margin: 6px 0;
 }
 
-.body img,
-.post img {
+.post img,
+.text img {
   max-height: 20rem;
   max-width: 100%;
 }
@@ -257,54 +402,92 @@ pre {
   overflow: auto;
 }
 
-@media (max-width: 750px) {
+@media (max-width: 700px) {
   body {
-    font-size: 15px;
-    margin: 0;
-    width: 100%;
+    padding-top: 6px;
+    width: calc(100% - 12px);
+  }
+
+  .meta,
+  .actions,
+  .title small,
+  summary,
+  footer {
+    font-size: 13px;
   }
 
   nav {
-    padding: 8px;
-    row-gap: 8px;
+    margin-bottom: 8px;
+    padding: 0 6px;
   }
 
-  .choices,
-  .connect,
-  .meta,
-  .site,
-  footer,
-  summary {
+  .home {
+    padding: 8px 0;
+  }
+
+  .tabs {
     font-size: 13px;
-    line-height: 1.7;
+    width: 100%;
+  }
+
+  .tabs a {
+    padding: 12px 5px;
+  }
+
+  .tools a,
+  .post button {
+    padding: 11px 0;
   }
 
   article {
-    gap: 8px;
-    grid-template-columns: 1.9em 22px 1fr;
-    margin-bottom: 12px;
+    grid-template-columns: 44px minmax(0, 1fr);
   }
 
-  .number {
-    font-size: 12px;
+  .votes,
+  .list .votes {
+    padding: 0;
   }
 
-  .votes button {
-    font-size: 17px;
-    line-height: 1.5;
+  .votes button,
+  .list .votes button {
+    height: 40px;
   }
 
-  .item article {
-    gap: 4px;
-    grid-template-columns: 0 22px 1fr;
+  .body {
+    padding: 9px 10px 2px;
+  }
+
+  .actions a,
+  .actions button {
+    padding: 11px 0;
+  }
+
+  .list .picture,
+  .small .picture {
+    grid-row: 1 / 3;
+    height: 62px;
+    width: 84px;
+  }
+
+  .list .title {
+    font-size: 14px;
+  }
+
+  .list .actions,
+  .small .actions {
+    grid-column: 1 / -1;
   }
 
   .post,
-  section {
-    margin-left: 0;
+  section > details {
+    padding: 8px 10px;
   }
 
   details {
     padding-left: 8px;
+  }
+
+  summary {
+    padding: 9px 0;
   }
 }

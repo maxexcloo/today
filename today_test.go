@@ -33,19 +33,26 @@ func testPage(t *testing.T, name string) *html.Node {
 
 func TestRedlibPosts(t *testing.T) {
 	posts := testRedlib.posts(testPage(t, "listing.html"))
-	if len(posts) != 2 {
+	if len(posts) != 6 {
 		t.Fatalf("got %d posts", len(posts))
 	}
 	first := item{
 		Source: "reddit", ExternalID: "abc1", Title: "A title & more", URL: "https://example.com/story",
 		DiscussionURL: "https://reddit.example/r/example/comments/abc1/a_title/", Section: "example",
-		Points: 1356, Comments: 418, At: posts[0].At,
+		Points: 1356, Comments: 418, Picture: "https://reddit.example/thumb/b/one.jpg", Small: true, At: posts[0].At,
 	}
 	if posts[0] != first || !first.At.Equal(time.Date(2026, 12, 27, 3, 21, 22, 0, time.UTC)) {
 		t.Errorf("got %+v", posts[0])
 	}
 	if posts[1].URL != posts[1].DiscussionURL || posts[1].Points != 0 || posts[1].Comments != 1 {
 		t.Errorf("got %+v", posts[1])
+	}
+	var pictures []string
+	for _, p := range posts[1:] {
+		pictures = append(pictures, p.Picture)
+	}
+	if !slices.Equal(pictures, []string{"", "https://reddit.example/img/three.jpg", "https://reddit.example/preview/pre/four.jpg?width=640&s=1", "", ""}) {
+		t.Errorf("got %q", pictures)
 	}
 }
 
@@ -86,35 +93,74 @@ func TestSaveKeepsReaderState(t *testing.T) {
 	}
 }
 
-func TestChooseRanksEachSourceWithinItself(t *testing.T) {
+func TestChooseTakesTheTopOfASource(t *testing.T) {
 	var items []item
 	for n := range 30 {
-		items = append(items,
-			item{ID: int64(n + 1), Source: "hn", Points: n + 1},
-			item{ID: int64(n + 101), Source: "reddit", Points: (n + 1) * 1000})
+		items = append(items, item{ID: int64(30 - n), Points: 1 + (n*7)%30, Read: n == 0, At: time.Unix(int64(30-n), 0)})
 	}
-	items = append(items, item{ID: 500, Source: "youtube"})
-	count := map[string]int{}
-	for _, i := range (view{Top: "10"}).choose(items) {
-		count[i.Source]++
+	items = append(items, item{ID: 31}) // Its points are hidden.
+	got := view{Source: "hn", Top: "10"}.choose(items)
+	if len(got) != 10 || !slices.IsSortedFunc(got, func(x, y item) int { return y.At.Compare(x.At) }) ||
+		slices.ContainsFunc(got, func(i item) bool { return i.Points < 21 }) {
+		t.Errorf("got %+v", got)
 	}
-	if count["hn"] != 10 || count["reddit"] != 10 || count["youtube"] != 1 {
-		t.Errorf("got %v", count)
-	}
-	if got := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 30 || got[0].Points != 30 {
+	if got := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 31 || got[0].Points != 30 {
 		t.Errorf("got %d items, first %+v", len(got), got[0])
+	}
+	if got := (view{Source: "hn", Unread: true}).choose(items); len(got) != 30 {
+		t.Errorf("got %d unread items", len(got))
+	}
+	if got := (view{Source: "youtube", Top: "10"}).choose(items); len(got) != 31 {
+		t.Errorf("got %d videos", len(got))
 	}
 }
 
-func TestSinkMovesUnlikelyItemsLowerWithoutLosingAny(t *testing.T) {
-	items := []item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}}
-	sink(items)
-	var order []int64
-	for _, i := range items {
-		order = append(order, i.ID)
+func TestSinkSplitsUnlikelyItemsWithoutLosingAny(t *testing.T) {
+	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}})
+	ids := func(items []item) (ids []int64) {
+		for _, i := range items {
+			ids = append(ids, i.ID)
+		}
+		return ids
 	}
-	if !slices.Equal(order, []int64{2, 3, 5, 1, 4}) {
-		t.Errorf("got %v", order)
+	if !slices.Equal(ids(likely), []int64{2, 3, 5}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
+		t.Errorf("got %v and %v", ids(likely), ids(unlikely))
+	}
+}
+
+func TestPageKeepsHeadingsAcrossPages(t *testing.T) {
+	groups := []group{
+		{day: "Monday", Cards: cards(make([]item, 90), 1)}, {day: "Monday", Unlikely: true, Cards: cards(make([]item, 20), 91)},
+		{day: "Sunday", Cards: cards(make([]item, 5), 1)},
+	}
+	first, further := page(groups, 0)
+	if !further || len(first) != 2 || first[0].Heading != "Monday" || first[1].Heading != "" || len(first[1].Cards) != 10 {
+		t.Errorf("got %d groups, further %v", len(first), further)
+	}
+	second, further := page(groups, pageSize)
+	if further || len(second) != 2 || second[0].Heading != "Monday" || second[0].Cards[0].Number != 101 || second[1].Heading != "Sunday" {
+		t.Errorf("got %d groups, further %v", len(second), further)
+	}
+}
+
+func TestLayoutIsRemembered(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.db.Close()
+	handler := (&app{store: store}).handler()
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?day=2026-01-31&source=reddit&view=list", nil))
+	if location := response.Header().Get("Location"); location != "/?day=2026-01-31&source=reddit" {
+		t.Errorf("went to %q", location)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.AddCookie(response.Result().Cookies()[0])
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if !strings.Contains(response.Body.String(), `<main class="list">`) {
+		t.Error("the list wasn't kept")
 	}
 }
 

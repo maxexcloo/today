@@ -3,8 +3,10 @@
 A daily reading page for Hacker News, Reddit, YouTube and any other feed, for one
 person to host themselves.
 
-- **By Day:** every Hacker News front page story and each subreddit's top posts, with
-  top 10, 20 and 50% filters ranked within each source.
+- **By Day:** a page for each source, with every Hacker News front page story and each
+  subreddit's top posts, and top 10, 20 and 50% filters.
+- **Cards or List:** a choice each device remembers. Reddit posts and videos show a picture,
+  except posts marked NSFW or spoiler.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Watch Later:** saved videos go to a private YouTube playlist called Today, and
   leave it once watched.
@@ -49,7 +51,7 @@ part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are of
    in testing, Google ends each sign-in after seven days.
 3. Create an OAuth client for a **web application**, with
    `<PUBLIC_URL>/youtube/callback` as its redirect address.
-4. Set the client's ID and secret, then choose **Connect YouTube** on the page. Google
+4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
 
 Subscriptions are kept in a Miniflux category called YouTube Subscriptions. Channels

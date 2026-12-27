@@ -1,32 +1,31 @@
 {{template "head" "Today"}}
-<header>
-  <nav>
-    <a class="home" href="/"><img src="/static/icon.svg" alt="" width="18" height="18" /> <b>Today</b></a>
-    {{range $n, $o := .Sources}}{{if $n}}<i>|</i>{{end}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}
-  </nav>
-</header>
-{{if ne .View.Source "later"}}
-  <p class="choices">
-    {{range $n, $o := .Tops}}{{if $n}}<i>|</i>{{end}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}
-    <span>sort: {{range $n, $o := .Sorts}}{{if $n}}<i>|</i>{{end}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</span>
-    {{if .View.Unread}}<a href="{{.View.With "unread" ""}}">show read</a>{{else}}<a href="{{.View.With "unread" "1"}}">hide read</a>{{end}}
-  </p>
-{{end}}
-{{if .Connect}}
-  <form class="connect" method="post" action="/youtube/connect"><button>connect youtube</button> to add your subscriptions and keep watch later as a playlist</form>
-{{end}}
-<main>
-  {{range .Rows}}
+{{template "bar" .Sources}}
+<main class="{{.Layout}}">
+  <div class="tools">
+    {{if .View.Scored}}
+      <span>{{range .Tops}}{{template "choice" .}}{{end}}</span>
+      <span>{{range .Sorts}}{{template "choice" .}}{{end}}</span>
+    {{end}}
+    <span class="layouts">{{range .Layouts}}{{template "choice" .}}{{end}}</span>
+    {{if ne .View.Source "later"}}
+      <span>{{if .View.Unread}}<a href="{{.View.With "unread" ""}}">Show Read</a>{{else}}<a href="{{.View.With "unread" "1"}}">Hide Read</a>{{end}}</span>
+    {{end}}
+  </div>
+  {{if .Connect}}
+    <form class="post" method="post" action="/youtube/connect"><button>Connect YouTube</button> to add your subscriptions and keep Watch Later as a playlist</form>
+  {{end}}
+  {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
-    {{template "row" .}}
+    {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
+    <div class="group">{{range .Cards}}{{template "card" .}}{{end}}</div>
   {{else}}
     <p>Nothing here yet.</p>
   {{end}}
-  {{with .More}}<p class="more"><a href="{{.}}">More</a></p>{{end}}
+  {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
+  <footer>
+    {{range .Status}}<span>{{.Name}} {{if .Failed}}<b>Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
+  </footer>
 </main>
-<footer>
-  {{range $n, $s := .Status}}{{if $n}}<i>|</i>{{end}}<span>{{.Name}} {{if .Failed}}<b>not updating</b>{{if not .Updated.IsZero}}, last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
-</footer>
 {{template "foot"}}
 
 {{define "head"}}<!doctype html>
@@ -44,27 +43,42 @@
 {{define "foot"}}</body>
 </html>{{end}}
 
-{{define "row"}}
-<article id="{{.ID}}" {{if .Read}}class="read"{{end}}>
-  <span class="number">{{with .Number}}{{.}}.{{end}}</span>
+{{define "bar"}}
+<nav>
+  <a class="home" href="/"><span aria-hidden="true">T</span>Today</a>
+  <div class="tabs">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
+</nav>
+{{end}}
+
+{{define "choice"}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+
+{{define "card"}}
+<article id="{{.ID}}" class="{{if and .Read .Number}}read{{end}} {{if .Small}}small{{end}}">
   <form class="votes" method="post" action="/item/{{.ID}}/rating">
     <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" aria-label="Like" title="Like">▲</button>
+    {{if .Points}}<span title="{{plural .Points "Point"}}">{{short .Points}}</span>{{else}}<span aria-hidden="true">•</span>{{end}}
     <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" aria-label="Dislike" title="Dislike">▼</button>
   </form>
-  <div>
-    <a class="title" href="{{.URL}}" rel="noreferrer">{{.Title}}</a>
-    {{if ne .URL .DiscussionURL}}{{if ne .Source "youtube"}}<span class="site">({{domain .URL}})</span>{{end}}{{end}}
+  <div class="body">
     <div class="meta">
-      {{if .Points}}{{plural .Points "point"}} {{end}}{{if eq .Source "hn"}}on Hacker News{{else if eq .Source "reddit"}}in <b>r/{{.Section}}</b>{{else}}from <b>{{.Section}}</b>{{end}}
+      {{if eq .Source "hn"}}{{plural .Points "Point"}}{{else}}<b>{{if eq .Source "reddit"}}r/{{end}}{{.Section}}</b>{{end}}
       <time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>
-      {{if .Discussed}}<i>|</i> <a href="/item/{{.ID}}">{{if .Comments}}{{plural .Comments "comment"}}{{else}}discuss{{end}}</a>{{end}}
+    </div>
+    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{with .Number}}<span>{{.}}.</span> {{end}}{{.Title}}{{if and .Discussed (ne .URL .DiscussionURL)}} <small>({{domain .URL}})</small>{{end}}</a>
+    {{with .Image}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.}}" alt="" loading="lazy" /></a>{{end}}
+    <div class="actions">
+      {{if not .Number}}
+        {{if .Comments}}<span>{{plural .Comments "Comment"}}</span>{{end}}
+        {{with .DiscussionURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original</a>{{end}}
+      {{else if .Discussed}}
+        <a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>
+      {{end}}
       {{if .Video}}
         <form method="post" action="/item/{{.ID}}/watch">
-          <i>|</i> <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">watch later</button>
-          <i>|</i> <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}">watched</button>
+          <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Watch Later</button>
+          <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}">Watched</button>
         </form>
       {{end}}
-      {{if not .Number}}{{with .DiscussionURL}}<i>|</i> <a href="{{.}}" rel="noreferrer">original</a>{{end}}{{end}}
     </div>
   </div>
 </article>

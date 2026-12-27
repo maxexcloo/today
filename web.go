@@ -20,7 +20,7 @@ import (
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural, "short": short}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
@@ -40,7 +40,7 @@ func (a *app) handler() http.Handler {
 	}
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; img-src 'self' https:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; img-src 'self' https: "+a.redlib.public)
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
@@ -59,7 +59,7 @@ func fail(w http.ResponseWriter, err error) {
 type view struct {
 	Day    string // The newest day shown, or today when empty.
 	Sort   string // "" for newest or top
-	Source string // "" for everything, a source, or later
+	Source string // A source, or later
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
 }
@@ -85,11 +85,17 @@ func (v view) With(name, value string) string {
 	return "/?" + query.Encode()
 }
 
-// row is an item in a list, numbered, under a heading when it starts a day.
-type row struct {
+// card is an item in a list, numbered within its day, or alone above its comments without one.
+type card struct {
 	item
-	Heading string
-	Number  int
+	Number int
+}
+
+// group is a run of a day's cards, under a heading when it is the day's first on the page.
+type group struct {
+	Heading, day string
+	Unlikely     bool
+	Cards        []card
 }
 
 type option struct {
@@ -105,9 +111,27 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
+func (a *app) sources(v view) []option {
+	sources := []string{"Hacker News", "hn", "Reddit", "reddit", "YouTube", "youtube"}
+	if a.miniflux != nil {
+		sources = append(sources, "Feeds", "feed")
+	}
+	return v.options("source", v.Source, append(sources, "Watch Later", "later")...)
+}
+
 func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	v := view{query.Get("day"), query.Get("sort"), query.Get("source"), query.Get("top"), query.Get("unread") == "1"}
+	if chosen := query.Get("view"); chosen == "cards" || chosen == "list" {
+		http.SetCookie(w, &http.Cookie{Name: "view", Value: chosen, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		query.Del("view")
+		http.Redirect(w, r, "/?"+query.Encode(), http.StatusSeeOther)
+		return
+	}
+	layout := "cards"
+	if cookie, err := r.Cookie("view"); err == nil && cookie.Value == "list" {
+		layout = "list"
+	}
+	v := view{query.Get("day"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("top"), query.Get("unread") == "1"}
 	now := time.Now()
 	last := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	if v.Day != "" {
@@ -119,7 +143,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		last = parsed
 	}
 
-	var rows []row
+	var groups []group
 	older := ""
 	if v.Source == "later" {
 		items, err := a.store.items(r.Context(), "watch = 'later'")
@@ -127,43 +151,39 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		for n, i := range items {
-			rows = append(rows, row{item: i, Number: n + 1})
-		}
+		groups = append(groups, group{Cards: cards(items, 1)})
 	} else {
 		for n := range 2 {
 			start := last.AddDate(0, 0, -n)
-			items, err := a.store.items(r.Context(), "at >= ? AND at < ?", start.Unix(), start.AddDate(0, 0, 1).Unix())
+			items, err := a.store.items(r.Context(), "source = ? AND at >= ? AND at < ?", v.Source, start.Unix(), start.AddDate(0, 0, 1).Unix())
 			if err != nil {
 				fail(w, err)
 				return
 			}
-			heading := start.Format("Monday, 2 January")
-			items = v.choose(items)
+			day := start.Format("Monday, 2 January")
+			likely, unlikely := v.choose(items), []item(nil)
 			if a.ai != nil {
-				sink(items)
+				likely, unlikely = sink(likely)
 			}
-			for n, i := range items {
-				rows = append(rows, row{i, heading, n + 1})
-				heading = ""
-			}
+			groups = append(groups, group{day: day, Cards: cards(likely, 1)}, group{day: day, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
 		}
 		older = v.With("day", last.AddDate(0, 0, -2).Format(time.DateOnly))
 	}
-	page, _ := strconv.Atoi(query.Get("p"))
-	first := min(max(page-1, 0)*pageSize, len(rows))
+	p, _ := strconv.Atoi(query.Get("p"))
+	groups, further := page(groups, max(p-1, 0)*pageSize)
 	more := older
-	if first+pageSize < len(rows) {
-		query.Set("p", strconv.Itoa(max(page, 1)+1))
+	if further {
+		query.Set("p", strconv.Itoa(max(p, 1)+1))
 		more = "/?" + query.Encode()
 	}
-	rows = rows[first:min(first+pageSize, len(rows))]
 
-	sources := []string{"all", "", "hacker news", "hn", "reddit", "reddit", "youtube", "youtube"}
-	if a.miniflux != nil {
-		sources = append(sources, "feeds", "feed")
+	// Changing the layout keeps the day and page.
+	var layouts []option
+	for _, choice := range [][2]string{{"Cards", "cards"}, {"List", "list"}} {
+		same := r.URL.Query()
+		same.Set("view", choice[1])
+		layouts = append(layouts, option{choice[0], "/?" + same.Encode(), choice[1] == layout})
 	}
-	sources = append(sources, "watch later", "later")
 	a.mu.Lock()
 	var status []sourceStatus
 	for _, s := range a.status {
@@ -172,56 +192,71 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	render(w, "today.gohtml", map[string]any{
-		"Connect": a.youtube != nil && !a.youtube.connected(r.Context()),
+		"Connect": (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
+		"Groups":  groups,
+		"Layout":  layout,
+		"Layouts": layouts,
 		"More":    more,
-		"Rows":    rows,
-		"Sorts":   v.options("sort", v.Sort, "newest", "", "highest", "top"),
-		"Sources": v.options("source", v.Source, sources...),
+		"Sorts":   v.options("sort", v.Sort, "Newest", "", "Highest", "top"),
+		"Sources": a.sources(v),
 		"Status":  status,
-		"Tops":    v.options("top", v.Top, "all", "", "top 10", "10", "top 20", "20", "top 50%", "half"),
+		"Tops":    v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":    v,
 	})
 }
 
-// choose filters and sorts a day's items. Sources score differently, so each is ranked within
-// itself: Top 10 keeps ten from each, and Highest compares their positions. Items without
-// points, such as videos, always stay and sort in the middle.
-func (v view) choose(items []item) []item {
-	ranked := map[string][]item{}
-	for _, i := range items {
-		if i.Points > 0 {
-			ranked[i.Source] = append(ranked[i.Source], i)
-		}
+func cards(items []item, first int) []card {
+	var cards []card
+	for n, i := range items {
+		cards = append(cards, card{i, first + n})
 	}
-	position := map[int64]float64{}
-	keep := map[int64]bool{}
-	for _, group := range ranked {
-		slices.SortStableFunc(group, func(x, y item) int { return cmp.Compare(y.Points, x.Points) })
-		limit := len(group)
+	return cards
+}
+
+// page is the groups holding pageSize cards from first on, and whether any follow.
+func page(groups []group, first int) (shown []group, further bool) {
+	left, day := pageSize, ""
+	for _, g := range groups {
+		skip := min(first, len(g.Cards))
+		first -= skip
+		g.Cards = g.Cards[skip:]
+		if len(g.Cards) > left {
+			g.Cards, further = g.Cards[:left], true
+		}
+		if len(g.Cards) == 0 {
+			continue
+		}
+		left -= len(g.Cards)
+		if g.day != day {
+			g.Heading, day = g.day, g.day
+		}
+		shown = append(shown, g)
+	}
+	return shown, further
+}
+
+// Scored is whether the source's items have points to filter and sort by.
+func (v view) Scored() bool { return v.Source == "hn" || v.Source == "reddit" }
+
+// choose filters and sorts a day's items from one source, given newest first.
+func (v view) choose(items []item) []item {
+	ranked := slices.Clone(items)
+	slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(y.Points, x.Points) })
+	if v.Top != "" && v.Scored() {
+		ranked = slices.DeleteFunc(ranked, func(i item) bool { return i.Points <= 0 })
+		limit := len(ranked)
 		switch v.Top {
 		case "10", "20":
 			limit, _ = strconv.Atoi(v.Top)
 		case "half":
-			limit = (len(group) + 1) / 2
+			limit = (limit + 1) / 2
 		}
-		for n, i := range group {
-			position[i.ID] = float64(n) / float64(len(group))
-			keep[i.ID] = n < limit
-		}
+		ranked = ranked[:min(limit, len(ranked))]
 	}
-	var chosen []item
-	for _, i := range items {
-		if i.Points <= 0 {
-			position[i.ID], keep[i.ID] = 0.5, i.Source != "hn" && i.Source != "reddit" || v.Top == ""
-		}
-		if keep[i.ID] && (v.Source == "" || v.Source == i.Source) && !(v.Unread && i.Read) {
-			chosen = append(chosen, i)
-		}
+	if v.Sort != "top" {
+		slices.SortFunc(ranked, func(x, y item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
 	}
-	if v.Sort == "top" {
-		slices.SortStableFunc(chosen, func(x, y item) int { return cmp.Compare(position[x.ID], position[y.ID]) })
-	}
-	return chosen
+	return slices.DeleteFunc(ranked, func(i item) bool { return v.Unread && i.Read })
 }
 
 // discussion shows an item's comments with any summary held, making one first when asked to.
@@ -257,7 +292,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			}
 		}
 		render(w, "item.gohtml", map[string]any{
-			"Failed": failed, "Row": row{item: i}, "Summarisable": summarisable, "Summary": summary, "SummaryFailed": err != nil, "Thread": discussion,
+			"Card": card{item: i}, "Failed": failed, "Sources": a.sources(view{Source: i.Source}), "Summarisable": summarisable, "Summary": summary, "SummaryFailed": err != nil, "Thread": discussion,
 		})
 	}
 }
@@ -317,14 +352,14 @@ func render(w http.ResponseWriter, name string, data any) {
 
 func ago(t time.Time) string {
 	d := time.Since(t)
-	unit, n := "day", int(d.Hours()/24)
+	unit, n := "Day", int(d.Hours()/24)
 	switch {
 	case d < time.Hour:
-		unit, n = "minute", max(1, int(d.Minutes()))
+		unit, n = "Minute", max(1, int(d.Minutes()))
 	case d < 24*time.Hour:
-		unit, n = "hour", int(d.Hours())
+		unit, n = "Hour", int(d.Hours())
 	}
-	return plural(n, unit) + " ago"
+	return plural(n, unit) + " Ago"
 }
 
 func plural(n int, unit string) string {
@@ -332,6 +367,14 @@ func plural(n int, unit string) string {
 		unit += "s"
 	}
 	return fmt.Sprintf("%d %s", n, unit)
+}
+
+// short is a count in the space beside a story, such as 5.2k.
+func short(n int) string {
+	if n < 1000 {
+		return strconv.Itoa(n)
+	}
+	return fmt.Sprintf("%.1fk", float64(n)/1000)
 }
 
 func domain(address string) string {

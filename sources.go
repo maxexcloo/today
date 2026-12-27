@@ -193,9 +193,30 @@ func (r redlib) posts(page *html.Node) []item {
 			continue
 		}
 		i.At = at
+		i.Picture, i.Small = r.picture(post)
 		items = append(items, i)
 	}
 	return items
+}
+
+// picture is the address of a post's picture or video still, and whether it is only a thumbnail.
+// Posts marked NSFW or spoiler, and pictures Redlib doesn't serve itself, have none.
+func (r redlib) picture(post *html.Node) (address string, small bool) {
+	if title := find(post, class("post_title")); find(title, class("nsfw")) != nil || find(title, class("spoiler")) != nil {
+		return "", false
+	}
+	media := find(post, class("post_media_content"))
+	if media == nil {
+		media, small = find(post, class("post_thumbnail")), true
+	}
+	path := attribute(find(media, func(n *html.Node) bool { return n.Data == "img" }), "src")
+	if video := find(media, func(n *html.Node) bool { return n.Data == "video" }); video != nil {
+		path = attribute(video, "poster")
+	}
+	if !strings.HasPrefix(path, "/") {
+		return "", false
+	}
+	return r.public + path, small
 }
 
 // number reads the leading digits of a count such as "418 comments"; hidden scores are 0.
@@ -265,6 +286,14 @@ func (a *app) updateFeeds(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// Image is the picture to show with an item, if there is one.
+func (i item) Image() string {
+	if video := i.Video(); i.Source == "youtube" && video != "" {
+		return "https://i.ytimg.com/vi/" + url.PathEscape(video) + "/mqdefault.jpg"
+	}
+	return i.Picture
 }
 
 // Video is the YouTube video an item links to, if it does.
