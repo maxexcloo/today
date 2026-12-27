@@ -57,7 +57,7 @@
 </body>
 </html>{{end}}
 
-{{define "place"}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}} <small>{{.Count}}</small></a>{{end}}
+{{define "place"}}<a href="{{.URL}}" {{with .Path}}title="{{.}}"{{end}} {{if .Current}}aria-current="page"{{end}}>{{.Label}} <small>{{.Count}}</small></a>{{end}}
 
 {{define "votes"}}
 <form class="votes" method="post" action="/item/{{.ID}}/rating">
@@ -88,7 +88,7 @@
 {{define "menu"}}
 {{if .Lists}}
   <form popover id="lists-{{.ID}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists">
-    {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
+    {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
   </form>
 {{end}}
 {{end}}

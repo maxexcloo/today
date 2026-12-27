@@ -152,10 +152,11 @@ async function summarise(link) {
 const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
 
-// On a phone, show the last filter that was changed from its default.
+// Show the last filter that was changed from its default. Phones scroll all the filters together.
 const filter = [...document.querySelectorAll(".choices :not(:first-child)[aria-current]")].at(-1);
 if (filter) {
-  const tools = filter.closest(".tools");
-  const end = filter.offsetLeft + filter.offsetWidth - tools.offsetLeft;
-  tools.scrollLeft = end - tools.clientWidth + 24;
+  for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
+    const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
+    row.scrollLeft = end - row.clientWidth + 24;
+  }
 }

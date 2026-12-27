@@ -39,6 +39,7 @@ type list struct {
 	Size     int  // How many entries the service said it had when last read, or -1 if it doesn't say.
 	ReadAt   int64
 	Count    int
+	Label    string // The shortest name telling it apart from the others.
 }
 
 // Name is the list's title after those of the lists it is nested in.
@@ -97,9 +98,41 @@ func (s *store) lists(ctx context.Context, where string, args ...any) ([]list, e
 	return lists, rows.Err()
 }
 
-// lists are those of the services connected now.
+// lists are those of the services connected now, by label with the empty ones last.
 func (a *app) lists(ctx context.Context) ([]list, error) {
-	return a.store.lists(ctx, `service = 'karakeep' AND ? OR service = 'youtube' AND ?`, a.karakeep != nil, a.youtube != nil && a.youtube.connected(ctx))
+	lists, err := a.store.lists(ctx, `service = 'karakeep' AND ? OR service = 'youtube' AND ?`, a.karakeep != nil, a.youtube != nil && a.youtube.connected(ctx))
+	label(lists)
+	slices.SortStableFunc(lists, func(x, y list) int {
+		if (x.Count == 0) != (y.Count == 0) {
+			return cmp.Compare(y.Count, x.Count)
+		}
+		return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label))
+	})
+	return lists, err
+}
+
+// label names each list by its title, with its parent's when others share that, or its full path
+// when they share both.
+func label(lists []list) {
+	near := func(l list) string {
+		parents := strings.SplitAfter(l.Parents, " / ")
+		return strings.Join(parents[max(0, len(parents)-2):], "") + l.Title
+	}
+	titles, nears := map[string]int{}, map[string]int{}
+	for _, l := range lists {
+		titles[l.Title]++
+		nears[near(l)]++
+	}
+	for n, l := range lists {
+		switch {
+		case titles[l.Title] == 1:
+			lists[n].Label = l.Title
+		case nears[near(l)] == 1:
+			lists[n].Label = near(l)
+		default:
+			lists[n].Label = l.Name()
+		}
+	}
 }
 
 // list is a connected service's list, or an error when there is none with the ID.

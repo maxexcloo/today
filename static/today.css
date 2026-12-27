@@ -293,9 +293,12 @@ main > h2:first-child {
   overflow: hidden;
 }
 
+/* More than fit, such as many lists, scroll sideways in one row. */
 @media (min-width: 801px) {
   .choices {
-    flex-wrap: wrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
 }
 
@@ -303,6 +306,7 @@ main > h2:first-child {
   color: var(--muted);
   outline-offset: -3px;
   padding: 6px 11px;
+  white-space: nowrap;
 }
 
 .choices [aria-current] {

@@ -15,13 +15,15 @@ person to host themselves.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
-  and none of your lists hold it.
+  and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not
+  Karakeep's bookmarks in no list.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
   lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
   lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
-  YouTube and Karakeep, as do a list's notes and files.
+  YouTube and Karakeep, as do a list's notes and files. A nested list goes by its own name, with
+  its parent's when another shares it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
   ranking.

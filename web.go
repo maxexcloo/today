@@ -139,6 +139,7 @@ type option struct {
 type place struct {
 	option
 	Kind        string // What it holds, in the plural.
+	Path        string // A list's full path, for its tooltip.
 	Count       int
 	Shown, More []place
 	Open        bool // Whether More holds the current one.
@@ -200,7 +201,7 @@ func listPlaces(lists []list, service string, current int64) []place {
 	var places []place
 	for _, l := range lists {
 		if l.Service == service {
-			places = append(places, place{option: option{l.Name(), "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count})
+			places = append(places, place{option: option{l.Label, "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count, Path: l.Name()})
 		}
 	}
 	return places
