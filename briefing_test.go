@@ -71,7 +71,7 @@ func TestBriefing(t *testing.T) {
 		t.Error("the page lacks the briefing or its link")
 	}
 	for path, want := range map[string]bool{
-		"/?source=reddit": true, "/?day=2026-01-31": false, "/?p=2": false, "/?source=feed": false,
+		"/?source=reddit": true, "/?day=2026-01-31": false, "/?from=100": false, "/?source=feed": false,
 		"/?source=reddit&period=week": false, "/?source=reddit&sub=one": false, "/?source=later": false,
 	} {
 		if has(path) != want {
