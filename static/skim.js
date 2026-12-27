@@ -34,7 +34,8 @@ async function skip(articles) {
 async function unskip() {
   const [articles, batch] = [skipped, undo.querySelector("button").value];
   if ((await post(undo.action, { batch })) === null) return;
-  for (const article of articles) if (!article.dataset.opened) article.classList.remove("read");
+  for (const each of articles.flatMap((article) => [...entries(article)]))
+    if (!each.dataset.opened) each.classList.remove("read");
   if (undo.querySelector("button").value === batch) undo.hidden = true;
 }
 
@@ -81,6 +82,14 @@ function move(step) {
   to.scrollIntoView({ block: "nearest" });
 }
 
+function search() {
+  const box = document.querySelector(".search input");
+  if (box) {
+    box.focus();
+    box.select();
+  } else document.querySelector('header a[href="/search"]').click();
+}
+
 const press = (selector) => () => current()?.querySelector(selector)?.click();
 
 const shortcuts = {
@@ -94,6 +103,7 @@ const shortcuts = {
   w: ["Later", press('[data-on="later"]')],
   m: ["Mark Above as Read", press(".above")],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
+  "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],
 };
 
@@ -124,7 +134,8 @@ document.querySelector("footer")?.append(showHelp);
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (event.altKey || event.ctrlKey || event.metaKey || event.getModifierState("AltGraph")) return;
-  if ((event.shiftKey && key !== "?") || event.isComposing || event.defaultPrevented) return;
+  if ((event.shiftKey && /^[a-z]$/.test(key)) || event.isComposing || event.defaultPrevented)
+    return;
   if (event.target.closest("input, select, textarea, [contenteditable]")) return;
   if (key === "?" && help.matches(":popover-open")) {
     help.hidePopover();

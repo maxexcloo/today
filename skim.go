@@ -180,8 +180,14 @@ func cameFrom(r *http.Request) *url.URL {
 	return &url.URL{Path: "/"}
 }
 
-// shownIDs are the page's items in order, for skip.
-func shownIDs(groups []group) string {
+// skimmed is what a page needs to mark its items as read, and to undo what was just marked.
+type skimmed struct {
+	Batch   int64
+	IDs     string // The items shown, in order.
+	Skipped int    // How many the batch in the address holds.
+}
+
+func (a *app) skim(r *http.Request, groups []group) (skimmed, error) {
 	var ids []string
 	for _, g := range groups {
 		for _, c := range g.Cards {
@@ -190,5 +196,7 @@ func shownIDs(groups []group) string {
 			}
 		}
 	}
-	return strings.Join(ids, ",")
+	batch, _ := strconv.ParseInt(r.URL.Query().Get("skipped"), 10, 64)
+	items, err := a.store.skipped(r.Context(), batch)
+	return skimmed{batch, strings.Join(ids, ","), len(items)}, err
 }

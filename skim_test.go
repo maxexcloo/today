@@ -109,6 +109,12 @@ func TestSkippingIsNotOpening(t *testing.T) {
 		t.Errorf("went to %q", back)
 	}
 
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/search?q=entry", nil))
+	if !strings.Contains(response.Body.String(), `name="ids" value="5,4,3,2,1"`) {
+		t.Error("search can't mark what it shows as read")
+	}
+
 	if code := send("/skip", url.Values{"ids": {"1"}, "to": {"9"}}, true).Code; code != http.StatusBadRequest {
 		t.Errorf("got %d for a story that wasn't shown", code)
 	}

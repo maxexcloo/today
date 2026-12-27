@@ -366,7 +366,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	batch, _ := strconv.ParseInt(query.Get("skipped"), 10, 64)
 	query.Del("skipped")
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
@@ -386,7 +385,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	skipped, err := a.store.skipped(r.Context(), batch)
+	skim, err := a.skim(r, groups)
 	if err != nil {
 		fail(w, err)
 		return
@@ -401,7 +400,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	connect := (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context())
 	a.render(w, "today.gohtml", map[string]any{
-		"Batch":      batch,
 		"Bookmarked": service == "karakeep",
 		"Briefing":   briefing,
 		"Connect":    connect,
@@ -417,8 +415,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
 		"Service":    service,
-		"ShownIDs":   shownIDs(groups),
-		"Skipped":    len(skipped),
+		"Skim":       skim,
 		"Sorts":      v.options("sort", v.Sort, sorts...),
 		"Status":     status,
 		"Title":      "Today",

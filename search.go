@@ -246,16 +246,23 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 			results[n].List = chosen
 		}
 	}
-	p, _ := strconv.Atoi(query.Get("p"))
-	groups, further := page([]group{{Cards: results}}, max(p-1, 0)*pageSize)
+	query.Del("skipped")
+	from, _ := strconv.Atoi(query.Get("from"))
+	from = max(from, 0)
+	groups, further := page([]group{{Cards: results}}, from)
 	if err := a.file(r.Context(), groups); err != nil {
 		fail(w, err)
 		return
 	}
 	more := ""
 	if further {
-		query.Set("p", strconv.Itoa(max(p, 1)+1))
+		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "/search?" + query.Encode()
+	}
+	skim, err := a.skim(r, groups)
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	places, err := a.places(r.Context(), view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
 	if err != nil {
@@ -268,6 +275,6 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, "search.gohtml", map[string]any{
 		"Groups": groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
-		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title,
+		"Places": places, "Query": q, "Search": true, "Skim": skim, "Sources": sources, "Title": title,
 	})
 }
