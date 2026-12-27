@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,8 +20,11 @@ const (
 	channelFeed      = "https://www.youtube.com/feeds/videos.xml?channel_id="
 	playlistTitle    = "Today"
 	subscriptionsCat = "YouTube Subscriptions"
-	youtubeAPI       = "https://www.googleapis.com/youtube/v3"
 )
+
+var youtubeAPI = "https://www.googleapis.com/youtube/v3"
+
+type object map[string]any
 
 type youtube struct {
 	config *oauth2.Config
@@ -84,14 +89,16 @@ func (y *youtube) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) syncYouTube(ctx context.Context) {
-	var subscriptions time.Time
+	var subscriptions, read time.Time
 	for {
 		if a.youtube.connected(ctx) {
-			err := a.syncPlaylist(ctx)
-			if err == nil && a.miniflux != nil && time.Since(subscriptions) > 6*time.Hour {
-				if err = a.syncSubscriptions(ctx); err == nil {
+			err := errors.Join(a.syncPlaylist(ctx), a.syncLists(ctx, "youtube", playlists{a}, &read))
+			if a.miniflux != nil && time.Since(subscriptions) > 6*time.Hour {
+				failed := a.syncSubscriptions(ctx)
+				if failed == nil {
 					subscriptions = time.Now()
 				}
+				err = errors.Join(err, failed)
 			}
 			var refused *oauth2.RetrieveError
 			if errors.As(err, &refused) && refused.ErrorCode == "invalid_grant" {
@@ -136,7 +143,6 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	type object map[string]any
 	var created struct{ ID string }
 	if playlist == "" {
 		if err := a.youtube.call(ctx, http.MethodPost, "/playlists?part=snippet,status", object{
@@ -158,11 +164,7 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 			}, &created)
 			entry = created.ID
 		} else {
-			err = a.youtube.call(ctx, http.MethodDelete, "/playlistItems?id="+url.QueryEscape(i.PlaylistItem), nil, nil)
-			var status *statusError
-			if errors.As(err, &status) && status.code == http.StatusNotFound {
-				err = nil // Already removed on YouTube.
-			}
+			err = a.youtube.removeEntry(ctx, i.PlaylistItem)
 		}
 		if err != nil {
 			return err
@@ -172,6 +174,160 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// playlists are the reader's YouTube playlists, except the one behind Later. An entry's key is its
+// ID in the playlist, which can hold a video twice.
+type playlists struct{ *app }
+
+func (p playlists) lists(ctx context.Context) ([]list, error) {
+	later, err := p.store.setting(ctx, "youtube-playlist")
+	if err != nil {
+		return nil, err
+	}
+	var lists []list
+	for page := ""; ; {
+		var found struct {
+			Items []struct {
+				ID             string
+				ContentDetails struct{ ItemCount int }
+				Snippet        struct{ Title string }
+			}
+			NextPageToken string
+		}
+		if err := p.youtube.call(ctx, http.MethodGet, "/playlists?part=snippet,contentDetails&mine=true&maxResults=50&pageToken="+url.QueryEscape(page), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, i := range found.Items {
+			if i.ID != later {
+				lists = append(lists, list{Remote: i.ID, Title: i.Snippet.Title, Size: i.ContentDetails.ItemCount, Editable: true, Owned: true})
+			}
+		}
+		if page = found.NextPageToken; page == "" {
+			return lists, nil
+		}
+	}
+}
+
+func (p playlists) entries(ctx context.Context, remote string) ([]entry, error) {
+	return p.read(ctx, "/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote))
+}
+
+func (p playlists) read(ctx context.Context, path string) ([]entry, error) {
+	var entries []entry
+	for page := ""; ; {
+		var found struct {
+			Items []struct {
+				ID             string
+				ContentDetails struct {
+					VideoID          string
+					VideoPublishedAt time.Time
+				}
+				Snippet struct {
+					PublishedAt                   time.Time
+					Title, VideoOwnerChannelTitle string
+				}
+			}
+			NextPageToken string
+		}
+		if err := p.youtube.call(ctx, http.MethodGet, path+"&pageToken="+url.QueryEscape(page), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, i := range found.Items {
+			at := i.ContentDetails.VideoPublishedAt
+			if at.IsZero() { // The video is private or deleted.
+				at = i.Snippet.PublishedAt
+			}
+			entries = append(entries, entry{
+				Key: i.ID, URL: "https://www.youtube.com/watch?v=" + i.ContentDetails.VideoID, Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at,
+			})
+		}
+		if page = found.NextPageToken; page == "" {
+			return entries, nil
+		}
+	}
+}
+
+func (p playlists) create(ctx context.Context, title string) (string, error) {
+	var made struct{ ID string }
+	err := p.youtube.call(ctx, http.MethodPost, "/playlists?part=snippet,status", object{
+		"snippet": object{"title": title}, "status": object{"privacyStatus": "private"},
+	}, &made)
+	return made.ID, err
+}
+
+// rename sends back the playlist's other details too, as YouTube clears any left out.
+func (p playlists) rename(ctx context.Context, remote, title string) error {
+	var found struct {
+		Items []struct{ Localizations, Snippet object }
+	}
+	if err := p.youtube.call(ctx, http.MethodGet, "/playlists?part=snippet,localizations&id="+url.QueryEscape(remote), nil, &found); err != nil || len(found.Items) == 0 {
+		return err
+	}
+	parts, snippet := "snippet", object{"title": title}
+	for _, name := range []string{"defaultLanguage", "description"} {
+		if value, ok := found.Items[0].Snippet[name]; ok {
+			snippet[name] = value
+		}
+	}
+	playlist := object{"id": remote, "snippet": snippet}
+	if localizations := found.Items[0].Localizations; len(localizations) > 0 {
+		parts, playlist["localizations"] = "snippet,localizations", localizations
+	}
+	return p.youtube.call(ctx, http.MethodPut, "/playlists?part="+parts, playlist, nil)
+}
+
+// find asks YouTube, as looking costs 1 unit of its daily allowance and adding costs 50.
+func (p playlists) find(ctx context.Context, remote string, i item) (string, error) {
+	entries, err := p.video(ctx, remote, i.Video())
+	if err != nil || len(entries) == 0 {
+		return "", err
+	}
+	return entries[0].Key, nil
+}
+
+func (p playlists) video(ctx context.Context, remote, video string) ([]entry, error) {
+	return p.read(ctx, "/playlistItems?part=contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote)+"&videoId="+url.QueryEscape(video))
+}
+
+func (p playlists) add(ctx context.Context, remote string, i item) (string, error) {
+	var added struct{ ID string }
+	err := p.youtube.call(ctx, http.MethodPost, "/playlistItems?part=snippet", object{
+		"snippet": object{"playlistId": remote, "resourceId": object{"kind": "youtube#video", "videoId": i.Video()}},
+	}, &added)
+	var status *statusError
+	if errors.As(err, &status) && (status.code == http.StatusBadRequest || status.code == http.StatusNotFound) {
+		err = fmt.Errorf("%w: %w", errRefused, err)
+	}
+	return added.ID, err
+}
+
+// remove takes out every copy of the video.
+func (p playlists) remove(ctx context.Context, remote, link string, keys []string) error {
+	entries, err := p.video(ctx, remote, item{URL: link}.Video())
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !slices.Contains(keys, e.Key) {
+			keys = append(keys, e.Key)
+		}
+	}
+	for _, key := range keys {
+		if err := p.youtube.removeEntry(ctx, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (y *youtube) removeEntry(ctx context.Context, id string) error {
+	err := y.call(ctx, http.MethodDelete, "/playlistItems?id="+url.QueryEscape(id), nil, nil)
+	var status *statusError
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		err = nil // Already removed on YouTube.
+	}
+	return err
 }
 
 // syncSubscriptions keeps a Miniflux category matching the account's subscriptions.

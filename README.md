@@ -14,11 +14,16 @@ person to host themselves.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
-  [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it.
+  [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
+  and none of your lists hold it.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched.
-- **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark
-  and keep for later. Stories you probably won't like sort lower in their day or longer period;
+- **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
+  lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
+  lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
+  YouTube and Karakeep, as do a list's notes and files.
+- **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
+  keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
@@ -54,10 +59,15 @@ subreddit that had no posts among them.
 ### AI
 
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
-then from bookmarks and videos watched or kept for later, and a little from stories opened; not opening
+then from bookmarks, lists and videos watched or kept for later, and a little from stories opened; not opening
 one means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories; summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are off.
+
+### Karakeep
+
+An API key with limited scopes needs to read and write both bookmarks and lists. Changes made in
+Karakeep show up within half an hour.
 
 ### YouTube
 
@@ -69,6 +79,10 @@ part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and both are of
    `<PUBLIC_URL>/youtube/callback` as its redirect address.
 4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
+
+Changes to playlists are sent straight away, each costing 50 of the 10,000 units Google allows a
+day, and retried if they fail. Changes made on YouTube show up within half an hour, or a day when
+a playlist still has as many videos. Later's own playlist isn't among the others.
 
 Subscriptions are kept in a Miniflux category called YouTube Subscriptions. Channels
 you unsubscribe from are removed from it.

@@ -1,8 +1,32 @@
 {{template "head" .}}
 <main>
   {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
+  {{if and .Bookmarked .Lists}}
+    <nav class="tools" aria-label="Lists">
+      <div class="choices"><a href="/?source=bookmarked" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</div>
+    </nav>
+  {{end}}
+  {{if .Creates}}
+    <div class="manage">
+      {{with .List}}
+        <h1>{{.Name}}</h1>
+        {{if not .Editable}}<small>Read Only</small>{{end}}
+        {{if .Owned}}
+          <details>
+            <summary>Rename</summary>
+            <form method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form>
+          </details>
+        {{end}}
+      {{else}}
+        <details>
+          <summary>New {{if .Bookmarked}}List{{else}}Playlist{{end}}</summary>
+          <form method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form>
+        </details>
+      {{end}}
+    </div>
+  {{end}}
   {{if .Connect}}
-    <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and keep Later as a playlist</form>
+    <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Later as one</form>
   {{end}}
   {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
@@ -21,26 +45,34 @@
 {{define "choices"}}<div class="choices">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 
 {{define "card"}}
-<article id="{{.ID}}" class="card {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Read}}read{{end}}">
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     {{template "meta" .}}
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="buttons">{{template "votes" .}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}</div>
+  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
+  {{if .ID}}{{template "menu" .}}{{end}}
 </article>
 {{end}}
 
 {{define "line"}}
-<article id="{{.ID}}" class="line {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
   <span class="number">{{.Number}}.</span>
-  {{template "votes" .}}
+  {{if .ID}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     <small>({{template "origin" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
   </div>
+  {{if .ID}}{{template "menu" .}}{{end}}
 </article>
 {{end}}
+
+{{define "title"}}<input name="title" value="{{.}}" aria-label="Title" maxlength="100" pattern="[^<>]+" title="No &lt; or &gt;" required />{{end}}
+
+{{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
+
+{{define "remove"}}{{if .List}}<form method="post" action="/lists/{{.List}}"><button name="remove" value="{{.URL}}">Remove</button></form>{{end}}{{end}}
 
 {{define "comments"}}{{if .Discussed}}<a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}

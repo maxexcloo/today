@@ -254,14 +254,14 @@ func TestFailedFetchKeepsAPeriodsPosts(t *testing.T) {
 }
 
 func TestSinkSplitsUnlikelyItemsWithoutLosingAny(t *testing.T) {
-	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}, {ID: 6, Unlikely: true, Bookmarked: 1}})
+	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}, {ID: 6, Unlikely: true, Bookmarked: 1}, {ID: 7, Unlikely: true, Listed: true}})
 	ids := func(items []item) (ids []int64) {
 		for _, i := range items {
 			ids = append(ids, i.ID)
 		}
 		return ids
 	}
-	if !slices.Equal(ids(likely), []int64{2, 3, 5, 6}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
+	if !slices.Equal(ids(likely), []int64{2, 3, 5, 6, 7}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
 		t.Errorf("got %v and %v", ids(likely), ids(unlikely))
 	}
 }
@@ -301,12 +301,12 @@ func TestSidebarCountsUnreadAndFoldsQuietSubreddits(t *testing.T) {
 	if err := store.exec(t.Context(), `UPDATE items SET read = 1 WHERE external_id = '6-0'`); err != nil {
 		t.Fatal(err)
 	}
-	places, err := (&app{store: store}).places(t.Context(), view{Source: "reddit", Sub: "sub0"}, today)
+	places, err := (&app{store: store}).places(t.Context(), view{Source: "reddit", Sub: "sub0"}, today, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reddit := places[1]
-	if reddit.Count != 27 || reddit.Current || len(reddit.Shown) != shownSubreddits || reddit.Shown[0].Label != "r/sub6" || reddit.Shown[0].Count != 6 {
+	if reddit.Count != 27 || reddit.Current || len(reddit.Shown) != shownPlaces || reddit.Shown[0].Label != "r/sub6" || reddit.Shown[0].Count != 6 {
 		t.Errorf("got %+v", reddit)
 	}
 	if len(reddit.More) != 2 || !reddit.More[1].Current || !reddit.Open || reddit.More[1].URL != "/?source=reddit&sub=sub0" {
@@ -369,6 +369,12 @@ func TestExamplesUseTheStrongestSignal(t *testing.T) {
 	if err := store.exec(t.Context(), `INSERT INTO bookmarks (item_id, wanted, at) VALUES (2, 1, 1), (4, 1, 1), (5, 0, 1)`); err != nil {
 		t.Fatal(err)
 	}
+	// Item 6 is in a list the reader fills, and item 7 in a smart one.
+	if err := store.exec(t.Context(), `INSERT INTO lists (id, service, title, editable) VALUES (1, 'karakeep', 'Mine', 1), (2, 'karakeep', 'Smart', 0);
+		UPDATE items SET url = id;
+		INSERT INTO entries VALUES (1, 'a', '6', '', '', 0, 0), (2, 'b', '7', '', '', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
 	examples, total, err := (&app{store: store}).examples(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -377,7 +383,7 @@ func TestExamplesUseTheStrongestSignal(t *testing.T) {
 	for _, e := range examples {
 		counts = append(counts, len(e.Stories))
 	}
-	if !slices.Equal(counts, []int{1, 1, 1, 1, maxExamples}) || total != maxExamples+4 {
+	if !slices.Equal(counts, []int{1, 1, 1, 1, 1, maxExamples}) || total != maxExamples+5 {
 		t.Errorf("got %v, %d in total", counts, total)
 	}
 }

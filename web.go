@@ -36,6 +36,11 @@ func (a *app) handler() http.Handler {
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
 	}
+	if a.karakeep != nil || a.youtube != nil {
+		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
+		mux.HandleFunc("POST /lists", a.createList)
+		mux.HandleFunc("POST /lists/{id}", a.editList)
+	}
 	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
 	if a.ai != nil {
 		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
@@ -72,7 +77,7 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	Period string // "" for days, or one of the longer periods on Reddit
 	Sort   string // "" for the source's default, top, or new on Reddit
-	Source string // A source, bookmarked or later
+	Source string // A source, bookmarked, later or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
@@ -111,10 +116,12 @@ func (v view) With(name, value string) string {
 // card is an item in a list, numbered within its day.
 type card struct {
 	item
+	List   int64 // The list shown, when this is an entry there that isn't an item here.
+	Lists  []choice
 	Number int
 }
 
-// group is a run of a day's cards, a longer period's, Bookmarked's or Later's, under a heading when it is the first there.
+// group is a run of a day's cards, a longer period's, Bookmarked's, Later's or a list's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
 	Unlikely     bool
@@ -126,15 +133,17 @@ type option struct {
 	Current    bool
 }
 
-// place is a sidebar link with how many stories wait there. Reddit's holds its subreddits.
+// place is a sidebar link with how many stories wait there. Reddit's holds its subreddits, and
+// YouTube's its playlists with how many videos they hold.
 type place struct {
 	option
+	Kind        string // What it holds, in the plural.
 	Count       int
 	Shown, More []place
 	Open        bool // Whether More holds the current one.
 }
 
-const shownSubreddits = 5
+const shownPlaces = 5
 
 func (v view) options(name, current string, choices ...string) []option {
 	var options []option
@@ -145,7 +154,7 @@ func (v view) options(name, current string, choices ...string) []option {
 }
 
 // places are the sidebar's sources, with unread counts for the two days up to last.
-func (a *app) places(ctx context.Context, v view, last time.Time) ([]place, error) {
+func (a *app) places(ctx context.Context, v view, last time.Time, lists []place) ([]place, error) {
 	tallies, err := a.store.tallies(ctx, last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
 		return nil, err
@@ -170,13 +179,30 @@ func (a *app) places(ctx context.Context, v view, last time.Time) ([]place, erro
 		}
 		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]]}
 		if source[1] == "reddit" {
-			shown := min(shownSubreddits, len(subreddits))
-			p.Shown, p.More = subreddits[:shown], subreddits[shown:]
-			p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
+			p.hold("Subreddits", subreddits)
+		} else if source[1] == "youtube" {
+			p.hold("Playlists", lists)
 		}
 		places = append(places, p)
 	}
 	return places, nil
+}
+
+func (p *place) hold(kind string, places []place) {
+	shown := min(shownPlaces, len(places))
+	p.Kind, p.Shown, p.More = kind, places[:shown], places[shown:]
+	p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
+}
+
+// listPlaces are links to a service's lists.
+func listPlaces(lists []list, service string, current int64) []place {
+	var places []place
+	for _, l := range lists {
+		if l.Service == service {
+			places = append(places, place{option: option{l.Name(), "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count})
+		}
+	}
+	return places
 }
 
 // layout is the view chosen on this device.
@@ -253,14 +279,47 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		last = parsed
 	}
 
-	places, err := a.places(r.Context(), v, last)
+	lists, err := a.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var shown *list
+	if id := query.Get("list"); id != "" {
+		n := slices.IndexFunc(lists, func(l list) bool { return itoa(l.ID) == id })
+		if n < 0 {
+			fail(w, sql.ErrNoRows)
+			return
+		}
+		shown, v.Source, v.Period, v.Sub = &lists[n], "list", "", ""
+	}
+	var current int64
+	service := map[string]string{"bookmarked": "karakeep", "youtube": "youtube"}[v.Source]
+	if shown != nil {
+		current, service = shown.ID, shown.Service
+	}
+	playlists := listPlaces(lists, "youtube", current)
+	places, err := a.places(r.Context(), v, last, playlists)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	var groups []group
 	older := ""
-	if v.Source == "later" {
+	if shown != nil {
+		items, err := a.contents(r.Context(), *shown)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		shownCards := cards(items, 1)
+		for n := range shownCards {
+			if shownCards[n].ID == 0 && shown.Editable {
+				shownCards[n].List = shown.ID
+			}
+		}
+		groups = append(groups, group{Cards: shownCards})
+	} else if v.Source == "later" {
 		items, err := a.store.items(r.Context(), "watch = 'later'")
 		if err != nil {
 			fail(w, err)
@@ -304,6 +363,10 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ := strconv.Atoi(query.Get("p"))
 	groups, further := page(groups, max(p-1, 0)*pageSize)
+	if err := a.file(r.Context(), groups); err != nil {
+		fail(w, err)
+		return
+	}
 	more := older
 	if further {
 		query.Set("p", strconv.Itoa(max(p, 1)+1))
@@ -318,15 +381,19 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	a.render(w, "today.gohtml", map[string]any{
-		"Bookmarked": v.Source == "bookmarked",
+		"Bookmarked": service == "karakeep",
 		"Connect":    (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
+		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && a.youtube != nil && a.youtube.connected(r.Context()),
 		"Groups":     groups,
 		"Layout":     layout(r),
 		"Later":      v.Source == "later",
+		"List":       shown,
+		"Lists":      listPlaces(lists, "karakeep", current),
 		"More":       more,
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
+		"Service":    service,
 		"Sorts":      v.options("sort", v.Sort, sorts...),
 		"Status":     status,
 		"Title":      "Today",
@@ -338,7 +405,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 func cards(items []item, first int) []card {
 	var cards []card
 	for n, i := range items {
-		cards = append(cards, card{i, first + n})
+		cards = append(cards, card{item: i, Number: first + n})
 	}
 	return cards
 }
@@ -448,13 +515,23 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			}
 		}
 		summaryFailed := err != nil
-		places, err := a.places(r.Context(), view{Source: i.Source}, midnight(time.Now()))
+		lists, err := a.lists(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		shown := []group{{Cards: cards([]item{i}, 1)}}
+		if err := a.file(r.Context(), shown); err != nil {
+			fail(w, err)
+			return
+		}
+		places, err := a.places(r.Context(), view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		a.render(w, "item.gohtml", map[string]any{
-			"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": i, "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
+			"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
 			"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
 		})
 	}
