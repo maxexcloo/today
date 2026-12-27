@@ -1,0 +1,25 @@
+{{template "head" .Row.Title}}
+<header>
+  <nav>
+    <a class="home" href="/"><img src="/static/icon.svg" alt="" width="18" height="18" /> <b>Today</b></a>
+    <a href="/?source={{.Row.Source}}">{{if eq .Row.Source "hn"}}hacker news{{else if eq .Row.Source "feed"}}feeds{{else}}{{.Row.Source}}{{end}}</a>
+  </nav>
+</header>
+<main class="item">
+  {{template "row" .Row}}
+  {{with .Thread.Body}}<div class="post">{{.}}</div>{{end}}
+  {{if .Failed}}
+    <p>The comments didn't load. Try again shortly, or open the original.</p>
+  {{else}}
+    <section>{{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
+  {{end}}
+</main>
+{{template "foot"}}
+
+{{define "comment"}}
+<details open>
+  <summary>{{.Author}} {{with .Score}}<i>|</i> {{.}} {{end}}<i>|</i> {{ago .At}}</summary>
+  <div class="body">{{.Body}}</div>
+  {{range .Replies}}{{template "comment" .}}{{end}}
+</details>
+{{end}}

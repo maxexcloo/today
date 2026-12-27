@@ -12,7 +12,8 @@ owns feeds and Redlib owns the subreddit list; read both at runtime rather than 
 - The app has no sign-in of its own and must stay behind one.
 - Pass every comment or post body through `clean` before it reaches a page.
 - Fetching an item again must never change what the reader did with it.
-- Keep the browser side to plain CSS and JavaScript without a build step.
+- Keep it feeling like Hacker News and Redlib: dense server-rendered pages and real links, which work
+  without JavaScript. Use plain CSS and JavaScript without a build step.
 
 ## Verification
 
