@@ -28,6 +28,8 @@ type app struct {
 	store    *store
 	youtube  *youtube
 
+	reading sync.Mutex // Held while telling Miniflux what is read.
+
 	mu     sync.Mutex
 	status map[string]sourceStatus
 }

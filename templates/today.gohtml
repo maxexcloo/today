@@ -47,6 +47,7 @@
   <footer>
     {{range .Status}}<span>{{.Name}} {{if .Failed}}<b class="on">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
   </footer>
+  {{template "skim" .Skim}}
 </main>
 {{template "foot"}}
 
@@ -56,7 +57,7 @@
 <article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Read}}read{{end}}">
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
-    {{template "meta" .}}
+    <div class="under">{{template "meta" .}}{{if .ID}}{{template "above" .}}{{end}}</div>
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
@@ -71,7 +72,7 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     <small>({{template "origin" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
   </div>
   {{if .ID}}{{template "menu" .}}{{end}}
 </article>
