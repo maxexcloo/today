@@ -374,6 +374,12 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		more = "/?" + query.Encode()
 	}
 
+	briefing, err := a.showBriefing(r, v, last)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+
 	a.mu.Lock()
 	var status []sourceStatus
 	for _, s := range a.status {
@@ -384,6 +390,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	connect := (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context())
 	a.render(w, "today.gohtml", map[string]any{
 		"Bookmarked": service == "karakeep",
+		"Briefing":   briefing,
 		"Connect":    connect,
 		"Empty":      a.empty(v, shown, connect, status),
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && a.youtube != nil && a.youtube.connected(r.Context()),

@@ -382,6 +382,7 @@ main > h2:first-child {
   margin-top: 3px;
 }
 
+.briefing + .empty,
 .tools + .empty {
   margin-top: 14px;
 }
@@ -399,6 +400,47 @@ main > h2:first-child {
 
 .empty p {
   color: var(--muted);
+}
+
+.briefing {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.list .briefing {
+  background: none;
+  border-width: 0 0 0 3px;
+  border-color: var(--accent);
+  border-radius: 0;
+}
+
+.tools + .briefing {
+  margin-top: 14px;
+}
+
+.briefing summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+
+.briefing ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+}
+
+.briefing li a {
+  display: block;
+  outline-offset: -2px;
+  padding: 4px 12px;
+}
+
+.list .briefing li {
+  font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
+  font-size: 14px;
 }
 
 .picture {
@@ -868,6 +910,16 @@ pre {
     .buttons .ed {
       display: none;
     }
+  }
+
+  .briefing summary {
+    padding-bottom: 12px;
+    padding-top: 12px;
+  }
+
+  .briefing li a {
+    align-content: center;
+    min-height: 44px;
   }
 
   .menu button {
