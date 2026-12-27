@@ -380,9 +380,11 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
+	connect := (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context())
 	a.render(w, "today.gohtml", map[string]any{
 		"Bookmarked": service == "karakeep",
-		"Connect":    (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context()),
+		"Connect":    connect,
+		"Empty":      a.empty(v, shown, connect, status),
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && a.youtube != nil && a.youtube.connected(r.Context()),
 		"Groups":     groups,
 		"Layout":     layout(r),
@@ -400,6 +402,51 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":       v,
 	})
+}
+
+// empty is what a page without any cards says instead.
+type empty struct {
+	Title, Line string
+	Read        string // The address showing read stories too, when those are hidden.
+}
+
+func (a *app) empty(v view, l *list, connect bool, status []sourceStatus) empty {
+	switch {
+	case l != nil && l.Service == "youtube":
+		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+	case l != nil && l.Editable:
+		return empty{Title: "This List Is Empty", Line: "Use Lists on any story to add it here."}
+	case l != nil:
+		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
+	case v.Source == "bookmarked":
+		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story to keep it here and in Karakeep."}
+	case v.Source == "later" && connect:
+		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here, and connect YouTube to keep it in a playlist too."}
+	case v.Source == "later":
+		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here until you watch it."}
+	case v.Unread:
+		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
+	case v.Source == "youtube" && connect:
+		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions and playlists."}
+	case v.Source == "youtube" && a.miniflux != nil:
+		return empty{Title: "No New Videos", Line: "Videos from your subscriptions show here."}
+	case v.Source == "youtube":
+		return empty{Title: "No New Videos"}
+	case v.Source == "feed" && a.miniflux != nil:
+		return empty{Title: "No Feed Stories", Line: "Subscribe to feeds in Miniflux and they show here."}
+	case v.Source == "feed":
+		return empty{Title: "No Feed Stories"}
+	}
+	// Earlier days aren't fetched again, and the longer periods take turns.
+	if v.Day == "" && v.Period == "" {
+		name := map[string]string{"hn": "Hacker News", "reddit": "Reddit"}[v.Source]
+		for _, s := range status {
+			if s.Name == name && s.Next.After(time.Now()) {
+				return empty{Title: "No Stories Yet", Line: "The next stories are fetched at " + s.Next.Format("3:04 pm") + "."}
+			}
+		}
+	}
+	return empty{Title: "No Stories Yet"}
 }
 
 func cards(items []item, first int) []card {

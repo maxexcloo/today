@@ -25,7 +25,7 @@
       {{end}}
     </div>
   {{end}}
-  {{if .Connect}}
+  {{if and .Connect .Groups}}
     <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Later as one</form>
   {{end}}
   {{range .Groups}}
@@ -33,7 +33,14 @@
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
     {{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}
   {{else}}
-    <p>{{if .View.Unread}}Nothing left to read here.{{else}}Nothing here yet.{{end}}</p>
+    <section class="card empty">
+      <h2>{{.Empty.Title}}</h2>
+      {{with .Empty.Line}}<p>{{.}}</p>{{end}}
+      {{if .Connect}}
+        <form class="buttons" method="post" action="/youtube/connect"><button class="on">Connect YouTube</button></form>
+      {{end}}
+      {{with .Empty.Read}}<div class="buttons"><a href="{{.}}">Show Read</a></div>{{end}}
+    </section>
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
   <footer>

@@ -35,6 +35,7 @@ type app struct {
 type sourceStatus struct {
 	Name    string
 	Updated time.Time
+	Next    time.Time // When it is fetched again.
 	Failed  bool
 }
 
@@ -106,7 +107,7 @@ func (a *app) poll(ctx context.Context, name string, interval time.Duration, upd
 		}
 		a.mu.Lock()
 		status := a.status[name]
-		status.Name, status.Failed = name, err != nil
+		status.Name, status.Failed, status.Next = name, err != nil, time.Now().Add(interval)
 		if err == nil {
 			status.Updated = time.Now()
 		}
