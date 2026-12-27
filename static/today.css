@@ -323,6 +323,39 @@ main > h2:first-child {
   }
 }
 
+.search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.search button,
+.search input {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+/* Phones zoom in on smaller text being typed. */
+.search input {
+  background: var(--high);
+  flex: 1;
+  font: inherit;
+  font-size: 16px;
+  min-width: 0;
+}
+
+.search button {
+  font-weight: 600;
+}
+
+.results {
+  margin-top: 14px;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);

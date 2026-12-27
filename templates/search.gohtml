@@ -1,0 +1,26 @@
+{{template "head" .}}
+<main>
+  <form class="search" action="/search" role="search">
+    <input type="search" name="q" value="{{.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .Query}}autofocus{{end}} />
+    {{with .In}}<input type="hidden" name="in" value="{{.}}" />{{end}}
+    <button>Search</button>
+  </form>
+  {{if .Query}}
+    <nav class="tools" aria-label="Search In">
+      <div class="choices">{{range .Sources}}{{template "place" .}}{{end}}</div>
+      {{with .Holders}}<div class="choices">{{range .}}{{template "place" .}}{{end}}</div>{{end}}
+    </nav>
+    <div class="results">
+      {{range .Groups}}
+        {{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}
+      {{else}}
+        <section class="card empty">
+          <h2>No Matches</h2>
+          <p>{{if .In}}Nothing matches here. Try Everything, or fewer words.{{else}}Try fewer words, or part of one.{{end}}</p>
+        </section>
+      {{end}}
+    </div>
+  {{end}}
+  {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
+</main>
+{{template "foot"}}
