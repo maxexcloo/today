@@ -306,6 +306,13 @@ main > h2:first-child {
   outline-color: #ffffff;
 }
 
+@media (pointer: coarse), (max-width: 800px) {
+  .choices a {
+    padding-bottom: 13px;
+    padding-top: 13px;
+  }
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -568,7 +575,8 @@ pre {
   }
 
   .choices a {
-    padding: 11px 9px;
+    padding-left: 9px;
+    padding-right: 9px;
   }
 
   .picture {
