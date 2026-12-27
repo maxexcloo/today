@@ -1,6 +1,6 @@
 {{template "head" .}}
 <main>
-  {{if .View.Scored}}<div class="tools">{{template "choices" .Tops}}{{template "choices" .Sorts}}</div>{{end}}
+  {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
   {{if .Connect}}
     <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and keep Watch Later as a playlist</form>
   {{end}}

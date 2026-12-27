@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"time"
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
@@ -92,6 +94,30 @@ func (s *store) save(ctx context.Context, items ...item) error {
 	return tx.Commit()
 }
 
+// list replaces a longer period's posts with ones already saved, keeping those of the subreddits
+// that were missed.
+func (s *store) list(ctx context.Context, period string, posts []item, missed []string) error {
+	kept, err := json.Marshal(missed)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM listed WHERE period = ? AND item_id NOT IN
+		(SELECT id FROM items WHERE source = 'reddit' AND section COLLATE NOCASE IN (SELECT value FROM json_each(?)))`, period, string(kept)); err != nil {
+		return err
+	}
+	for _, p := range posts {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO listed SELECT ?, id FROM items WHERE source = 'reddit' AND external_id = ?`, period, p.ExternalID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *store) items(ctx context.Context, where string, args ...any) ([]item, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM items WHERE `+where+` ORDER BY at DESC, id DESC`, args...)
 	if err != nil {
@@ -117,10 +143,12 @@ type tally struct {
 	Items, Unread   int
 }
 
-// tallies count the items of each source and section in a period, busiest section first.
-func (s *store) tallies(ctx context.Context, from, to time.Time) ([]tally, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, section, COUNT(*) AS items, SUM(read = 0) FROM items WHERE at >= ? AND at < ?
-		GROUP BY source, section ORDER BY items DESC, section COLLATE NOCASE`, from.Unix(), to.Unix())
+// tallies count the items of each source and section between two times, busiest section first.
+// Reddit's are those of a longer period when there is one.
+func (s *store) tallies(ctx context.Context, from, to time.Time, period string) ([]tally, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT source, section, COUNT(*) AS items, SUM(read = 0) FROM items
+		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 END
+		GROUP BY source, section ORDER BY items DESC, section COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
 	}

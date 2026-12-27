@@ -56,7 +56,7 @@ func main() {
 	client := &http.Client{Timeout: 45 * time.Second}
 	a := &app{
 		client: client,
-		redlib: redlib{client: client, public: required("REDLIB_PUBLIC_URL"), url: required("REDLIB_URL")},
+		redlib: redlib{client: client, pause: 3 * time.Second, public: required("REDLIB_PUBLIC_URL"), url: required("REDLIB_URL")},
 		status: map[string]sourceStatus{},
 		store:  store,
 	}

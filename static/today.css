@@ -556,7 +556,14 @@ pre {
     padding-top: 10px;
   }
 
+  /* One row that scrolls sideways, so the filters don't push the posts down. */
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
   .choices {
+    flex: none;
     font-size: 13px;
   }
 

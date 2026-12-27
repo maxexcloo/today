@@ -65,7 +65,8 @@ func fail(w http.ResponseWriter, err error) {
 
 type view struct {
 	Day    string // The newest day shown, or today when empty.
-	Sort   string // "" for newest or top
+	Period string // "" for days, or one of the longer periods on Reddit
+	Sort   string // "" for the source's default, top, or new on Reddit
 	Source string // A source, or later
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
@@ -81,6 +82,9 @@ func (v view) With(name, value string) string {
 		if value != "" {
 			query.Set(name, value)
 		}
+	}
+	if name != "source" || value == "reddit" {
+		set("period", v.Period)
 	}
 	set("sort", v.Sort)
 	set("source", v.Source)
@@ -105,7 +109,7 @@ type card struct {
 	Number int
 }
 
-// group is a run of a day's cards, or of Watch Later's, under a heading when it is the first there.
+// group is a run of a day's cards, a longer period's, or of Watch Later's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
 	Unlikely     bool
@@ -137,7 +141,7 @@ func (v view) options(name, current string, choices ...string) []option {
 
 // places are the sidebar's sources, with unread counts for the two days up to last.
 func (a *app) places(ctx context.Context, v view, last time.Time) ([]place, error) {
-	tallies, err := a.store.tallies(ctx, last.AddDate(0, 0, -1), last.AddDate(0, 0, 1))
+	tallies, err := a.store.tallies(ctx, last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +153,8 @@ func (a *app) places(ctx context.Context, v view, last time.Time) ([]place, erro
 	for _, t := range tallies {
 		unread[t.Source] += t.Unread
 		if t.Source == "reddit" {
-			on := view{v.Day, v.Sort, "reddit", v.Sub, v.Top, v.Unread}
+			on := v
+			on.Source = "reddit"
 			subreddits = append(subreddits, place{option: option{"r/" + t.Section, on.With("sub", t.Section), t.Section == v.Sub}, Count: t.Unread})
 		}
 	}
@@ -206,9 +211,32 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	v := view{query.Get("day"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
+	v := view{query.Get("day"), query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
 	if v.Source != "reddit" {
-		v.Sub = ""
+		v.Period, v.Sub = "", ""
+	}
+	title := ""
+	periods := []string{"Day", ""}
+	for _, p := range longer {
+		periods = append(periods, p.label, p.name)
+		if p.name == v.Period {
+			title = p.title
+		}
+	}
+	if title == "" {
+		v.Period = ""
+	} else {
+		v.Day = ""
+	}
+	sorts := []string{"Newest", "", "Most Points", "top"}
+	if v.Source == "reddit" {
+		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
+		if v.Sub != "" {
+			sorts = []string{"Most Points", "", "Newest", "new"}
+		}
+	}
+	if !slices.Contains(sorts, v.Sort) {
+		v.Sort = ""
 	}
 	last := midnight(time.Now())
 	if v.Day != "" {
@@ -235,22 +263,32 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		}
 		groups = append(groups, group{day: "Watch Later", Cards: cards(items, 1)})
 	} else {
-		for n := range 2 {
-			start := last.AddDate(0, 0, -n)
-			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND at >= ? AND at < ?",
-				v.Source, v.Sub, v.Sub, start.Unix(), start.AddDate(0, 0, 1).Unix())
+		add := func(heading, where string, args ...any) error {
+			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
 			if err != nil {
-				fail(w, err)
-				return
+				return err
 			}
-			day := start.Format("Monday, 2 January")
 			likely, unlikely := v.choose(items), []item(nil)
 			if a.ai != nil {
 				likely, unlikely = sink(likely)
+				likely, unlikely = v.order(likely), v.order(unlikely)
 			}
-			groups = append(groups, group{day: day, Cards: cards(likely, 1)}, group{day: day, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
+			groups = append(groups, group{day: heading, Cards: cards(likely, 1)}, group{day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
+			return nil
 		}
-		older = v.With("day", last.AddDate(0, 0, -2).Format(time.DateOnly))
+		if v.Period != "" {
+			err = add(title, "id IN (SELECT item_id FROM listed WHERE period = ?)", v.Period)
+		} else {
+			for n := range 2 {
+				start := last.AddDate(0, 0, -n)
+				err = cmp.Or(err, add(start.Format("Monday, 2 January"), "at >= ? AND at < ?", start.Unix(), start.AddDate(0, 0, 1).Unix()))
+			}
+			older = v.With("day", last.AddDate(0, 0, -2).Format(time.DateOnly))
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	p, _ := strconv.Atoi(query.Get("p"))
 	groups, further := page(groups, max(p-1, 0)*pageSize)
@@ -274,8 +312,9 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Later":   v.Source == "later",
 		"More":    more,
 		"Other":   otherLayout(r),
+		"Periods": v.options("period", v.Period, periods...),
 		"Places":  places,
-		"Sorts":   v.options("sort", v.Sort, "Newest", "", "Most Points", "top"),
+		"Sorts":   v.options("sort", v.Sort, sorts...),
 		"Status":  status,
 		"Title":   "Today",
 		"Tops":    v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
@@ -316,12 +355,38 @@ func page(groups []group, first int) (shown []group, further bool) {
 // Scored is whether the source's items have points to filter and sort by.
 func (v view) Scored() bool { return v.Source == "hn" || v.Source == "reddit" }
 
-// choose filters and sorts a day's items from one source, given newest first.
-func (v view) choose(items []item) []item {
+// order sorts items given newest first. Balanced, Reddit's default, takes each subreddit's best
+// post, then each second-best and so on, with the most points first in each round.
+func (v view) order(items []item) []item {
 	ranked := slices.Clone(items)
+	if v.Sort == "new" || v.Sort == "" && v.Source != "reddit" {
+		slices.SortFunc(ranked, func(x, y item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
+		return ranked
+	}
 	slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(y.Points, x.Points) })
+	if v.Sort == "" && v.Sub == "" {
+		placed, rounds := map[string]int{}, map[int64]int{}
+		for _, i := range ranked {
+			rounds[i.ID] = placed[i.Section]
+			placed[i.Section]++
+		}
+		slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(rounds[x.ID], rounds[y.ID]) })
+	}
+	return ranked
+}
+
+// choose filters and sorts items from one source, given newest first. The top is the first of the
+// chosen order on Reddit, and always the most points on Hacker News.
+func (v view) choose(items []item) []item {
+	by := v
+	if v.Source == "hn" {
+		by.Sort = "top"
+	}
+	ranked := by.order(items)
 	if v.Top != "" && v.Scored() {
-		ranked = slices.DeleteFunc(ranked, func(i item) bool { return i.Points <= 0 })
+		if v.Source == "hn" {
+			ranked = slices.DeleteFunc(ranked, func(i item) bool { return i.Points <= 0 })
+		}
 		limit := len(ranked)
 		switch v.Top {
 		case "10", "20":
@@ -331,10 +396,7 @@ func (v view) choose(items []item) []item {
 		}
 		ranked = ranked[:min(limit, len(ranked))]
 	}
-	if v.Sort != "top" {
-		slices.SortFunc(ranked, func(x, y item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
-	}
-	return slices.DeleteFunc(ranked, func(i item) bool { return v.Unread && i.Read })
+	return v.order(slices.DeleteFunc(ranked, func(i item) bool { return v.Unread && i.Read }))
 }
 
 // discussion shows an item's comments with any summary held, making one first when asked to.
@@ -446,6 +508,8 @@ func ago(t time.Time) string {
 		unit, n = "Minute", max(1, int(d.Minutes()))
 	case d < 24*time.Hour:
 		unit, n = "Hour", int(d.Hours())
+	case n >= 365:
+		unit, n = "Year", n/365
 	}
 	return plural(n, unit) + " Ago"
 }
