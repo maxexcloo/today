@@ -349,6 +349,25 @@ main > h2:first-child {
   margin-top: 3px;
 }
 
+.tools + .empty {
+  margin-top: 14px;
+}
+
+.empty h2,
+.empty p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.empty h2 {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.empty p {
+  color: var(--muted);
+}
+
 .picture {
   align-self: center;
   background: var(--raised);
@@ -541,6 +560,10 @@ main > h2:first-child {
 
 .tools + .manage {
   margin-top: 8px;
+}
+
+.tools + .manage:has(h1) {
+  margin-top: 14px;
 }
 
 .manage h1 {
