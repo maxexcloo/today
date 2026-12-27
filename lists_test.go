@@ -322,7 +322,7 @@ func TestListsThatCannotBeChanged(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-	if page := response.Body.String(); !strings.Contains(page, ">mine / nested</button>") || strings.Contains(page, ">smart</button>") {
+	if page := response.Body.String(); !strings.Contains(page, `title="mine / nested" >nested</button>`) || strings.Contains(page, ">smart</button>") {
 		t.Error("the menu has the wrong lists")
 	}
 }
@@ -338,4 +338,73 @@ func TestBookmarkStaysWhileAListHoldsIt(t *testing.T) {
 	if i, _ := l.app.store.item(t.Context(), 1); i.Bookmarked != 0 || len(l.karakeep.bookmarks) != 1 {
 		t.Errorf("got %+v and %v", i, l.karakeep.bookmarks)
 	}
+}
+
+func TestListLabelsAndOrder(t *testing.T) {
+	l := testLists(t)
+	for _, made := range []struct {
+		parents, title string
+		filled         bool
+	}{{"", "Reading", true}, {"Imported / ", "Reading", true}, {"Imported / Bar / ", "Old", true}, {"A / Same / ", "Twin", true}, {"B / Same / ", "Twin", true}, {"", "Empty", false}} {
+		var id int64
+		if err := l.app.store.db.QueryRowContext(t.Context(), `INSERT INTO lists (service, remote_id, parents, title) VALUES ('karakeep', 'made', ?, ?) RETURNING id`, made.parents, made.title).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if made.filled {
+			if err := l.app.store.fill(t.Context(), id, -1, []entry{{Key: "one", URL: "https://example.com/one", Title: "One"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	lists, err := l.app.lists(t.Context())
+	var labels []string
+	for _, each := range lists {
+		labels = append(labels, each.Label)
+	}
+	if want := []string{"A / Same / Twin", "B / Same / Twin", "Imported / Reading", "Old", "Reading", "Empty"}; err != nil || !slices.Equal(labels, want) {
+		t.Errorf("got %q, %v", labels, err)
+	}
+}
+
+func TestBookmarkedShowsWhatListsHold(t *testing.T) {
+	l := testLists(t)
+	l.sync(false)
+	now := time.Now()
+	fill := func(title string, entries ...entry) int64 {
+		t.Helper()
+		lists, err := l.app.store.lists(t.Context(), "service = 'karakeep' AND title = ?", title)
+		if err == nil {
+			err = l.app.store.fill(t.Context(), lists[0].ID, -1, entries)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lists[0].ID
+	}
+	story := entry{Key: "story", URL: "https://example.com/story", Title: "Its Karakeep title", At: now.Add(-2 * time.Hour)}
+	away := entry{Key: "away", URL: "https://example.com/away", Title: "Away", At: now.Add(-time.Hour)}
+	old := entry{Key: "old", URL: "https://example.com/old", Title: "Old", At: now.Add(-3 * time.Hour)}
+	mine := fill("mine", old, story, away)
+	fill("smart", away, story)
+	expect := func(want ...string) {
+		t.Helper()
+		items, err := l.app.bookmarked(t.Context())
+		var titles []string
+		for _, i := range items {
+			titles = append(titles, i.Title)
+		}
+		if err != nil || !slices.Equal(titles, want) {
+			t.Errorf("got %q, %v", titles, err)
+		}
+	}
+	expect("Away", "A story", "Old")
+	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/2/bookmark", url.Values{"value": {"1"}})
+	l.post("/lists/"+itoa(mine), url.Values{"remove": {old.URL}})
+	items, _ := l.app.bookmarked(t.Context())
+	if len(items) != 3 || items[2].Title != "Away" {
+		t.Errorf("got %+v", items)
+	}
+	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
+	expect("A video", "Away", "A story")
 }

@@ -202,7 +202,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	var shown []item
 	known := false
 	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
-	scope := func(places []place, label, name string, holds func(item) bool) []place {
+	scope := func(places []place, label, path, name string, holds func(item) bool) []place {
 		matches := slices.DeleteFunc(slices.Clone(found), func(i item) bool { return !holds(i) })
 		if name == in {
 			shown, known = matches, true
@@ -213,20 +213,24 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		if name != "" {
 			link.Set("in", name)
 		}
-		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches)})
+		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches), Path: path})
 	}
-	sources := scope(nil, "Everything", "", func(item) bool { return true })
+	sources := scope(nil, "Everything", "", "", func(item) bool { return true })
 	for _, s := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
 		// Karakeep's other entries came from no feed.
-		sources = scope(sources, s[0], s[1], func(i item) bool { return i.Source == s[1] && (i.ID != 0 || s[1] != "feed") })
+		sources = scope(sources, s[0], "", s[1], func(i item) bool { return i.Source == s[1] && (i.ID != 0 || s[1] != "feed") })
 	}
 	if a.karakeep != nil {
-		sources = scope(sources, "Bookmarked", "bookmarked", func(i item) bool { return i.Bookmarked != 0 })
+		sources = scope(sources, "Bookmarked", "", "bookmarked", func(i item) bool {
+			return i.Bookmarked != 0 || slices.ContainsFunc(lists, func(l list) bool {
+				return l.Service == "karakeep" && l.Service == i.Shelf() && filed[filing{l.ID, i.URL}]
+			})
+		})
 	}
 	var holders []place
 	var chosen int64
 	for _, l := range lists {
-		holders = scope(holders, l.Name(), itoa(l.ID), func(i item) bool { return i.Shelf() == l.Service && filed[filing{l.ID, i.URL}] })
+		holders = scope(holders, l.Label, l.Name(), itoa(l.ID), func(i item) bool { return i.Shelf() == l.Service && filed[filing{l.ID, i.URL}] })
 		if itoa(l.ID) == in && l.Editable {
 			chosen = l.ID
 		}

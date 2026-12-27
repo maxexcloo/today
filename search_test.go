@@ -93,7 +93,7 @@ func TestSearchIsNarrowedAndFindsListEntries(t *testing.T) {
 		{"away", "youtube", []string{"away-video"}},
 		{"away", "feed", nil},
 		{"away", itoa(mine), []string{"away"}},
-		{"a", "bookmarked", []string{"A story"}},
+		{"a", "bookmarked", []string{"A story", "away"}},
 		{"a", "hn", []string{"A story"}},
 	} {
 		got := lists.find(test.q, test.in)

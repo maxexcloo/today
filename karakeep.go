@@ -61,11 +61,41 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	changed(w, r, id)
 }
 
-// bookmarked are the items bookmarked here, newest bookmark first.
+// bookmarked is everything bookmarked here or in a Karakeep list, each address once and the newest
+// bookmark first. Entries that aren't items here have no ID.
 func (a *app) bookmarked(ctx context.Context) ([]item, error) {
-	items, err := a.store.items(ctx, isBookmarked)
+	items, err := a.store.items(ctx, isBookmarked+` OR source != 'youtube' AND url IN
+		(SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep')`)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT url, entries.title, section, MAX(at) FROM entries JOIN lists ON lists.id = list_id
+		WHERE service = 'karakeep' AND (list_id, url) NOT IN (SELECT list_id, url FROM changes WHERE wanted = 0) GROUP BY url`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	added := map[string]int64{}
+	for rows.Next() {
+		i := item{Source: "feed"}
+		var at int64
+		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at); err != nil {
+			return nil, err
+		}
+		i.At, added[i.URL] = time.Unix(at, 0), at
+		items = append(items, i)
+	}
+	// Of those with the same address, keep one bookmarked here, or else an item over an entry.
 	slices.SortStableFunc(items, func(x, y item) int { return cmp.Compare(y.Bookmarked, x.Bookmarked) })
-	return items, err
+	seen := map[string]bool{}
+	items = slices.DeleteFunc(items, func(i item) bool {
+		again := seen[i.URL]
+		seen[i.URL] = true
+		return again
+	})
+	when := func(i item) int64 { return cmp.Or(i.Bookmarked/1000, added[i.URL], i.At.Unix()) }
+	slices.SortStableFunc(items, func(x, y item) int { return cmp.Compare(when(y), when(x)) })
+	return items, rows.Err()
 }
 
 func (a *app) syncKarakeep(ctx context.Context) {
