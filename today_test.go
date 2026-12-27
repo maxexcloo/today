@@ -73,6 +73,60 @@ func TestRedlibThread(t *testing.T) {
 	if !strings.Contains(body, `href="https://reddit.example/r/other"`) || strings.Contains(body, "script") {
 		t.Errorf("got %s", body)
 	}
+	if reply := string(thread.Replies[0].Replies[0].Body); !strings.Contains(reply, `src="/media/preview/pre/two.png?s=1"`) {
+		t.Errorf("got %s", reply)
+	}
+}
+
+func TestMediaServesOnlyRedditsMedia(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.Header.Get("Cookie") != "" {
+			t.Error("passed on a cookie")
+		}
+		switch r.URL.Path {
+		case "/img/away.jpg":
+			http.Redirect(w, r, "/settings", http.StatusFound)
+		case "/img/page.jpg":
+			w.Header().Set("Content-Type", "text/html")
+		default:
+			w.Header().Set("Content-Type", "video/mp4")
+			http.ServeContent(w, r, "", time.Unix(1000, 0), strings.NewReader("0123456789"))
+		}
+	}))
+	defer server.Close()
+	handler := (&app{redlib: redlib{url: server.URL}}).handler()
+	get := func(method, path string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, nil)
+		request.Header.Set("Cookie", "secret=1")
+		request.Header.Set("Range", "bytes=2-4")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+
+	got := get(http.MethodGet, "/media/vid/one/720.mp4?s=1")
+	if got.Code != http.StatusPartialContent || got.Body.String() != "234" || got.Header().Get("Content-Range") != "bytes 2-4/10" || !slices.Equal(asked, []string{"/vid/one/720.mp4?s=1"}) {
+		t.Errorf("got %d %q %v, asked for %q", got.Code, got.Body, got.Header(), asked)
+	}
+	asked = nil
+	for _, path := range []string{
+		"/media/settings", "/media/r/example", "/media//example.com/img/a.jpg", "/media/img/", "/media/img/../settings", "/media/img/%2e%2e/settings",
+		"/media/img/..%2fsettings", "/media/img/a%2f..%2f..%2fsettings", "/media/img/%252e%252e/settings", "/media/https://example.com/a.jpg", "/media/img/a.jpg%00",
+	} {
+		if got := get(http.MethodGet, path); got.Code < 300 || len(asked) != 0 {
+			t.Errorf("%s: got %d, asked for %q", path, got.Code, asked)
+		}
+	}
+	if got := get(http.MethodPost, "/media/img/a.jpg"); got.Code != http.StatusMethodNotAllowed || len(asked) != 0 {
+		t.Errorf("POST: got %d, asked for %q", got.Code, asked)
+	}
+	for _, path := range []string{"/media/img/away.jpg", "/media/img/page.jpg"} {
+		if got := get(http.MethodGet, path); got.Code != http.StatusBadGateway {
+			t.Errorf("%s: got %d", path, got.Code)
+		}
+	}
 }
 
 // Fetching an item again must not lose what the reader did with it.

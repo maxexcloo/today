@@ -77,13 +77,13 @@
 <div class="media">
   {{if .Media.Kind}}
     {{if eq .Media.Kind "video"}}
-      <video {{template "size" .Media}} {{with .Picture}}poster="{{.}}"{{end}} controls playsinline preload="none">
-        {{with .Media.HLS}}<source src="{{.}}" type="application/vnd.apple.mpegurl" />{{end}}
-        {{with .Media.MP4}}<source src="{{.}}" type="video/mp4" />{{end}}
+      <video {{template "size" .Media}} {{with .Picture}}poster="{{local .}}"{{end}} controls playsinline preload="none">
+        {{with .Media.HLS}}<source src="{{local .}}" type="application/vnd.apple.mpegurl" />{{end}}
+        {{with .Media.MP4}}<source src="{{local .}}" type="video/mp4" />{{end}}
       </video>
       {{if .Media.HLS}}<p class="silent" hidden>This browser plays Reddit videos without sound. <a href="{{.DiscussionURL}}" target="_blank" rel="noopener noreferrer">Open the Post</a></p>{{end}}
     {{else}}
-      <a href="{{.Picture}}" target="_blank" rel="noopener noreferrer" aria-label="Open Picture"><img {{template "size" .Media}} src="{{.Picture}}" alt="" loading="lazy" /></a>
+      <a href="{{local .Picture}}" target="_blank" rel="noopener noreferrer" aria-label="Open Picture"><img {{template "size" .Media}} src="{{local .Picture}}" alt="" loading="lazy" /></a>
     {{end}}
   {{else}}
     <a class="youtube" href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="Play {{.Title}}" data-video="{{.Video}}">

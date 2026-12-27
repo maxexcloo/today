@@ -30,7 +30,7 @@ something that signs people in**: the app has no sign-in of its own.
 | ------------------------------------------ | ----------------------------------------------------------------------- |
 | `DATA_DIR`                                 | Where the database lives                                                |
 | `REDLIB_URL`                               | [Redlib](https://github.com/redlib-org/redlib), as the app reaches it   |
-| `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it                                      |
+| `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                           |
 | `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                               |
 | `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries           |
@@ -39,7 +39,8 @@ something that signs people in**: the app has no sign-in of its own.
 | `PORT`                                     | Defaults to 8080                                                        |
 | `TZ`                                       | Decides when a day starts                                               |
 
-Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`. Reddit
+Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`, and their
+pictures and videos are passed on from Redlib, so browsers needn't reach it for them. Reddit
 videos have sound only through HLS, so set `REDLIB_DEFAULT_USE_HLS=on` in Redlib. Browsers that
 can't play HLS, such as Firefox on a computer, play them without sound and link to the post.
 

@@ -40,7 +40,6 @@ document.addEventListener("auxclick", opened);
 
 // Only one video plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;
-const hls = '[type="application/vnd.apple.mpegurl"]';
 
 function stopOthers(playing) {
   for (const video of document.querySelectorAll("video")) if (video !== playing) video.pause();
@@ -54,21 +53,6 @@ document.addEventListener(
   (event) => {
     stopOthers(event.target);
     markRead(event.target.closest("article"));
-  },
-  true,
-);
-
-// Chrome plays HLS from another site only with crossorigin, which would hide the still if it were
-// set from the start, so this tries again with it before the browser settles for the MP4.
-document.addEventListener(
-  "error",
-  (event) => {
-    if (!event.target.matches?.(hls)) return;
-    const video = event.target.parentElement;
-    if (video.crossOrigin) return;
-    video.crossOrigin = "anonymous";
-    video.load();
-    video.play();
   },
   true,
 );
@@ -103,7 +87,7 @@ for (const picture of document.querySelectorAll(".youtube img")) {
 document.addEventListener(
   "loadedmetadata",
   (event) => {
-    const source = event.target.querySelector(hls);
+    const source = event.target.querySelector('[type="application/vnd.apple.mpegurl"]');
     if (source && event.target.currentSrc !== source.src)
       event.target.nextElementSibling.hidden = false;
   },

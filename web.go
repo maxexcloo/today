@@ -22,7 +22,7 @@ const font = "inter-4.1.woff2"
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "local": local, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	mux := http.NewServeMux()
@@ -32,6 +32,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
 	mux.HandleFunc("POST /item/{id}/read", a.change("read", map[string]any{"1": 1}))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
+	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
 	if a.ai != nil {
 		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
 	}
@@ -47,7 +48,7 @@ func (a *app) handler() http.Handler {
 	}
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https: "+a.redlib.public+"; media-src "+a.redlib.public)
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)

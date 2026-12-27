@@ -26,7 +26,7 @@
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     {{template "meta" .}}
   </div>
-  {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.}}" alt="" loading="lazy" /></a>{{end}}{{end}}
+  {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="buttons">{{template "votes" .}}{{template "comments" .}}{{template "watch" .}}</div>
 </article>
 {{end}}

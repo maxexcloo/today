@@ -87,7 +87,7 @@ func (r redlib) comments(n *html.Node) []comment {
 	return comments[:min(maxThreads, len(comments))]
 }
 
-// body points Redlib's own links and images back at it.
+// body points Redlib's own links back at it, and its images at this app.
 func (r redlib) body(n *html.Node) template.HTML {
 	if n == nil {
 		return ""
@@ -97,6 +97,9 @@ func (r redlib) body(n *html.Node) template.HTML {
 		for i, a := range child.Attr {
 			if (a.Key == "href" || a.Key == "src") && strings.HasPrefix(a.Val, "/") && !strings.HasPrefix(a.Val, "//") {
 				child.Attr[i].Val = r.public + a.Val
+				if a.Key == "src" {
+					child.Attr[i].Val = "/media" + a.Val
+				}
 			}
 		}
 	}
