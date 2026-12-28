@@ -285,10 +285,14 @@ main > h2:first-child {
   gap: 8px;
 }
 
-.choices {
+.choices,
+.manage > button {
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
+}
+
+.choices {
   display: flex;
   overflow: hidden;
 }
@@ -302,7 +306,8 @@ main > h2:first-child {
   }
 }
 
-.choices a {
+.choices a,
+.manage > button {
   color: var(--muted);
   outline-offset: -3px;
   padding: 6px 11px;
@@ -320,8 +325,45 @@ main > h2:first-child {
   color: inherit;
 }
 
+/* The lists give way to the rest. */
+.row {
+  flex-wrap: nowrap;
+}
+
+.row > div {
+  flex: none;
+}
+
+.row h1 {
+  align-self: center;
+  font-size: 18px;
+  margin: 0;
+}
+
+/* A nested list has no tab, so its name shows. */
+.row nav + h1 {
+  flex: none;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row nav:has([aria-current]) + h1 {
+  clip-path: inset(50%);
+  position: absolute;
+}
+
+.manage {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 @media (pointer: coarse), (max-width: 800px) {
-  .choices a {
+  .choices a,
+  .manage > button {
     padding-bottom: 13px;
     padding-top: 13px;
   }
@@ -387,6 +429,7 @@ main > h2:first-child {
 }
 
 .briefing + .empty,
+.tools + article,
 .tools + .empty {
   margin-top: 14px;
 }
@@ -571,16 +614,24 @@ main > h2:first-child {
   color: #ffffff;
 }
 
-.menu {
+.menu,
+.popup {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 5px;
   box-shadow: 0 6px 24px #00000055;
   color: var(--text);
+  padding: 6px;
+}
+
+.menu {
   max-height: min(420px, 70vh);
   overflow: auto;
-  padding: 6px;
   width: min(300px, 100vw - 24px);
+}
+
+.popup {
+  width: min(420px, 100vw - 24px);
 }
 
 .menu button {
@@ -617,79 +668,41 @@ main > h2:first-child {
 /* Elsewhere, and in browsers that can't do this, the menu is in the middle of the screen. */
 @media (min-width: 801px) {
   @supports (position-area: bottom span-right) {
-    .menu {
+    .menu,
+    .popup {
       margin: 4px 0;
       position-area: bottom span-right;
       position-try-fallbacks: flip-block;
     }
+
+    .popup {
+      position-area: bottom span-left;
+    }
   }
 }
 
-.manage,
-.manage form {
-  align-items: center;
+.popup form {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-/* Opening one leaves the others in line. */
-.manage {
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-
-.manage + .tools {
-  margin-bottom: 8px;
-}
-
-.tools + .manage {
-  margin-top: 8px;
-}
-
-.tools + .manage:has(h1) {
-  margin-top: 14px;
-}
-
-.manage h1 {
-  font-size: 18px;
-  margin: 0;
-}
-
-.manage button,
-.manage input,
-.manage summary {
+.popup button,
+.popup input {
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
   font-weight: 600;
-  list-style: none;
-  padding: 2px 8px;
+  min-height: 44px;
+  padding: 0 12px;
 }
 
-.manage input {
+.popup input {
   background: var(--high);
   color: var(--text);
-  cursor: text;
   flex: 1;
-  font-weight: 400;
+  font: inherit;
+  font-size: 16px;
   min-width: 0;
-}
-
-.manage details {
-  min-width: 0;
-}
-
-.manage summary {
-  width: fit-content;
-}
-
-.manage form {
-  margin-top: 6px;
 }
 
 /* Bookmark becomes Bookmarked. */
@@ -875,6 +888,10 @@ pre {
 
   .choices {
     flex: none;
+  }
+
+  .choices,
+  .manage {
     font-size: 13px;
   }
 
@@ -938,20 +955,6 @@ pre {
 
   .menu button {
     min-height: 44px;
-  }
-
-  .manage button,
-  .manage input,
-  .manage summary {
-    align-content: center;
-    font-size: 13px;
-    min-height: 44px;
-    padding: 0 12px;
-  }
-
-  /* Phones zoom in on smaller text being typed. */
-  .manage input {
-    font-size: 16px;
   }
 
   /* Only the arrows fit beside a video's other buttons. */
