@@ -155,6 +155,6 @@
 
 {{define "from"}}{{with .Origin}}<a href="{{.}}">{{template "origin" $}}</a>{{else}}{{template "origin" .}}{{end}}{{end}}
 
-{{define "meta"}}<div class="meta">{{template "mark" .Kind}} <b>{{template "from" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{with .Duration}}{{.}}, {{end}}{{template "time" .}}</div>{{end}}
+{{define "meta"}}<div class="meta">{{template "mark" .Kind}} <b>{{template "from" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</div>{{end}}
 
 {{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}

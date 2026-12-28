@@ -858,6 +858,10 @@ main > h2:first-child {
   width: 96px;
 }
 
+.length {
+  white-space: nowrap;
+}
+
 /* An episode's show has a square picture. */
 .picture.artwork {
   justify-self: end;

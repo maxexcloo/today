@@ -10,7 +10,7 @@
     <div class="tools row">
       {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "upnext"}}<h1>Up Next</h1>{{end}}{{end}}
       {{if .Groups}}{{template "choices" .Sorts}}{{end}}
-      {{if and .List (eq .Service "podcast")}}<small>Read Only</small>{{end}}
+      {{if and .List (eq .Service "podcast")}}<div class="manage"><small>Read Only</small></div>{{end}}
       {{if .Creates}}
         <div class="manage">
           {{with .List}}{{if not .Editable}}<small>Read Only</small>{{end}}{{end}}
@@ -88,7 +88,7 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with .Duration}}{{.}}, {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
