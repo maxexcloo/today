@@ -35,21 +35,19 @@
 </header>
 <div class="page">
 <details class="side">
-  <summary>{{if or .Bookmarked .Later .Search}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Shown}}{{if .Current}}{{.Label}}{{end}}{{end}}{{range .More}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
+  <summary>{{if or .Bookmarked .Later .Search}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
   <nav aria-label="Sources">
     {{range .Places}}
-      {{template "place" .}}
-      {{if .Shown}}
-        <div class="subreddits">
-          {{range .Shown}}{{template "place" .}}{{end}}
-          {{if .More}}
-            <details {{if .Open}}open{{end}}>
-              <summary>More {{.Kind}} <small>{{len .More}}</small></summary>
-              {{range .More}}{{template "place" .}}{{end}}
-            </details>
-          {{end}}
-        </div>
-      {{end}}
+      <div class="source">
+        {{template "place" .}}
+        {{if .Places}}
+          <details data-fold="{{.Source}}" {{if not .Folded}}open{{end}}>
+            <summary aria-label="{{.Kind}}" title="{{.Kind}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></summary>
+            <div class="places">{{range .Places}}{{template "place" .}}{{end}}</div>
+          </details>
+          {{range .Places}}{{if .Current}}<div class="places">{{template "place" .}}</div>{{end}}{{end}}
+        {{end}}
+      </div>
     {{end}}
   </nav>
 </details>{{end}}
@@ -124,6 +122,8 @@
 
 {{define "origin"}}{{if eq .Source "hn"}}{{domain .URL}}{{else}}{{if eq .Source "reddit"}}r/{{end}}{{.Section}}{{end}}{{end}}
 
-{{define "meta"}}<div class="meta"><b>{{template "origin" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>{{end}}
+{{define "from"}}{{with .Origin}}<a href="{{.}}">{{template "origin" $}}</a>{{else}}{{template "origin" .}}{{end}}{{end}}
+
+{{define "meta"}}<div class="meta"><b>{{template "from" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</div>{{end}}
 
 {{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}

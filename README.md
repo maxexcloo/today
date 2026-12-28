@@ -13,7 +13,9 @@ person to host themselves.
   play videos in place. YouTube's player loads only when you press play.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   bookmark it, or left to mark it as read, which can be undone.
-- **Subreddits:** each has its own page, listed with its unread posts, busiest first.
+- **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows from A to Z with
+  its unread posts. Reddit and YouTube's playlists fold away there, remembered on each device.
+- **More from Here:** a story's subreddit links to its page, and its site, channel or feed to a search for it.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it

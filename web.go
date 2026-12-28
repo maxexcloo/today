@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"database/sql"
 	"embed"
 	"errors"
@@ -152,14 +151,19 @@ type option struct {
 // YouTube's its playlists with how many videos they hold.
 type place struct {
 	option
-	Kind        string // What it holds, in the plural.
-	Path        string // A list's full path, for its tooltip.
-	Count       int
-	Shown, More []place
-	Open        bool // Whether More holds the current one.
+	Path   string // A list's full path, for its tooltip.
+	Count  int
+	Source string // A source that can hold places, which names its cookie.
+	Kind   string // What it holds, in the plural.
+	Places []place
+	Folded bool
 }
 
-const shownPlaces = 5
+// folded is whether part of the page was last left closed on this device.
+func folded(r *http.Request, name string) bool {
+	cookie, err := r.Cookie(name)
+	return err == nil && cookie.Value == "folded"
+}
 
 func (v view) options(name, current string, choices ...string) []option {
 	var options []option
@@ -170,44 +174,51 @@ func (v view) options(name, current string, choices ...string) []option {
 }
 
 // places are the sidebar's sources, with unread counts for the two days up to last.
-func (a *app) places(ctx context.Context, v view, last time.Time, lists []place) ([]place, error) {
-	tallies, err := a.store.tallies(ctx, last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
+func (a *app) places(r *http.Request, v view, last time.Time, lists []place) ([]place, error) {
+	tallies, err := a.store.tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
 		return nil, err
 	}
-	if v.Sub != "" && !slices.ContainsFunc(tallies, func(t tally) bool { return t.Source == "reddit" && t.Section == v.Sub }) {
-		tallies = append(tallies, tally{Source: "reddit", Section: v.Sub})
+	followed, err := a.store.setting(r.Context(), "subreddits")
+	if err != nil {
+		return nil, err
 	}
-	unread := map[string]int{}
-	var subreddits []place
+	names := strings.Fields(followed)
+	unread, waiting := map[string]int{}, map[string]int{}
 	for _, t := range tallies {
 		unread[t.Source] += t.Unread
 		if t.Source == "reddit" {
-			on := v
-			on.Source = "reddit"
-			subreddits = append(subreddits, place{option: option{"r/" + t.Section, on.With("sub", t.Section), t.Section == v.Sub}, Count: t.Unread})
+			waiting[strings.ToLower(t.Section)] = t.Unread
+			if followed == "" {
+				names = append(names, t.Section)
+			}
 		}
+	}
+	current := func(name string) bool { return strings.EqualFold(name, v.Sub) }
+	if v.Sub != "" && !slices.ContainsFunc(names, current) {
+		names = append(names, v.Sub)
+	}
+	on := v
+	on.Source = "reddit"
+	var subreddits []place
+	for _, name := range names {
+		subreddits = append(subreddits, place{option: option{"r/" + name, on.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
 	}
 	var places []place
 	for _, source := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
 		if source[1] == "feed" && a.miniflux == nil {
 			continue
 		}
-		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]]}
+		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]], Source: source[1], Folded: folded(r, source[1])}
 		if source[1] == "reddit" {
-			p.hold("Subreddits", subreddits)
+			p.Kind, p.Places = "Subreddits", subreddits
 		} else if source[1] == "youtube" {
-			p.hold("Playlists", lists)
+			p.Kind, p.Places = "Playlists", lists
 		}
+		slices.SortStableFunc(p.Places, func(x, y place) int { return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label)) })
 		places = append(places, p)
 	}
 	return places, nil
-}
-
-func (p *place) hold(kind string, places []place) {
-	shown := min(shownPlaces, len(places))
-	p.Kind, p.Shown, p.More = kind, places[:shown], places[shown:]
-	p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
 }
 
 // listPlaces are links to a service's lists, except nested ones, which their parents' pages cover.
@@ -327,7 +338,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	playlists := listPlaces(lists, "youtube", current)
-	places, err := a.places(r.Context(), v, last, playlists)
+	places, err := a.places(r, v, last, playlists)
 	if err != nil {
 		fail(w, err)
 		return
@@ -363,7 +374,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		groups = append(groups, group{day: "Bookmarked", Cards: cards(v.arrange(items), 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
-			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
+			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ? COLLATE NOCASE) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
 			if err != nil {
 				return err
 			}
@@ -625,7 +636,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			fail(w, err)
 			return
 		}
-		places, err := a.places(r.Context(), view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
+		places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
 		if err != nil {
 			fail(w, err)
 			return

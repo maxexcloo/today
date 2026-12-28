@@ -75,11 +75,25 @@ function markRead(story) {
 document.addEventListener("click", opened);
 document.addEventListener("auxclick", opened);
 
-// The server reads this, so a folded briefing never opens for a moment first.
-document.querySelector(".briefing")?.addEventListener("toggle", (event) => {
-  const value = event.target.open ? "open" : "folded";
-  document.cookie = `briefing=${value}; max-age=31536000; path=/; samesite=lax`;
-});
+// The server reads these, so what was folded never opens for a moment first.
+for (const details of document.querySelectorAll("[data-fold]")) {
+  details.addEventListener("toggle", () => {
+    const value = details.open ? "open" : "folded";
+    document.cookie = `${details.dataset.fold}=${value}; max-age=31536000; path=/; samesite=lax`;
+  });
+}
+
+// Show the current subreddit or playlist in the middle of its list, once the list is showing.
+function showPlace() {
+  for (const place of document.querySelectorAll(".side details [aria-current]")) {
+    const list = place.parentElement;
+    list.scrollTop = place.offsetTop - (list.clientHeight - place.offsetHeight) / 2;
+  }
+}
+
+for (const details of document.querySelectorAll(".side, .side details"))
+  details.addEventListener("toggle", showPlace);
+showPlace();
 
 // Only one video plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;

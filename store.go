@@ -215,15 +215,15 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 
 type tally struct {
 	Source, Section string
-	Items, Unread   int
+	Unread          int
 }
 
-// tallies count the items of each source and section between two times, busiest section first.
+// tallies count the items of each source and section, ignoring its case, between two times.
 // Reddit's are those of a longer period when there is one.
 func (s *store) tallies(ctx context.Context, from, to time.Time, period string) ([]tally, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, section, COUNT(*) AS items, SUM(read = 0) FROM items
+	rows, err := s.db.QueryContext(ctx, `SELECT source, section, SUM(read = 0) FROM items
 		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 END
-		GROUP BY source, section ORDER BY items DESC, section COLLATE NOCASE`, period, from.Unix(), to.Unix())
+		GROUP BY source, section COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (s *store) tallies(ctx context.Context, from, to time.Time, period string) 
 	var tallies []tally
 	for rows.Next() {
 		var t tally
-		if err := rows.Scan(&t.Source, &t.Section, &t.Items, &t.Unread); err != nil {
+		if err := rows.Scan(&t.Source, &t.Section, &t.Unread); err != nil {
 			return nil, err
 		}
 		tallies = append(tallies, t)

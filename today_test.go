@@ -281,36 +281,54 @@ func TestPageKeepsHeadingsAcrossPages(t *testing.T) {
 	}
 }
 
-func TestSidebarCountsUnreadAndFoldsQuietSubreddits(t *testing.T) {
+func TestSidebarListsEveryFollowedSubreddit(t *testing.T) {
 	store, err := openStore(filepath.Join(t.TempDir(), "today.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.db.Close()
 	today := midnight(time.Now())
-	for n := range 7 {
-		for post := range n + 1 { // sub6 is the busiest.
-			if err := store.save(t.Context(), item{Source: "reddit", ExternalID: fmt.Sprint(n, "-", post), Title: "A post", Section: fmt.Sprint("sub", n), At: today}); err != nil {
-				t.Fatal(err)
-			}
+	for n, section := range []string{"Beta", "Beta", "Beta", "alpha", "stray"} {
+		if err := store.save(t.Context(), item{Source: "reddit", ExternalID: fmt.Sprint(n), Title: "A post", Section: section, At: today}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if err := store.save(t.Context(), item{Source: "reddit", ExternalID: "old", Title: "Old", Section: "old", At: today.AddDate(0, 0, -2)}); err != nil {
+	if err := store.exec(t.Context(), `UPDATE items SET read = 1 WHERE external_id = '0'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.exec(t.Context(), `UPDATE items SET read = 1 WHERE external_id = '6-0'`); err != nil {
-		t.Fatal(err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `<div id="feed_list"><a href="/">Home</a><a href="/r/popular">Popular</a><a href="/r/all">All</a>
+			<a href="/r/quiet">quiet</a><a href="/r/beta">beta</a><a href="/r/Alpha">Alpha</a></div>`)
+	}))
+	defer server.Close()
+	a := &app{redlib: redlib{client: server.Client(), url: server.URL}, store: store}
+	reddit := func(sub, cookie string) (place, []string) {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set("Cookie", cookie)
+		places, err := a.places(request, view{Source: "reddit", Sub: sub}, today, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var labels []string
+		for _, p := range places[1].Places {
+			label := fmt.Sprint(p.Label, " ", p.Count)
+			if p.Current {
+				label += " current"
+			}
+			labels = append(labels, label)
+		}
+		return places[1], labels
 	}
-	places, err := (&app{store: store}).places(t.Context(), view{Source: "reddit", Sub: "sub0"}, today, nil)
-	if err != nil {
-		t.Fatal(err)
+
+	if _, got := reddit("", ""); !slices.Equal(got, []string{"r/alpha 1", "r/Beta 2", "r/stray 1"}) {
+		t.Errorf("got %q before Redlib is read", got)
 	}
-	reddit := places[1]
-	if reddit.Count != 27 || reddit.Current || len(reddit.Shown) != shownPlaces || reddit.Shown[0].Label != "r/sub6" || reddit.Shown[0].Count != 6 {
-		t.Errorf("got %+v", reddit)
+	a.updateReddit(t.Context()) // Fails as there are no posts, after keeping the list.
+	if got, labels := reddit("BETA", ""); got.Count != 4 || got.Current || got.Folded || !slices.Equal(labels, []string{"r/Alpha 1", "r/beta 2 current", "r/quiet 0"}) {
+		t.Errorf("got %+v", got)
 	}
-	if len(reddit.More) != 2 || !reddit.More[1].Current || !reddit.Open || reddit.More[1].URL != "/?source=reddit&sub=sub0" {
-		t.Errorf("got %+v", reddit.More)
+	if got, labels := reddit("other", "reddit=folded"); !got.Folded || !slices.Equal(labels, []string{"r/Alpha 1", "r/beta 2", "r/other 0 current", "r/quiet 0"}) {
+		t.Errorf("got %+v", got)
 	}
 }
 

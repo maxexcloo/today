@@ -73,7 +73,7 @@
   {{if .ID}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
-    <small>({{template "origin" .}})</small>
+    <small>({{template "from" .}})</small>
     <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
   </div>
   {{if or .ID .Entry}}{{template "menu" .}}{{end}}

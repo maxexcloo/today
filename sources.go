@@ -165,13 +165,17 @@ func (a *app) updateReddit(ctx context.Context) error {
 	var subreddits []string
 	if feeds := find(home, func(n *html.Node) bool { return attribute(n, "id") == "feed_list" }); feeds != nil {
 		for link := range matches(feeds, func(n *html.Node) bool { return n.Data == "a" }) {
-			if name, ok := strings.CutPrefix(attribute(link, "href"), "/r/"); ok {
+			// Redlib can list its own feeds of everything too.
+			if name, ok := strings.CutPrefix(attribute(link, "href"), "/r/"); ok && name != "all" && name != "popular" {
 				subreddits = append(subreddits, name)
 			}
 		}
 	}
 	if len(subreddits) == 0 {
 		return fmt.Errorf("Redlib lists no subreddits")
+	}
+	if err := a.store.setSetting(ctx, "subreddits", strings.Join(subreddits, " ")); err != nil {
+		return err
 	}
 	_, _, failed := a.fetchTop(ctx, subreddits, "day")
 	for _, period := range longer {
