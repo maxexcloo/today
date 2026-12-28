@@ -4,7 +4,7 @@ A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts and any othe
 person to host themselves.
 
 - **News & Media:** Hacker News, Feeds and Reddit are under News, and Podcasts and YouTube are under Media, so videos
-  and episodes don't mix with stories. The sidebar lists one or the other, and both on Saved and Search.
+  and episodes don't mix with stories. The sidebar lists one or the other, and both on Saved and Search, each from A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
@@ -30,11 +30,14 @@ person to host themselves.
   artwork and how long each episode is. An episode opens in Pocket Casts. Its Queue, Played and Like buttons are
   your Up Next, what you have played and your stars there.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
-  posts. Those whose page or posts you opened most come first, going by visits and posts of the last 90 days, and
-  the rest are from A to Z. They fold away there, remembered on each device.
+  posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
-  too, and they are listed under YouTube and Podcasts in the same way, but closed at first on Saved and Search. More there skips the
+  too, and they are listed under YouTube and Podcasts in the same way. More there skips the
   days without anything.
+- **Most Liked or A–Z:** the top of the sidebar changes the order of subreddits, channels and shows, remembered on
+  each device. Most Liked goes by the last 90 days: a like counts most, then saving, adding to a list, queueing,
+  watching and playing, then opening a post or visiting the page. A dislike takes away as much as a like adds. Those
+  liked the same are from A to Z.
 - **More from Here:** a story's subreddit, channel or show links to its page, and its site or feed to a search for it. So
   does a channel or show Today can't identify.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
@@ -53,8 +56,8 @@ person to host themselves.
   a thread saved in Karakeep itself open here too.
 - **Queue:** videos you queue go to a private YouTube playlist called Today, and
   leave it once watched. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
-  sidebar there has Everything, then YouTube with that playlist and your others under it, and Pocket Casts with Up
-  Next and your playlists there. Everything shows what is in all of them, and YouTube and Pocket Casts each show
+  sidebar there has Everything, then Pocket Casts with Up Next and your playlists there, and YouTube with the Today
+  playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
 - **Lists:** every video can go in your YouTube playlists, and every story in your Karakeep

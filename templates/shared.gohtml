@@ -36,9 +36,12 @@
 </header>
 <div class="page">
 <details class="side">
-  {{$current := "Sources"}}{{$source := ""}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
+  {{$current := "Sources"}}{{$source := ""}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (ne $section "Queue")}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
   <nav aria-label="{{if .Queue}}Queue{{else}}Sources{{end}}">
+    {{if $follows}}
+      <div class="order" role="group" aria-label="Sort Subscriptions">{{range .Look.Side.Options}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{if eq .Label "liked"}}Most Liked{{else}}A–Z{{end}}</a>{{end}}</div>
+    {{end}}
     {{range .Places}}
       {{if not $section}}<h2>{{.Label}}</h2>{{end}}
       {{range .Places}}

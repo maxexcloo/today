@@ -221,7 +221,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := l.Handler()
-	const news, media, both, queue = "hn feed reddit", "podcast youtube", "Media podcast youtube News hn feed reddit", "queue youtube podcast"
+	const news, media, both, queue = "feed hn reddit", "podcast youtube", "Media podcast youtube News feed hn reddit", "queue podcast youtube"
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
 		"/front?day=2026-01-31":            {"News", news},

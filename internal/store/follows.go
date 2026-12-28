@@ -120,28 +120,30 @@ func (s *Store) Visit(ctx context.Context, name string) error {
 	)
 }
 
-// Visited is how often each name, in lower case, was visited or had an item opened. Nothing says when
-// one was opened, so its own date decides whether it counts.
-func (s *Store) Visited(ctx context.Context) (map[string]int, error) {
+// Affinity is how much the reader likes each name, in lower case, going by its page's visits and what they did
+// with its items. Nothing says when they did that, so an item's own date decides whether it counts.
+func (s *Store) Affinity(ctx context.Context) (map[string]int, error) {
 	since := visitsSince()
-	rows, err := s.db.QueryContext(ctx, `SELECT LOWER(sub), SUM(count) FROM (
-		SELECT sub, count FROM visits WHERE day >= ?
-		UNION ALL SELECT CASE source WHEN 'reddit' THEN '' ELSE source || ':' END || `+itsOrigin+`, 1 FROM items WHERE source IN ('podcast', 'reddit', 'youtube') AND at >= ? AND `+isOpened+`
-		) GROUP BY LOWER(sub)`, since.Format(time.DateOnly), since.Unix())
+	rows, err := s.db.QueryContext(ctx, `SELECT LOWER(name), SUM(points) FROM (
+		SELECT sub AS name, count AS points FROM visits WHERE day >= ?
+		UNION ALL SELECT CASE source WHEN 'reddit' THEN '' ELSE source || ':' END || `+itsOrigin+`,
+			5 * rating + 3 * (`+isBookmarked+` OR `+isListed+`) + 3 * (watch IN ('later', 'watched')) + (`+isOpened+`)
+			FROM items WHERE source IN ('podcast', 'reddit', 'youtube') AND at >= ?
+		) GROUP BY LOWER(name)`, since.Format(time.DateOnly), since.Unix())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	visited := map[string]int{}
+	affinity := map[string]int{}
 	for rows.Next() {
 		var name string
-		var count int
-		if err := rows.Scan(&name, &count); err != nil {
+		var points int
+		if err := rows.Scan(&name, &points); err != nil {
 			return nil, err
 		}
-		visited[name] = count
+		affinity[name] = points
 	}
-	return visited, rows.Err()
+	return affinity, rows.Err()
 }
 
 // Midnight is when a time's day started here.

@@ -51,8 +51,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	a.YouTube.OnMoved(func() { r.SendNow(integration.Miniflux) })
 	st.SendsLikes = conf.Google.ID != ""
 
-	// This is the sidebar's order. Those whose lists run on the longest are last in each section, as they push
-	// what follows out of sight.
-	r.Add(a.PocketCasts, a.YouTube, a.HackerNews, a.Miniflux, a.Reddit, a.Karakeep, a.AI)
+	// This is the sidebar's order: from A to Z by section, then by label.
+	r.Add(a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI)
 	return a
 }

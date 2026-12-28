@@ -107,27 +107,26 @@ for (const details of document.querySelectorAll("[data-fold]")) {
   });
 }
 
-// Show the current subreddit in the middle of the sidebar, or on a phone of the page once the menu is
-// opened. Opening a page never moves it.
+// Show the current subreddit in the middle of the sidebar, on a phone once the menu is opened. Opening a
+// page never moves it, nor does unfolding a list without it.
 const side = document.querySelector(".side");
 
-function showPlace() {
-  const place = side.querySelector("details [aria-current]");
+function showPlace(within) {
+  const place = within.querySelector("[aria-current=page]");
   if (!place?.checkVisibility({ contentVisibilityAuto: true })) return;
   const box = place.getBoundingClientRect();
-  if (getComputedStyle(side).position === "sticky")
-    side.scrollTop +=
-      box.top - side.getBoundingClientRect().top - (side.clientHeight - box.height) / 2;
-  else scrollBy(0, box.top - (innerHeight - box.height) / 2);
+  const list = side.querySelector("nav");
+  list.scrollTop +=
+    box.top - list.getBoundingClientRect().top - (list.clientHeight - box.height) / 2;
 }
 
 for (const details of [side, ...side.querySelectorAll("details")])
   details.addEventListener("toggle", () => {
-    if (details.open) showPlace();
+    if (details.open) showPlace(details);
     // Closed from far down its list, a source would be left out of sight above.
     else details.closest(".source")?.scrollIntoView({ block: "nearest" });
   });
-showPlace();
+showPlace(side);
 
 // Only one video plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;

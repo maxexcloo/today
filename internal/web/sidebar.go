@@ -47,9 +47,11 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 	for _, t := range tallies {
 		unread[t.Source] += t.Unread
 	}
-	visited, err := s.store.Visited(r.Context())
-	if err != nil {
-		return nil, err
+	var affinity map[string]int // Left empty for A to Z, which is the order of those liked the same.
+	if chosen(r, "follows") != "title" {
+		if affinity, err = s.store.Affinity(r.Context()); err != nil {
+			return nil, err
+		}
 	}
 	var sections []sideSection
 	for _, each := range s.registry.All() {
@@ -61,12 +63,7 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 		p := place{option: option{m.Label, v.With("source", m.Source), m.Source == v.Source && v.Sub == ""}, Count: unread[m.Source], Source: m.Source}
 		if m.Follows != "" {
 			p.Kind, p.Fold, p.Folded = m.Follows, m.Source, folded(r, m.Source)
-			if only == "" && m.Section == "Media" { // Closed until opened there, as hundreds of channels would hide the news below.
-				p.Fold = "all-" + m.Source
-				cookie, err := r.Cookie(p.Fold)
-				p.Folded = err != nil || cookie.Value != "open"
-			}
-			if p.Places, err = s.followed(r.Context(), v, m.Source, tallies, visited); err != nil {
+			if p.Places, err = s.followed(r.Context(), v, m.Source, tallies, affinity); err != nil {
 				return nil, err
 			}
 		}
@@ -80,8 +77,8 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 }
 
 // followed are links to a source's subreddits, channels or shows, and to the one shown if it isn't among
-// them, with the most visited first.
-func (s *server) followed(ctx context.Context, v view, source string, tallies []store.Tally, visited map[string]int) ([]place, error) {
+// them, with the most liked first.
+func (s *server) followed(ctx context.Context, v view, source string, tallies []store.Tally, affinity map[string]int) ([]place, error) {
 	follows, err := s.store.Follows(ctx, source)
 	if err != nil {
 		return nil, err
@@ -99,9 +96,9 @@ func (s *server) followed(ctx context.Context, v view, source string, tallies []
 	if source == v.Source && v.Sub != "" && !slices.ContainsFunc(follows, current) {
 		follows = append(follows, store.Follow{ID: v.Sub, Title: cmp.Or(v.Name, "r/"+v.Sub)})
 	}
-	visits := func(f store.Follow) int { return visited[strings.ToLower(store.VisitName(source, f.ID))] }
+	liked := func(f store.Follow) int { return affinity[strings.ToLower(store.VisitName(source, f.ID))] }
 	slices.SortStableFunc(follows, func(x, y store.Follow) int {
-		return cmp.Or(cmp.Compare(visits(y), visits(x)), cmp.Compare(strings.ToLower(x.Title), strings.ToLower(y.Title)), cmp.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(liked(y), liked(x)), cmp.Compare(strings.ToLower(x.Title), strings.ToLower(y.Title)), cmp.Compare(x.ID, y.ID))
 	})
 	var places []place
 	for _, f := range follows {
@@ -130,10 +127,10 @@ type queueService struct {
 	places      func(*server, context.Context, view, []store.List) ([]place, error)
 }
 
-// queueServices are the sections of Queue's sidebar, in its order.
+// queueServices are the sections of Queue's sidebar, in its order: from A to Z.
 var queueServices = []queueService{
-	{"YouTube", "youtube", "Playlists", (*server).watching, (*server).playlistPlaces},
 	{"Pocket Casts", "podcast", "Up Next & Playlists", (*server).listening, (*server).podcastPlaces},
+	{"YouTube", "youtube", "Playlists", (*server).watching, (*server).playlistPlaces},
 }
 
 func queueLabel(name string) string {
