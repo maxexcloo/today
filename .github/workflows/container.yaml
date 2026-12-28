@@ -15,13 +15,17 @@ concurrency:
   group: container-${{ github.ref }}
 
 env:
+  # Checks and the image build share compiled packages only with matching build settings.
+  CGO_ENABLED: 0
+  GOFLAGS: -trimpath
   IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
   check:
+    if: github.ref != 'refs/heads/main'
     name: Check
     runs-on: ubuntu-latest
-    steps:
+    steps: &steps
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -31,29 +35,19 @@ jobs:
         with:
           project-tools: true
           tools: arbitre go node oxfmt
+      - name: Cache Go Modules & Builds
+        uses: actions/cache@v6
+        with:
+          key: go-${{ runner.os }}-${{ hashFiles('.mise.toml', 'go.mod', 'go.sum') }}
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
       - name: Run Checks
         run: mise run check
-
-  build:
-    name: Build
-    needs: check
-    permissions:
-      contents: read
-      packages: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set Up Docker Buildx
-        uses: docker/setup-buildx-action@v4
       - name: Build Image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: today
+        run: |
+          mise exec -- go build -buildvcs=false -ldflags="-s -w" -o today .
+          docker build --tag today .
       - name: Smoke-Test Image
         run: |
           docker run --cap-drop=ALL --detach --name smoke --publish 8080:8080 --read-only \
@@ -70,7 +64,7 @@ jobs:
             sleep 1
           done
           exit 1
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main'
         name: Set Version
         id: version
         run: echo "version=$(date -u +%Y.%-m.%-d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
@@ -91,6 +85,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
       - if: steps.version.outputs.version
+        name: Set Up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - if: steps.version.outputs.version
         name: Push Image
         uses: docker/build-push-action@v7
         with:
@@ -100,3 +97,13 @@ jobs:
           push: true
           sbom: true
           tags: ${{ steps.metadata.outputs.tags }}
+
+  # The same steps, so that main publishes from one runner and only it can write packages.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    name: Publish
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps: *steps
