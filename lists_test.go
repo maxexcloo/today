@@ -804,3 +804,33 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 		t.Errorf("an unknown address gave %d", code)
 	}
 }
+
+func TestPlaylistKeepsItsOrder(t *testing.T) {
+	l := testLists(t)
+	l.sync(false)
+	mine := l.listOf("youtube", "mine")
+	var entries []entry
+	for n, name := range []string{"middle", "newest", "oldest"} { // In the order set on YouTube.
+		at := time.Now().Add(-time.Duration([]int{2, 1, 3}[n]) * time.Hour)
+		entries = append(entries, entry{Key: name, URL: videoURL(name), Title: name, At: at})
+	}
+	if err := l.app.store.fill(t.Context(), mine.ID, 3, entries); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(path string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, found := range cardTitle.FindAllStringSubmatch(l.page(path), -1) {
+			got = append(got, found[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q", path, got)
+		}
+	}
+	expect("/playlist?list=mine", "middle", "newest", "oldest")
+	expect("/playlist?list=mine&sort=new", "newest", "middle", "oldest")
+	expect("/playlist?list=mine&sort=old", "oldest", "middle", "newest")
+	expect("/later", "newest", "middle", "oldest")
+	l.post("/item/2/lists", url.Values{"add": {itoa(mine.ID)}})
+	expect("/playlist?list=mine", "A video", "middle", "newest", "oldest") // Just added.
+}

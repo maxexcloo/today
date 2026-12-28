@@ -123,6 +123,9 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 		{view{Source: "reddit", Sub: "one", Sort: "new", Period: "week"}.With("source", "hn"), "/"},
 		{view{Source: "list", List: playlist}.With("source", "reddit"), "/reddit"},
 		{view{List: playlist, Sort: "old"}.address(), "/playlist?list=PL_1&sort=old"},
+		{view{List: playlist, Sort: "new"}.address(), "/playlist?list=PL_1&sort=new"},
+		{view{Source: "later", Sort: "new"}.address(), "/later"},
+		{view{Source: "own", Sort: "new"}.address(), "/later/playlist"},
 		{view{List: &list{ID: 7, Service: "youtube"}}.address(), "/lists/7"},
 		{view{List: &list{ID: 8, Service: "karakeep"}, Sort: "old"}.address(), "/lists/8?sort=old"},
 	} {

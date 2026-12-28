@@ -274,8 +274,8 @@ func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 }
 
 // contents are the entries of a list and those nested in it, each address once, after those just
-// added. One Karakeep list's are in its order, several's by when they were added, and videos by when
-// they were published. Ones that aren't items here have no ID.
+// added. One list's are in its order, and several's by when they were added. Ones that aren't items
+// here have no ID.
 func (a *app) contents(ctx context.Context, l list) ([]item, error) {
 	items, err := a.store.items(ctx, `url IN (SELECT url FROM `+held+` WHERE list_id IN (SELECT id FROM `+within+` WHERE top = ?)) AND (source = 'youtube') = ?`, l.ID, l.Service == "youtube")
 	if err != nil {
@@ -308,12 +308,10 @@ func (a *app) contents(ctx context.Context, l list) ([]item, error) {
 		}
 		contents = append(contents, i)
 	}
-	if l.Service == "youtube" {
-		newest(contents)
-	}
 	return contents, rows.Err()
 }
 
+// newest sorts videos by when they were published.
 func newest(items []item) {
 	slices.SortStableFunc(items, func(x, y item) int { return y.At.Compare(x.At) })
 }

@@ -29,7 +29,8 @@ person to host themselves.
   a thread saved in Karakeep itself open here too.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched. Everything there includes the videos in your other playlists, which have tabs beside
-  it. Sort them by newest or oldest, going by when each video was published, or by title.
+  it. Sort them by newest or oldest, going by when each video was published, or by title. A playlist keeps its
+  order on YouTube unless you choose another.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
   lists, which bookmarks it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists

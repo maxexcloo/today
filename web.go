@@ -98,7 +98,7 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
-	Sort   string // "" for the source's default, top, new on Reddit, or old or title for what is saved
+	Sort   string // "" for the source's default, top, new on Reddit or in a playlist, or old or title for what is saved
 	Source string // A source, bookmarked, later, own for Later's own playlist, or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
@@ -118,6 +118,8 @@ func (v view) service() string {
 // sorts are the orders the view's page offers, each with its label, starting with the default.
 func (v view) sorts() []string {
 	switch {
+	case v.List != nil && v.List.Service == "youtube":
+		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
 	case v.service() != "":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
 	case v.Source == "hn":
@@ -674,8 +676,11 @@ func (v view) order(items []item) []item {
 	return ranked
 }
 
-// arrange sorts what is saved, given with the newest added first.
+// arrange sorts what is saved, given with the newest first or in a playlist's own order.
 func (v view) arrange(items []item) []item {
+	if v.List != nil && v.List.Service == "youtube" && (v.Sort == "new" || v.Sort == "old") {
+		newest(items)
+	}
 	switch v.Sort {
 	case "old":
 		slices.Reverse(items)
