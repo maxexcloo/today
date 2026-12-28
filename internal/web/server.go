@@ -1,0 +1,148 @@
+// Package web is the pages: what each address shows, the buttons on it, and search. It knows the connected
+// services only by the registry, and what is stored only by the store.
+package web
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+const font = "inter-4.1.woff2"
+
+// Options are what the pages are made of.
+type Options struct {
+	Client   *http.Client // For the titles of links saved here.
+	Files    fs.FS        // Holding static and templates.
+	Registry *integration.Registry
+	Store    *store.Store
+}
+
+type server struct {
+	client   *http.Client
+	pages    *template.Template
+	registry *integration.Registry
+	store    *store.Store
+}
+
+// New serves the pages and the buttons on them. It has no sign-in, so it must stay behind one.
+func New(o Options) http.Handler {
+	s := &server{client: o.Client, registry: o.Registry, store: o.Store}
+	s.pages = template.Must(template.New("").Funcs(template.FuncMap{
+		"ago": ago, "capital": capital, "domain": store.Domain, "karakeep": func() bool { return s.registry.Has(integration.Karakeep) }, "local": local,
+		"plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands,
+	}).ParseFS(o.Files, "templates/*.gohtml"))
+	return s.handler(o.Files)
+}
+
+func (s *server) handler(files fs.FS) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.today(view{Source: "hn"}))
+	mux.HandleFunc("GET /channel/{sub}", s.today(view{Source: "youtube"}))
+	mux.HandleFunc("GET /feeds", s.today(view{Source: "feed"}))
+	mux.HandleFunc("GET /front", s.today(view{Source: "hn"}))
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
+	mux.HandleFunc("GET /item", s.discussion)
+	mux.HandleFunc("GET /item/{id}", s.discussion)
+	mux.HandleFunc("GET /podcasts", s.today(view{Source: "podcast"}))
+	mux.HandleFunc("GET /podcasts/{sub}", s.today(view{Source: "podcast"}))
+	mux.HandleFunc("GET /podcasts/connect", s.pairPage)
+	mux.HandleFunc("GET /queue", s.today(view{Source: "queue"}))
+	mux.HandleFunc("GET /queue/playlist", s.today(view{Source: "own"}))
+	mux.HandleFunc("GET /queue/up-next", s.today(view{Source: "upnext"}))
+	for _, q := range queueServices {
+		mux.HandleFunc("GET /queue/"+q.Name, s.today(view{Source: "queue", Queued: q.Name}))
+	}
+	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", s.discussion)
+	mux.HandleFunc("GET /reddit", s.today(view{Source: "reddit"}))
+	mux.HandleFunc("GET /youtube", s.today(view{Source: "youtube"}))
+	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
+		mux.HandleFunc("GET /r/{sub}"+end, s.today(view{Source: "reddit"}))
+		mux.HandleFunc("GET /r/{sub}/new"+end, s.today(view{Source: "reddit", Sort: "new"}))
+		mux.HandleFunc("GET /r/{sub}/top"+end, s.today(view{Source: "reddit", Sort: "top"}))
+	}
+	mux.HandleFunc("POST /item/{id}/rating", s.rate)
+	mux.HandleFunc("POST /item/{id}/read", s.mark(s.store.Read))
+	mux.HandleFunc("POST /item/{id}/skip", s.mark(s.store.Skip))
+	mux.HandleFunc("POST /item/{id}/unskip", s.mark(s.store.Unskip))
+	mux.HandleFunc("POST /item/{id}/watch", s.watch)
+	if s.registry.Has(integration.Karakeep) {
+		mux.HandleFunc("GET /saved", s.today(view{Source: "saved"}))
+		mux.HandleFunc("POST /item/{id}/move", s.moveItem)
+		mux.HandleFunc("POST /item/{id}/save", s.saveItem)
+		mux.HandleFunc("POST /save", s.save)
+	}
+	mux.HandleFunc("GET /lists/{id}", s.today(view{Source: "list"}))
+	mux.HandleFunc("POST /item/{id}/lists", s.fileItem)
+	mux.HandleFunc("POST /lists", s.createList)
+	mux.HandleFunc("GET /lists/{id}/delete", s.manageList(true))
+	mux.HandleFunc("GET /lists/{id}/rename", s.manageList(false))
+	mux.HandleFunc("POST /lists/{id}/delete", s.deleteList)
+	mux.HandleFunc("POST /lists/{id}/rename", s.renameList)
+	mux.HandleFunc("GET /search", s.searchPage)
+	static := http.FileServerFS(files)
+	mux.Handle("GET /static/", static)
+	mux.HandleFunc("GET /static/"+font, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		static.ServeHTTP(w, r)
+	})
+	if s.registry.Has(integration.YouTube) {
+		mux.HandleFunc("GET /playlist", s.today(view{Source: "list"}))
+	}
+	for _, each := range integration.Each[integration.Router](s.registry) {
+		for pattern, handler := range each.Routes() {
+			mux.HandleFunc(pattern, handler)
+		}
+	}
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com https://static.pocketcasts.com")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	integration.Fail(w, err)
+}
+
+func (s *server) render(w http.ResponseWriter, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.pages.ExecuteTemplate(w, name, data); err != nil {
+		log.Print(err)
+	}
+}
+
+// changed answers a button. The page's script changes the button itself; without it, go back to
+// the same row.
+func changed(w http.ResponseWriter, r *http.Request, id int64) {
+	if r.Header.Get("Sec-Fetch-Dest") == "empty" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	http.Redirect(w, r, cameFrom(r).String()+"#"+itoa(id), http.StatusSeeOther)
+}
+
+// cameFrom is the page here that a form was sent from.
+func cameFrom(r *http.Request) *url.URL {
+	if from, err := url.Parse(r.Referer()); err == nil && from.Host == r.Host {
+		return &url.URL{Path: from.Path, RawQuery: from.RawQuery}
+	}
+	return &url.URL{Path: "/"}
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

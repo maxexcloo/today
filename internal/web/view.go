@@ -1,0 +1,310 @@
+package web
+
+import (
+	"cmp"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/today/internal/store"
+)
+
+type view struct {
+	Day    string      // The newest day shown, or today when empty.
+	Name   string      // The title of the channel or show shown.
+	List   *store.List // The list shown, when Source is list.
+	Period string      // "" for days, or one of the longer periods on Reddit
+	Queued string      // The only service shown in Queue, or "" for every one.
+	Ranked bool        // Whether a model scores stories, so that For You can be offered.
+	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
+	Source string      // A source, saved, queue, own for the Today playlist behind Queue, upnext for Up Next, or list
+	Sub    string      // The only subreddit, or ID of the only channel or show, shown, or "" for all.
+	Top    string      // "" for everything, 10, 20 or half
+	Unread bool
+}
+
+const pageSize = 100
+
+// service is the one whose lists the page is among, or "". Queue's page of every service can add to
+// YouTube's.
+func (v view) service() string {
+	if v.List != nil {
+		return v.List.Service
+	}
+	if v.Queued != "" {
+		return v.Queued
+	}
+	return map[string]string{"own": "youtube", "queue": "youtube", "saved": "karakeep", "upnext": "podcast"}[v.Source]
+}
+
+// inQueue is whether the page is one of Queue's.
+func (v view) inQueue() bool { return v.service() == "podcast" || v.service() == "youtube" }
+
+// forYou is whether the view's page offers For You, which is then its default. Posts are scored only
+// while new, so a period longer than a week holds too few that are for it to help.
+func (v view) forYou() bool {
+	return v.Ranked && (v.Period == "" || v.Period == "week") && slices.Contains([]string{"feed", "hn", "podcast", "reddit", "youtube"}, v.Source)
+}
+
+// sorts are the orders the view's page offers, each with its label, starting with the default.
+func (v view) sorts() []string {
+	var sorts []string
+	switch {
+	case v.List != nil && v.List.Service != "karakeep":
+		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
+	case v.service() != "":
+		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
+	case v.Source == "hn":
+		sorts = []string{"Newest", "new", "Most Points", "top"}
+	case v.Source == "reddit" && v.Sub != "":
+		sorts = []string{"Most Points", "top", "Newest", "new"}
+	case v.Source == "reddit":
+		sorts = []string{"Balanced", "balanced", "Most Points", "top", "Newest", "new"}
+	case v.forYou():
+		sorts = []string{"Newest", "new"}
+	default:
+		return nil
+	}
+	if v.forYou() {
+		return append([]string{"For You", ""}, sorts...)
+	}
+	sorts[1] = ""
+	return sorts
+}
+
+// address is the view's page, at its source's own address where that has one. It leaves out the
+// choices the page doesn't have.
+func (v view) address() string {
+	if !slices.Contains(v.sorts(), v.Sort) {
+		v.Sort = ""
+	}
+	path := map[string]string{"feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
+	switch {
+	case v.List != nil:
+		path = v.List.Address()
+	case v.Queued != "":
+		path = "/queue/" + v.Queued
+	case v.Source == "hn" && v.Day != "":
+		path = "/front"
+	case v.Sub != "" && v.Source == "podcast":
+		path = "/podcasts/" + url.PathEscape(v.Sub)
+	case v.Sub != "" && v.Source == "youtube":
+		path = "/channel/" + url.PathEscape(v.Sub)
+	case v.Sub != "" && v.Sort == "new":
+		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/new", ""
+	case v.Sub != "" && (v.Sort == "top" || v.Period != "" && !v.forYou()):
+		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/top", ""
+	case v.Sub != "":
+		path = "/r/" + url.PathEscape(v.Sub)
+	}
+	query := url.Values{}
+	set := func(name, value string) {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	set("day", v.Day)
+	set("sort", v.Sort)
+	if v.Source == "reddit" {
+		set("t", v.Period)
+	}
+	if v.Scored() {
+		set("top", v.Top)
+	}
+	if v.Unread {
+		set("unread", "1")
+	}
+	if len(query) == 0 {
+		return path
+	}
+	if strings.Contains(path, "?") { // As a playlist's does.
+		return path + "&" + query.Encode()
+	}
+	return path + "?" + query.Encode()
+}
+
+// With is this view's address with one choice changed. Only the sidebar's links keep the day.
+func (v view) With(name, value string) string {
+	switch name {
+	case "source":
+		v.List, v.Queued, v.Source, v.Sub = nil, "", value, ""
+		return v.address()
+	case "podcast", "reddit", "youtube": // One of its subreddits, channels or shows.
+		v.List, v.Queued, v.Source, v.Sub = nil, "", name, value
+		return v.address()
+	}
+	v.Day = ""
+	switch name {
+	case "day":
+		v.Day = value
+	case "period":
+		v.Period = value
+	case "sort":
+		v.Sort = value
+	case "top":
+		v.Top = value
+	case "unread":
+		v.Unread = value != ""
+	}
+	return v.address()
+}
+
+func (v view) options(name, current string, choices ...string) []option {
+	var options []option
+	for n := 0; n < len(choices); n += 2 {
+		options = append(options, option{choices[n], v.With(name, choices[n+1]), choices[n+1] == current})
+	}
+	return options
+}
+
+// group is the pages that share a view and zoom.
+func (v view) group() string {
+	switch {
+	case v.inQueue():
+		return "youtube"
+	case v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "youtube":
+		return v.Source
+	}
+	return "saved"
+}
+
+// title names the view's page in the browser's tabs.
+func (v view) title() string {
+	name := map[string]string{"feed": "Feeds", "hn": "Hacker News", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
+	if v.List != nil {
+		name = v.List.Name()
+	} else if v.Queued != "" {
+		name = queueLabel(v.Queued) + " Queue"
+	} else if v.Sub != "" {
+		name = cmp.Or(v.Name, "r/"+v.Sub)
+	}
+	return name + " · Today"
+}
+
+// Scored is whether the source's items have points to filter and sort by.
+func (v view) Scored() bool { return v.Source == "hn" || v.Source == "reddit" }
+
+// order sorts items given newest first. For You sorts them by score in bands of ten, each in the
+// order that is the default without it. Balanced takes each subreddit's best post, then each
+// second-best and so on, with the most points first in each round.
+func (v view) order(items []store.Item) []store.Item {
+	if v.Sort == "" && v.forYou() {
+		v.Ranked = false
+		ranked := v.order(items)
+		band := func(i store.Item) int { return min(i.Score, 99) / 10 }
+		slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(band(y), band(x)) })
+		return ranked
+	}
+	ranked := slices.Clone(items)
+	if v.Sort == "new" || v.Sort == "" && v.Source != "reddit" {
+		slices.SortFunc(ranked, func(x, y store.Item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
+		return ranked
+	}
+	slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(y.Points, x.Points) })
+	if v.Sort == "balanced" || v.Sort == "" && v.Sub == "" {
+		placed, rounds := map[string]int{}, map[int64]int{}
+		for _, i := range ranked {
+			rounds[i.ID] = placed[i.Section]
+			placed[i.Section]++
+		}
+		slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(rounds[x.ID], rounds[y.ID]) })
+	}
+	return ranked
+}
+
+// arrange sorts what is saved, given with the newest first or in a playlist's own order.
+func (v view) arrange(items []store.Item) []store.Item {
+	if v.List != nil && v.List.Service != "karakeep" && (v.Sort == "new" || v.Sort == "old") {
+		store.Newest(items)
+	}
+	switch v.Sort {
+	case "old":
+		slices.Reverse(items)
+	case "title":
+		slices.SortStableFunc(items, func(x, y store.Item) int { return cmp.Compare(fold(x.Title), fold(y.Title)) })
+	}
+	return items
+}
+
+// choose filters and sorts items from one source, given newest first, with the unlikely ones apart.
+// The top is the first of the chosen order on Reddit, or of Balanced or Most Points for For You, and
+// always the most points on Hacker News.
+func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
+	by := v
+	by.Ranked = false
+	if v.Source == "hn" {
+		by.Sort = "top"
+	}
+	ranked := by.order(items)
+	if v.Top != "" && v.Scored() {
+		if v.Source == "hn" {
+			ranked = slices.DeleteFunc(ranked, func(i store.Item) bool { return i.Points <= 0 })
+		}
+		limit := len(ranked)
+		switch v.Top {
+		case "10", "20":
+			limit, _ = strconv.Atoi(v.Top)
+		case "half":
+			limit = (limit + 1) / 2
+		}
+		ranked = ranked[:min(limit, len(ranked))]
+	}
+	unread := func(items []store.Item) []store.Item {
+		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Read })
+	}
+	// Reading one must not move the rest, as it would if they were balanced without it: the next page
+	// would then start past some.
+	likely, unlikely = v.split(ranked)
+	return unread(likely), unread(unlikely)
+}
+
+// split sorts items with the unlikely ones apart. It goes by the score alone, so that no press moves
+// a story.
+func (v view) split(items []store.Item) (likely, unlikely []store.Item) {
+	for _, i := range items {
+		if v.Ranked && i.Score < 30 {
+			unlikely = append(unlikely, i)
+		} else {
+			likely = append(likely, i)
+		}
+	}
+	return v.order(likely), v.order(unlikely)
+}
+
+// page is the groups holding pageSize cards from first on, and whether any follow.
+func page(groups []group, first int) (shown []group, further bool) {
+	left, day := pageSize, ""
+	for _, g := range groups {
+		skip := min(first, len(g.Cards))
+		first -= skip
+		g.Cards = g.Cards[skip:]
+		if len(g.Cards) > left {
+			g.Cards, further = g.Cards[:left], true
+		}
+		if len(g.Cards) == 0 {
+			continue
+		}
+		left -= len(g.Cards)
+		if g.day != day {
+			g.Heading, day = g.day, g.day
+		}
+		shown = append(shown, g)
+	}
+	return shown, further
+}
+
+func cards(items []store.Item, first int) []card {
+	var cards []card
+	for n, i := range items {
+		cards = append(cards, card{Item: i, Number: first + n})
+	}
+	return cards
+}
+
+// group is a run of a day's cards, a longer period's, Saved's, Queue's or a list's, under a heading when it is the first there.
+type group struct {
+	Heading, day string
+	Unlikely     bool
+	Cards        []card
+}

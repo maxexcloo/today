@@ -1,0 +1,280 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+)
+
+const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
+  IFNULL((SELECT score FROM scores WHERE item_id = items.id), 50),
+  IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
+  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
+  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0),
+  CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
+
+// itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel or show. It is
+// "" when that isn't known.
+const itsOrigin = `CASE source WHEN 'podcast' THEN IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), '')
+  WHEN 'reddit' THEN section WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
+
+// Item is a story, post, video, episode or saved link.
+type Item struct {
+	ID            int64
+	Source        string // feed, hn, link, podcast, reddit or youtube
+	ExternalID    string
+	Title         string
+	URL           string
+	DiscussionURL string
+	Section       string // The subreddit, channel, feed, show or a saved link's site.
+	Points        int
+	Comments      int
+	Picture       string    // A Reddit post's picture on Redlib.
+	At            time.Time // When it reached the front page, was published elsewhere or was saved.
+	Rating        int       // -1, 0 or 1
+	Read          bool
+	Watch         string // "", later or watched
+	PlaylistItem  string // Its entry in the YouTube playlist.
+	Score         int    // How much the reader will probably like it, from 0 to 100, or 50 when it isn't scored.
+	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
+	Listed        bool   // Whether a list the reader fills holds it.
+	Media         Media
+	Show          string // The ID of an episode's show.
+	Length        int    // An episode's, in seconds, or 0 when it isn't known.
+	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
+}
+
+// Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
+type Media struct {
+	Kind          string // "", image or video
+	Width, Height int    // 0 when Redlib doesn't say.
+	HLS, MP4      string
+}
+
+const tallest = 512
+
+// ShownWidth and ShownHeight keep the shape of media with a known size within the tallest shown.
+func (m Media) ShownWidth() int { return m.Width * m.ShownHeight() / m.Height }
+
+func (m Media) ShownHeight() int { return min(m.Height, tallest) }
+
+// Queues is whether the item can go in Queue.
+func (i Item) Queues() bool { return i.Source == "podcast" || i.Video() != "" }
+
+// Video is the YouTube video an item links to, if it does.
+func (i Item) Video() string {
+	link, err := url.Parse(i.URL)
+	if err != nil {
+		return ""
+	}
+	switch strings.TrimPrefix(strings.TrimPrefix(link.Hostname(), "www."), "m.") {
+	case "youtu.be":
+		return strings.Trim(link.Path, "/")
+	case "youtube.com":
+		if short, ok := strings.CutPrefix(link.Path, "/shorts/"); ok {
+			return short
+		}
+		return link.Query().Get("v")
+	}
+	return ""
+}
+
+// Shelf is the service whose lists can hold the item.
+func (i Item) Shelf() string {
+	if i.Source == "podcast" || i.Source == "youtube" {
+		return i.Source
+	}
+	return "karakeep"
+}
+
+// Thread is the ID of the Hacker News thread that a story has, or that a saved link is, or "".
+func (i Item) Thread() string {
+	switch i.Source {
+	case "hn":
+		return i.ExternalID
+	case "feed", "link":
+		return ThreadID(i.URL)
+	}
+	return ""
+}
+
+// Save adds items, or refreshes what changes on ones already held.
+func (s *Store) Save(ctx context.Context, items ...Item) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, i := range items {
+		var id int64
+		if err := tx.QueryRowContext(ctx, `
+			INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (source, external_id) DO UPDATE SET
+			  title = excluded.title, url = excluded.url, points = excluded.points, comments = excluded.comments,
+			  picture = excluded.picture
+			RETURNING id`,
+			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.Picture, i.At.Unix()).Scan(&id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE item_id = ?`, id); err != nil {
+			return err
+		}
+		if m := i.Media; m.Kind != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media (item_id, kind, width, height, hls, mp4) VALUES (?, ?, ?, ?, ?, ?)`,
+				id, m.Kind, m.Width, m.Height, m.HLS, m.MP4); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// Keep saves an item and gives it as stored.
+func (s *Store) Keep(ctx context.Context, i Item) (Item, error) {
+	if err := s.Save(ctx, i); err != nil {
+		return Item{}, err
+	}
+	return s.first(ctx, "source = ? AND external_id = ?", i.Source, i.ExternalID)
+}
+
+// ByID is a source's item with an ID there, or sql.ErrNoRows.
+func (s *Store) ByID(ctx context.Context, source, id string) (Item, error) {
+	return s.first(ctx, "source = ? AND external_id = ?", source, id)
+}
+
+// ByIDs are a source's items with any of the IDs there.
+func (s *Store) ByIDs(ctx context.Context, source string, ids []string) ([]Item, error) {
+	encoded, err := array(ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.items(ctx, "source = ? AND external_id IN (SELECT value FROM json_each(?))", source, encoded)
+}
+
+// ByAddress is the item a link is saved as, the last bookmarked when there are several, or sql.ErrNoRows.
+// Those of services with lists of their own don't count.
+func (s *Store) ByAddress(ctx context.Context, address string) (Item, error) {
+	items, err := s.items(ctx, "NOT "+isMedia+" AND ? IN (url, discussion_url)", address)
+	return lastBookmarked(items, err)
+}
+
+func lastBookmarked(items []Item, err error) (Item, error) {
+	if err != nil {
+		return Item{}, err
+	}
+	if len(items) == 0 {
+		return Item{}, sql.ErrNoRows
+	}
+	return slices.MaxFunc(items, func(x, y Item) int { return cmp.Compare(x.Bookmarked, y.Bookmarked) }), nil
+}
+
+// Since are a source's items from after a time.
+func (s *Store) Since(ctx context.Context, source string, from time.Time) ([]Item, error) {
+	return s.items(ctx, "source = ? AND at > ?", source, from.Unix())
+}
+
+// from leaves only a source's items, and with an origin only those of that subreddit, channel or show.
+const from = `source = ?1 AND (?2 = '' OR ` + itsOrigin + ` = ?2 COLLATE NOCASE)`
+
+// Between are a source's items from one time until another, or only those of an origin.
+func (s *Store) Between(ctx context.Context, source, origin string, start, end time.Time) ([]Item, error) {
+	return s.items(ctx, from+` AND at >= ?3 AND at < ?4`, source, origin, start.Unix(), end.Unix())
+}
+
+// InPeriod are a source's items listed for a longer period, or only those of an origin.
+func (s *Store) InPeriod(ctx context.Context, source, origin, period string) ([]Item, error) {
+	return s.items(ctx, from+` AND id IN (SELECT item_id FROM listed WHERE period = ?3)`, source, origin, period)
+}
+
+func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM items LEFT JOIN media ON item_id = id WHERE `+where+` ORDER BY at DESC, id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var i Item
+		var at int64
+		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
+			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Channel); err != nil {
+			return nil, err
+		}
+		i.At = time.Unix(at, 0)
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+// Item is the one with an ID, or sql.ErrNoRows.
+func (s *Store) Item(ctx context.Context, id int64) (Item, error) {
+	return s.first(ctx, "id = ?", id)
+}
+
+func (s *Store) first(ctx context.Context, where string, args ...any) (Item, error) {
+	items, err := s.items(ctx, where, args...)
+	if err != nil {
+		return Item{}, err
+	}
+	if len(items) == 0 {
+		return Item{}, sql.ErrNoRows
+	}
+	return items[0], nil
+}
+
+// SetPeriod replaces a longer period's posts with ones already saved, keeping those of the subreddits
+// that were missed.
+func (s *Store) SetPeriod(ctx context.Context, period string, posts []Item, missed []string) error {
+	kept, err := array(missed)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM listed WHERE period = ? AND item_id NOT IN
+		(SELECT id FROM items WHERE source = 'reddit' AND section COLLATE NOCASE IN (SELECT value FROM json_each(?)))`, period, kept); err != nil {
+		return err
+	}
+	for _, p := range posts {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO listed SELECT ?, id FROM items WHERE source = 'reddit' AND external_id = ?`, period, p.ExternalID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Tally is how many unread items a source's subreddit, channel or show has.
+type Tally struct {
+	Source, Origin string
+	Unread         int
+}
+
+// Tallies count the items of each source and subreddit, ignoring its case, channel or show, between two times.
+// Reddit's are those of a longer period when there is one.
+func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) ([]Tally, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0) FROM items
+		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 END
+		GROUP BY source, origin COLLATE NOCASE`, period, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tallies []Tally
+	for rows.Next() {
+		var t Tally
+		if err := rows.Scan(&t.Source, &t.Origin, &t.Unread); err != nil {
+			return nil, err
+		}
+		tallies = append(tallies, t)
+	}
+	return tallies, rows.Err()
+}

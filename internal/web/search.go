@@ -1,0 +1,240 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+const (
+	allHackerNews = "hn-all" // The place to search that isn't held here.
+	maxQuery      = 200
+)
+
+// fold is text as searches compare it. Phones type curly quotes, and stories have either.
+func fold(text string) string {
+	return strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`).Replace(strings.ToLower(text))
+}
+
+// fit is how well a word fits the text: 0 when it isn't there, 1 inside a word, 2 at the start of
+// one and 3 as a whole one.
+func fit(text, word string) int {
+	best := 0
+	for from := 0; ; {
+		n := strings.Index(text[from:], word)
+		if n < 0 {
+			return best
+		}
+		start, end := from+n, from+n+len(word)
+		before, size := utf8.DecodeLastRuneInString(text[:start])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		joined := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+		switch {
+		case size > 0 && joined(before):
+			best = max(best, 1)
+		case joined(after):
+			best = max(best, 2)
+		default:
+			return 3
+		}
+		_, size = utf8.DecodeRuneInString(text[start:])
+		from = start + size
+	}
+}
+
+// match scores an item holding every word in its title, section or site, or gives 0. Titles count
+// for most, then whole words and words together as typed.
+func match(i store.Item, words []string) int {
+	title, origin := fold(i.Title), i.Section
+	if i.Source == "reddit" {
+		origin = "r/" + origin
+	}
+	// Every video is on YouTube and every episode at one site, and a text post is only on Reddit.
+	if site := store.Domain(i.URL); i.Source != "podcast" && i.Source != "youtube" && !(i.Source == "reddit" && site == store.Domain(i.DiscussionURL)) {
+		origin += " " + site
+	}
+	origin = fold(origin)
+	score := 0
+	for _, word := range words {
+		best := max(2*fit(title, word), 2*fit(origin, word)-1)
+		if best < 1 {
+			return 0
+		}
+		score += best
+	}
+	if len(words) > 1 && strings.Contains(title, strings.Join(words, " ")) {
+		score += 3
+	}
+	return score
+}
+
+// search finds the items holding every word, best first and then newest, with entries of the lists
+// that aren't items here. It also gives what the lists hold, with those nested in them.
+func (s *server) search(ctx context.Context, words []string, lists []store.List) ([]store.Item, map[store.Filing]bool, error) {
+	found, err := s.store.Containing(ctx, words)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, above := map[int64]string{}, map[int64][]int64{}
+	for _, l := range lists {
+		services[l.ID], above[l.ID] = l.Service, l.Above
+	}
+	filed := map[store.Filing]bool{}
+	if s.registry.Has(integration.Karakeep) {
+		services[0], above[0] = "karakeep", []int64{0} // All of Karakeep's bookmarks.
+	}
+	filings, err := s.store.Filings(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range filings {
+		for _, id := range above[f.List] {
+			filed[store.Filing{List: id, URL: f.URL}] = true
+		}
+	}
+	strays, err := s.store.Strays(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := map[string]bool{}
+	for _, e := range strays {
+		service := services[e.List]
+		if !filed[e.Filing] || seen[service+e.URL] {
+			continue
+		}
+		seen[service+e.URL] = true
+		i := store.Item{Source: "feed", URL: e.URL, Title: e.Title, Section: e.Section, At: e.At}
+		if service != "karakeep" {
+			i.Source = service
+		}
+		found = append(found, i)
+	}
+
+	type scored struct {
+		store.Item
+		score int
+	}
+	var ranked []scored
+	for _, i := range found {
+		if score := match(i, words); score > 0 {
+			ranked = append(ranked, scored{i, score})
+		}
+	}
+	slices.SortStableFunc(ranked, func(x, y scored) int { return cmp.Or(cmp.Compare(y.score, x.score), y.At.Compare(x.At)) })
+	found = nil
+	for _, r := range ranked {
+		found = append(found, r.Item)
+	}
+	return found, filed, nil
+}
+
+// searchPage shows what matches q, in everything or only in a source, Saved or a list. Only
+// choosing all of Hacker News sends q anywhere.
+func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
+	look, done := chooseLook(w, r, view{Source: "search"})
+	if done {
+		return
+	}
+	query := r.URL.Query()
+	typed := []rune(strings.TrimSpace(query.Get("q")))
+	q, in := string(typed[:min(len(typed), maxQuery)]), query.Get("in")
+	lists, err := s.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var found []store.Item
+	var filed map[store.Filing]bool
+	words := strings.Fields(fold(q))
+	if len(words) > 0 {
+		if found, filed, err = s.search(r.Context(), words, lists); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+
+	var shown []store.Item
+	known := in == allHackerNews
+	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
+	scope := func(places []place, label, path, name string, holds func(store.Item) bool) []place {
+		matches := slices.DeleteFunc(slices.Clone(found), func(i store.Item) bool { return !holds(i) })
+		if name == in {
+			shown, known = matches, true
+		} else if len(matches) == 0 && name != "" {
+			return places
+		}
+		link := url.Values{"q": {q}}
+		if name != "" {
+			link.Set("in", name)
+		}
+		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches), Path: path})
+	}
+	sources := scope(nil, "Everything", "", "", func(store.Item) bool { return true })
+	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Feeds", "feed"}} {
+		// Karakeep's other entries came from no feed.
+		sources = scope(sources, each[0], "", each[1], func(i store.Item) bool { return i.Source == each[1] && (i.ID != 0 || each[1] != "feed") })
+	}
+	if s.registry.Has(integration.Karakeep) {
+		sources = scope(sources, "Saved", "", "saved", func(i store.Item) bool {
+			return i.Bookmarked != 0 || i.Shelf() == "karakeep" && filed[store.Filing{List: 0, URL: i.URL}] || slices.ContainsFunc(lists, func(l store.List) bool {
+				return l.Service == "karakeep" && l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
+			})
+		})
+	}
+	var holders []place
+	for _, l := range lists {
+		if len(l.Above) > 1 && itoa(l.ID) != in {
+			continue
+		}
+		holders = scope(holders, l.Label, l.Name(), itoa(l.ID), func(i store.Item) bool { return i.Shelf() == l.Service && filed[store.Filing{List: l.ID, URL: i.URL}] })
+	}
+	if !known {
+		fail(w, sql.ErrNoRows)
+		return
+	}
+
+	from, _ := strconv.Atoi(query.Get("from"))
+	from = max(from, 0)
+	groups, further := page([]group{{Cards: cards(shown, 1)}}, from)
+	if library, ok := integration.Find[integration.Library](s.registry, integration.HackerNews); ok && in == allHackerNews && q != "" {
+		if shown, further, err = library.Search(r.Context(), q, from/pageSize, pageSize); err != nil {
+			fail(w, err)
+			return
+		}
+		groups, _ = page([]group{{Cards: cards(shown, from+1)}}, 0)
+	}
+	if err := s.file(r.Context(), groups, store.NoList); err != nil {
+		fail(w, err)
+		return
+	}
+	more := ""
+	if further {
+		query.Set("from", strconv.Itoa(from+pageSize))
+		more = "?" + query.Encode()
+	}
+	places, err := s.places(r, view{Source: "search"}, "", store.Midnight(time.Now()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	title := "Search"
+	if q != "" {
+		title += ": " + q
+	}
+	s.render(w, "search.gohtml", map[string]any{
+		"Everywhere": option{"All of Hacker News", "/search?" + url.Values{"in": {allHackerNews}, "q": {q}}.Encode(), in == allHackerNews},
+		"Groups":     groups, "Holders": holders, "In": in, "Limit": maxQuery, "Look": look, "More": more,
+		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title + " · Today",
+	})
+}

@@ -1,0 +1,125 @@
+package web
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/today/internal/store"
+)
+
+// story is an item with what a page says of it.
+type story struct{ store.Item }
+
+// card is an item in a list, numbered within its day.
+type card struct {
+	story
+	Lists  []choice
+	From   int64    // The list shown, when the card can move from it.
+	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
+	Kept   bool     // Whether its link is saved here or in Karakeep.
+	Moves  []choice // The lists it can move to.
+	Number int
+}
+
+// Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
+// one once a button is pressed. Others are all of Hacker News's.
+func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" }
+
+// Artwork is the address of an episode's show's square picture, or "".
+func (i story) Artwork() string {
+	if i.Show == "" {
+		return ""
+	}
+	return "https://static.pocketcasts.com/discover/images/webp/480/" + i.Show + ".webp"
+}
+
+// Duration is an episode's length in hours and minutes, or "" when it isn't known.
+func (i story) Duration() string {
+	minutes := (i.Length + 30) / 60
+	switch {
+	case i.Length <= 0:
+		return ""
+	case minutes < 60:
+		return strconv.Itoa(max(1, minutes)) + " Min"
+	case minutes%60 == 0:
+		return strconv.Itoa(minutes/60) + " Hr"
+	}
+	return fmt.Sprintf("%d Hr %d Min", minutes/60, minutes%60)
+}
+
+// Large is whether the item's picture or video is shown large.
+func (i story) Large() bool { return i.Source == "youtube" || i.Media.Kind != "" }
+
+// Page is where the item's comments are shown here, at Hacker News's or Reddit's own address where
+// they have one. It is "" when they can't be.
+func (i story) Page() string {
+	if id := i.Thread(); id != "" {
+		return "/item?id=" + url.QueryEscape(id)
+	} else if i.Source != "reddit" {
+		return ""
+	}
+	if link, err := url.Parse(i.DiscussionURL); err == nil {
+		if parts := strings.Split(link.Path, "/"); len(parts) > 4 && parts[1] == "r" && parts[3] == "comments" && parts[4] == i.ExternalID {
+			return link.EscapedPath()
+		}
+	}
+	return "/item/" + itoa(i.ID) // Posts on a profile, for one.
+}
+
+// Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
+// came from no feed, so it has its site's.
+func (i story) Kind() string {
+	site := "." + store.Domain(i.URL)
+	switch {
+	case i.Source != "link" && (i.Source != "feed" || i.ID != 0):
+		return i.Source
+	case i.Thread() != "":
+		return "hn"
+	case i.Video() != "":
+		return "youtube"
+	case strings.HasPrefix(i.URL, store.EpisodeURL):
+		return "podcast"
+	case strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it"):
+		return "reddit"
+	}
+	return "link"
+}
+
+// Headline is the item's title as shown here, without the site's name after a saved thread's.
+func (i story) Headline() string {
+	if i.Source != "hn" && i.Thread() != "" {
+		return cmp.Or(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(i.Title), "| Hacker News")), i.Title)
+	}
+	return i.Title
+}
+
+// Origin is the page of the item's subreddit, channel or show, or a search here for more from its site or
+// feed, or from a channel or show whose ID isn't known. It is "" when there is none, as for a Hacker News story that isn't stored.
+func (i story) Origin() string {
+	name, in := i.Section, i.Source
+	page := map[string]string{"podcast": i.Show, "reddit": name, "youtube": i.Channel}[in]
+	switch {
+	case page != "":
+		return view{Source: in, Sub: page}.address()
+	case i.Source == "hn" && i.ID != 0:
+		name = store.Domain(i.URL)
+	case i.Source == "link" || i.Source == "feed" && i.ID == 0:
+		in = "saved"
+	}
+	if name == "" {
+		return ""
+	}
+	return "/search?" + url.Values{"in": {in}, "q": {name}}.Encode()
+}
+
+// sourceNames are what the source icons are called.
+var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "youtube": "YouTube"}
+
+// choice is a list in an item's menu.
+type choice struct {
+	store.List
+	In bool
+}
