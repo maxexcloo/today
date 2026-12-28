@@ -676,7 +676,7 @@ func (a *app) manageList(deleting bool) http.HandlerFunc {
 }
 
 func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l list, deleting bool, failed string) {
-	layout, layouts, done := chooseLayout(w, r, view{List: &l}, false)
+	look, done := chooseLook(w, r, view{List: &l}, "thumbnails", "zoom")
 	if done {
 		return
 	}
@@ -692,8 +692,8 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	a.render(w, "list.gohtml", map[string]any{
-		"Bookmarked": l.Service == "karakeep", "Deleting": deleting, "Failed": failed, "Later": l.Service == "youtube", "Layout": layout, "Layouts": layouts,
-		"List": l, "Places": places, "Title": title + l.Title + " · Today",
+		"Bookmarked": l.Service == "karakeep", "Deleting": deleting, "Failed": failed, "Later": l.Service == "youtube",
+		"List": l, "Look": look, "Places": places, "Title": title + l.Title + " · Today",
 	})
 }
 

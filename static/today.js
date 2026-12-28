@@ -205,9 +205,39 @@ const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
 
 // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
-for (const filter of document.querySelectorAll(".choices :not(:first-child)[aria-current]")) {
+for (const filter of document.querySelectorAll(
+  ".tools .choices :not(:first-child)[aria-current]",
+)) {
   for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
     const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
     row.scrollLeft = end - row.clientWidth + 24;
   }
 }
+
+// After a choice in the View menu, the page comes back at the same place with the menu still open.
+const views = document.querySelector("#views");
+const links = [...views.querySelectorAll("a")];
+const choice = JSON.parse(sessionStorage.getItem("choice"));
+sessionStorage.removeItem("choice");
+if (choice?.path === location.pathname) {
+  scrollTo(0, choice.top);
+  views.showPopover();
+  // The end of the zoom has no link.
+  const link = links[choice.at].href
+    ? links[choice.at]
+    : links[choice.at].parentElement.querySelector("a[href]");
+  link.focus({ focusVisible: choice.keyboard, preventScroll: true });
+}
+views.addEventListener("click", (event) => {
+  const link = event.target.closest("a[href]");
+  if (!link || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  sessionStorage.setItem(
+    "choice",
+    JSON.stringify({
+      at: links.indexOf(link),
+      keyboard: !event.detail,
+      path: location.pathname,
+      top: scrollY,
+    }),
+  );
+});

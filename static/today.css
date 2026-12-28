@@ -7,9 +7,8 @@
 }
 
 :root {
-  --accent: light-dark(#b02435, #ec6b7b);
   --card: light-dark(#f7f7f7, #161616);
-  --fill: light-dark(#b02435, #c13a4b);
+  --error: light-dark(#b02435, #ec6b7b);
   --high: light-dark(#ffffff, #333333);
   --line: light-dark(#c8c8c8, #333333);
   --muted: light-dark(#555555, #a6a6a6);
@@ -17,14 +16,80 @@
   --raised: light-dark(#ececec, #1f1f1f);
   --text: light-dark(#111111, #f2f2f2);
   color-scheme: light dark;
+  /* Pages without a scrollbar are as wide as those with one. */
+  scrollbar-gutter: stable;
   /* Links to a post stop below the header. */
   scroll-padding-top: 70px;
 }
 
-.list {
-  --accent: light-dark(#b34700, #ff8a3d);
+:root:has(> .light) {
+  color-scheme: light;
+}
+
+:root:has(> .dark) {
+  color-scheme: dark;
+}
+
+/* Each is for text on any background here, and to fill behind white. */
+.red {
+  --accent: light-dark(#b02435, #ec6b7b);
+  --fill: light-dark(#b02435, #c13a4b);
+}
+
+.orange {
+  --accent: light-dark(#9c3e00, #ff8a3d);
   --fill: #b34700;
+}
+
+.green {
+  --accent: light-dark(#1a6432, #4fbf73);
+  --fill: light-dark(#1a6e35, #23803f);
+}
+
+.blue {
+  --accent: light-dark(#1d54a8, #6ea8f5);
+  --fill: light-dark(#1d5cb8, #2f6fd0);
+}
+
+.purple {
+  --accent: light-dark(#6f35a5, #b98cf0);
+  --fill: light-dark(#7a3fb5, #8a50c8);
+}
+
+.list {
   --page: light-dark(#f6f6ef, #0f0f0f);
+}
+
+/* The list's paler page leaves room for a brighter one. */
+.list.orange {
+  --accent: light-dark(#b34700, #ff8a3d);
+  --error: var(--accent);
+}
+
+.zoom-75 {
+  --zoom: 0.75;
+}
+
+.zoom-100 {
+  --zoom: 1;
+}
+
+.zoom-125 {
+  --zoom: 1.25;
+}
+
+.zoom-150 {
+  --zoom: 1.5;
+}
+
+/* Only stories and comments zoom, so the rest of the page stays where it is. */
+main > :is(article, h2, .briefing, .comment, .divide, .grid, .results, .summary, .text) {
+  zoom: var(--zoom);
+}
+
+/* Menus open from a story but aren't part of it. */
+.menu {
+  zoom: calc(1 / var(--zoom));
 }
 
 * {
@@ -44,9 +109,8 @@ body {
   padding: 0 16px 50px;
 }
 
-/* A wider window fits more pictures across. */
-.thumbnails {
-  max-width: 1900px;
+.full {
+  max-width: none;
 }
 
 .line,
@@ -84,6 +148,10 @@ button {
   color: var(--accent);
 }
 
+.error {
+  color: var(--error);
+}
+
 small,
 h2,
 .divide,
@@ -118,6 +186,7 @@ time {
 }
 
 header {
+  --button: 40px;
   align-items: center;
   backdrop-filter: blur(16px) saturate(1.5);
   background: color-mix(in srgb, var(--page) 80%, transparent);
@@ -149,8 +218,11 @@ header {
 
 /* The last icon, rather than its button, lines up with the posts. */
 .round {
+  justify-content: end;
   justify-self: end;
   margin-right: -10px;
+  /* As wide with two icons as with three, so nothing moves between pages. */
+  min-width: calc(3 * var(--button));
 }
 
 .pill a,
@@ -160,7 +232,7 @@ header {
   display: grid;
   height: 38px;
   place-items: center;
-  width: 40px;
+  width: var(--button);
 }
 
 .pill a:not([aria-current], :hover),
@@ -196,6 +268,7 @@ svg {
 .details svg,
 .manage svg,
 .menu svg,
+.setting svg,
 .managed svg,
 .side svg,
 .briefing svg,
@@ -221,11 +294,15 @@ svg {
 }
 
 @media (pointer: coarse), (max-width: 800px) {
+  /* Narrower where they wouldn't all fit. */
+  header {
+    --button: clamp(36px, (100vw - 104px) / 6, 44px);
+  }
+
   .pill a,
   .round > a,
   .round > button {
     height: 44px;
-    width: 44px;
   }
 }
 
@@ -410,6 +487,11 @@ main > h2:first-child {
 .choices {
   display: flex;
   overflow: hidden;
+}
+
+/* The order is at the left and the filter at the right, or after it where they don't both fit. */
+.scored > :nth-last-child(2) {
+  margin-right: auto;
 }
 
 /* Many lists wrap, so that none are out of sight. Phones keep them to one row that scrolls. */
@@ -617,7 +699,7 @@ main > h2:first-child {
   font-size: 16px;
 }
 
-.empty p:not(.on) {
+.empty p:not(.error) {
   color: var(--muted);
 }
 
@@ -1004,9 +1086,93 @@ main > h2:first-child {
   width: min(420px, 100vw - 24px);
 }
 
-/* Only as wide as the views' names. */
+/* As short as the window, and it scrolls. */
 .views {
-  width: 170px;
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  width: min(350px, 100vw - 12px);
+}
+
+/* A row for each setting, with its name at the left. */
+.setting {
+  align-items: center;
+  display: grid;
+  font-size: 13px;
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.setting + .setting {
+  margin-top: 8px;
+}
+
+/* Those above the line are for this source's pages, and those below for every page. */
+.each + :not(.each) {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.setting > span {
+  color: var(--muted);
+}
+
+.setting .choices > * {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 5px;
+  justify-content: center;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+.setting output {
+  font-variant-numeric: tabular-nums;
+}
+
+.setting [aria-disabled],
+.setting [aria-disabled]:hover {
+  background: none;
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+  cursor: default;
+}
+
+.swatches {
+  display: flex;
+  justify-content: space-between;
+}
+
+.swatches a {
+  border-radius: 5px;
+  display: grid;
+  flex: 0 1 44px;
+  height: 32px;
+  outline-offset: -2px;
+  place-items: center;
+}
+
+.swatches span {
+  align-content: center;
+  background: var(--fill);
+  border-radius: 99px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  height: 20px;
+  text-align: center;
+  width: 20px;
+}
+
+.swatches a:hover {
+  background: var(--raised);
+  text-decoration: none;
+}
+
+.swatches [aria-current] span {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--text);
 }
 
 .menu a,
@@ -1069,8 +1235,7 @@ main > h2:first-child {
         flip-block flip-inline;
     }
 
-    .popup,
-    .views {
+    .popup {
       position-area: bottom span-left;
     }
   }
@@ -1244,7 +1409,9 @@ pre {
 }
 
 @media (max-width: 800px) {
+  /* As large to a finger at any zoom. */
   body {
+    --touch: calc(44px / var(--zoom));
     padding: 0 6px 50px;
   }
 
@@ -1358,7 +1525,7 @@ pre {
   }
 
   .actions {
-    margin: 0 -11px -9px -13px;
+    margin: 0 -11px -9px calc((18px - var(--touch)) / 2);
   }
 
   .story .actions {
@@ -1368,8 +1535,8 @@ pre {
   .actions a,
   .actions button {
     justify-content: center;
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--touch);
+    min-width: var(--touch);
     padding: 0;
   }
 
@@ -1379,7 +1546,16 @@ pre {
 
   .tile .actions a,
   .tile .actions button {
-    flex-basis: 44px;
+    flex-basis: var(--touch);
+  }
+
+  /* Two fit across a phone, with room for their buttons on a second row. */
+  .zoom-75 .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  }
+
+  .zoom-75 .tile .actions {
+    flex-wrap: wrap;
   }
 
   .actions .comments {
@@ -1401,12 +1577,13 @@ pre {
   }
 
   .briefing summary {
+    min-height: calc(43px / var(--zoom));
     padding-bottom: 12px;
     padding-top: 12px;
   }
 
   .briefing li a {
-    min-height: 44px;
+    min-height: var(--touch);
     padding-bottom: 8px;
     padding-top: 8px;
   }
@@ -1423,18 +1600,22 @@ pre {
     padding-top: 12px;
   }
 
+  .swatches a {
+    height: 44px;
+  }
+
   .silent a {
     display: inline-block;
-    padding: 13px 0;
+    padding: calc(13px / var(--zoom)) 0;
   }
 
   .line {
     gap: 0;
-    grid-template-columns: 1.6em 44px minmax(0, 1fr);
+    grid-template-columns: 1.6em var(--touch) minmax(0, 1fr);
   }
 
   .line .votes button {
-    height: 44px;
+    height: var(--touch);
   }
 
   .line .votes svg {
@@ -1467,8 +1648,8 @@ pre {
     background: linear-gradient(var(--muted), var(--muted)) no-repeat left / 1px 12px;
     display: inline-flex;
     justify-content: center;
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--touch);
+    min-width: var(--touch);
     padding: 0 6px;
   }
 
@@ -1485,7 +1666,7 @@ pre {
   }
 
   .comment summary {
-    padding: 9px 0;
+    padding: calc(9px / var(--zoom)) 0;
   }
 
   .comment .comment {
@@ -1512,6 +1693,10 @@ pre {
 
 .undo[hidden] {
   display: none;
+}
+
+.undo :focus-visible {
+  outline-color: currentColor;
 }
 
 .undo button {
@@ -1567,6 +1752,10 @@ pre {
   touch-action: pan-y pinch-zoom;
 }
 
+[data-swipe] {
+  translate: calc(var(--by) / var(--zoom));
+}
+
 /* A tile passes over the one beside it. */
 .tile[data-swipe] {
   background: var(--page);
@@ -1581,14 +1770,14 @@ main:has([data-swipe]) {
   align-content: center;
   color: var(--muted);
   content: attr(data-swipe);
-  font-size: 13px;
+  font-size: calc(13px / var(--zoom));
   font-weight: 600;
   height: 100%;
   left: 100%;
   position: absolute;
   text-align: center;
   top: 0;
-  width: 110px;
+  width: calc(110px / var(--zoom));
 }
 
 [data-swipe="Bookmark"]::after {

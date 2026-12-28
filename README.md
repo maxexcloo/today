@@ -10,9 +10,12 @@ person to host themselves.
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
   like Redlib's, and YouTube, Later and playlists as a grid of thumbnails. Everything else opens as cards. The menu
-  at the top changes the view, remembered on each device for Hacker News, for Reddit, for YouTube and for the rest.
+  at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
+  Hacker News, for Reddit, for YouTube and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
+- **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
+  the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   bookmark it, or left to mark it as read, which can be undone.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows from A to Z with

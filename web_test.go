@@ -185,8 +185,9 @@ func TestEveryIconIsDrawn(t *testing.T) {
 }
 
 var (
-	bodyClass = regexp.MustCompile(`<body class="([^"]*)">`)
-	viewLink  = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?><svg aria-hidden="true"><use href="#icon-(cards|list|thumbnails)" /></svg>(\w+)</a>`)
+	bodyClass  = regexp.MustCompile(`<body class="([^"]*)">`)
+	settingRow = regexp.MustCompile(`(?s)<div class="setting [a-z]*" role="group" aria-label="(\w+)">(.*?</div>)`)
+	viewLink   = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?><svg aria-hidden="true"><use href="#icon-(cards|list|thumbnails)" /></svg>(\w+)</a>`)
 )
 
 // testViews has a page of each group, with a way to open one with cookies.
@@ -208,11 +209,17 @@ func testViews(t *testing.T) (karakeepList string, open func(path string, cookie
 	}
 }
 
-func shownView(page string) string {
+// shownLook is the page's view, zoom, width, theme and colour.
+func shownLook(page string) string {
 	if class := bodyClass.FindStringSubmatch(page); class != nil {
 		return class[1]
 	}
 	return ""
+}
+
+func shownView(page string) string {
+	name, _, _ := strings.Cut(shownLook(page), " ")
+	return name
 }
 
 func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
@@ -323,11 +330,106 @@ func TestViewMenuOffersWhatThePageCanShow(t *testing.T) {
 				}
 			}
 		}
-		if !strings.Contains(page, `popovertarget="views" aria-label="View" title="View"><svg aria-hidden="true"><use href="#icon-`+test.current+`"`) || shownView(page) != test.current {
+		if !strings.Contains(page, `popovertarget="views" aria-label="View" title="View"><svg aria-hidden="true"><use href="#icon-settings"`) || shownView(page) != test.current {
 			t.Errorf("%s isn't shown as %s", path, test.current)
 		}
 	}
 	if response := open("/item?id=1&view=thumbnails"); response.Code != http.StatusOK || len(response.Result().Cookies()) != 0 {
 		t.Error("a thread took a view it can't have")
+	}
+}
+
+func TestLooksAreRemembered(t *testing.T) {
+	_, open := testViews(t)
+	for _, test := range []struct{ choice, cookie, hackerNews, reddit string }{
+		{"", "", "list zoom-100 fixed automatic orange", "cards zoom-100 fixed automatic red"},
+		{"zoom=75", "zoom-reddit", "list zoom-100 fixed automatic orange", "cards zoom-75 fixed automatic red"},
+		{"zoom=150", "zoom-reddit", "list zoom-100 fixed automatic orange", "cards zoom-150 fixed automatic red"},
+		{"width=full", "width", "list zoom-100 full automatic orange", "cards zoom-100 full automatic red"},
+		{"theme=light", "theme", "list zoom-100 fixed light orange", "cards zoom-100 fixed light red"},
+		{"theme=dark", "theme", "list zoom-100 fixed dark orange", "cards zoom-100 fixed dark red"},
+		{"colour=red", "colour", "list zoom-100 fixed automatic red", "cards zoom-100 fixed automatic red"},
+		{"colour=orange", "colour", "list zoom-100 fixed automatic orange", "cards zoom-100 fixed automatic orange"},
+		{"colour=green", "colour", "list zoom-100 fixed automatic green", "cards zoom-100 fixed automatic green"},
+		{"colour=blue", "colour", "list zoom-100 fixed automatic blue", "cards zoom-100 fixed automatic blue"},
+		{"colour=purple", "colour", "list zoom-100 fixed automatic purple", "cards zoom-100 fixed automatic purple"},
+	} {
+		var cookies []*http.Cookie
+		if test.choice != "" {
+			response := open("/reddit?sort=top&t=week&" + test.choice)
+			cookies = response.Result().Cookies()
+			if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/reddit?sort=top&t=week" || len(cookies) != 1 || cookies[0].Name != test.cookie {
+				t.Fatalf("%s: got %d to %q with %v", test.choice, response.Code, response.Header().Get("Location"), cookies)
+			}
+		}
+		for path, want := range map[string]string{"/": test.hackerNews, "/item?id=1": test.hackerNews, "/reddit": test.reddit, "/r/example": test.reddit} {
+			if got := shownLook(open(path, cookies...).Body.String()); got != want {
+				t.Errorf("%s with %q is %q, want %q", path, test.choice, got, want)
+			}
+		}
+	}
+}
+
+func TestUnknownLooksAreIgnored(t *testing.T) {
+	_, open := testViews(t)
+	want := "cards zoom-100 fixed automatic red"
+	for _, value := range []string{"", "other", "Full", "1000", `"><script>`} {
+		var cookies []*http.Cookie
+		query := url.Values{}
+		for _, s := range settings {
+			name := s.Name
+			if s.Each {
+				name += "-reddit"
+			}
+			cookies = append(cookies, &http.Cookie{Name: name, Value: value})
+			query.Set(s.Name, value)
+		}
+		response := open("/reddit?"+query.Encode(), cookies...)
+		if got := shownLook(response.Body.String()); response.Code != http.StatusOK || got != want || len(response.Result().Cookies()) != 0 {
+			t.Errorf("%q: got %d, %q", value, response.Code, got)
+		}
+	}
+}
+
+func TestMenuOffersWhatChangesThePage(t *testing.T) {
+	_, open := testViews(t)
+	for path, want := range map[string]string{
+		"/":                "View Zoom Width Theme Colour",
+		"/item?id=1":       "View Zoom Width Theme Colour",
+		"/search":          "View Zoom Width Theme Colour",
+		"/item?id=5":       "View Width Theme Colour", // Not Found
+		"/lists/90/rename": "View Width Theme Colour",
+	} {
+		var names []string
+		// Where there is nothing to zoom, a zoom chosen elsewhere doesn't apply.
+		page := open(path, &http.Cookie{Name: "zoom-hn", Value: "100"}, &http.Cookie{Name: "zoom-youtube", Value: "150"}).Body.String()
+		for _, row := range settingRow.FindAllStringSubmatch(page, -1) {
+			names = append(names, row[1])
+			if current := strings.Count(row[2], `aria-current="true"`); row[1] != "Zoom" && current != 1 {
+				t.Errorf("%s marks %d of %s", path, current, row[1])
+			}
+		}
+		if got := strings.Join(names, " "); got != want || !strings.Contains(shownLook(page), " zoom-100 ") {
+			t.Errorf("%s offers %q as %q", path, got, shownLook(page))
+		}
+	}
+}
+
+func TestZoomStopsAtItsEnds(t *testing.T) {
+	_, open := testViews(t)
+	for zoom, want := range map[string][2]string{"75": {"", "100"}, "100": {"75", "125"}, "125": {"100", "150"}, "150": {"125", ""}} {
+		page := open("/r/example/top?t=week", &http.Cookie{Name: "zoom-reddit", Value: zoom}).Body.String()
+		if !strings.Contains(page, "<output>"+zoom+"%</output>") {
+			t.Errorf("%s%% isn't shown", zoom)
+		}
+		for n, name := range []string{"Zoom Out", "Zoom In"} {
+			link := `<a href="?t=week&amp;zoom=` + want[n] + `" aria-label="` + name + `"`
+			if want[n] == "" {
+				link = `<a role="link" aria-disabled="true" aria-label="` + name + `"`
+			}
+			if !strings.Contains(page, link) {
+				t.Errorf("at %s%% there is no %s", zoom, link)
+			}
+		}
 	}
 }

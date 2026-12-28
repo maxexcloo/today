@@ -1,6 +1,6 @@
 {{template "head" .}}
 <main {{if eq .View.Source "hn"}}class="hn"{{end}}>
-  {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
+  {{if .View.Scored}}<div class="tools scored">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
   {{if and .Service .Tabs}}
     <div class="tools">
       <nav class="choices" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}"><a href="{{.Everything}}" {{if or (eq .View.Source "bookmarked") (eq .View.Source "later")}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
@@ -51,7 +51,7 @@
   {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
-    {{if eq $.Layout "thumbnails"}}<div class="grid">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{else}}{{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
+    {{if eq $.Look.Chosen.view "thumbnails"}}<div class="grid">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty">
       <h2>{{.Empty.Title}}</h2>
@@ -64,7 +64,7 @@
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
   <footer>
-    {{range .Status}}<span>{{.Name}} {{if .Failed}}<b class="on">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
+    {{range .Status}}<span>{{.Name}} {{if .Failed}}<b class="error">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
   </footer>
   {{template "undo"}}
 </main>

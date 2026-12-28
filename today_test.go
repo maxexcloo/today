@@ -357,7 +357,7 @@ func TestLayoutIsRemembered(t *testing.T) {
 	request.AddCookie(response.Result().Cookies()[0])
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if !strings.Contains(response.Body.String(), `<body class="list">`) {
+	if !strings.Contains(response.Body.String(), `<body class="list `) {
 		t.Error("the list wasn't kept")
 	}
 	if page := response.Body.String(); strings.Count(page, "<article") != 1 || strings.Contains(page, "<img") || strings.Contains(page, "<video") {
