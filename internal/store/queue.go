@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -50,43 +51,85 @@ func (s *Store) UpNext(ctx context.Context) ([]Item, error) {
 	return s.items(ctx, `source = 'podcast' AND watch = 'later'`)
 }
 
+// keptApart are the IDs of a service's playlists whose names are to be kept apart from the rest of Queue, as
+// JSON.
+func (s *Store) keptApart(ctx context.Context, service string) (string, error) {
+	p, err := s.Preferences(ctx)
+	if err != nil {
+		return "", err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title FROM lists WHERE service = ?`, service)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var apart []int64
+	for rows.Next() {
+		var id int64
+		var title string
+		if err := rows.Scan(&id, &title); err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(p.KeptApart, func(name string) bool { return strings.EqualFold(name, strings.TrimSpace(title)) }) {
+			apart = append(apart, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return array(apart)
+}
+
+// inPlaylists are the addresses in a service's playlists, without those kept apart.
+const inPlaylists = `(SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE service = ? AND list_id NOT IN (SELECT value FROM json_each(?)))`
+
 // Watching is every video in Queue, each once and the newest first: those in the Today playlist and, when
-// YouTube is connected, in the others. Those that aren't items here have no ID.
+// YouTube is connected, in the others that aren't kept apart. Those that aren't items here have no ID.
 func (s *Store) Watching(ctx context.Context, connected bool) ([]Item, error) {
 	if !connected {
 		return s.items(ctx, "watch = 'later' AND source != 'podcast'")
 	}
-	items, err := s.items(ctx, `watch = 'later' AND source != 'podcast' OR source = 'youtube' AND url IN (SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'youtube')`)
+	apart, err := s.keptApart(ctx, "youtube")
 	if err != nil {
 		return nil, err
 	}
-	entries, err := s.entries(ctx, "youtube", `(list_id, url) NOT IN (SELECT list_id, url FROM changes WHERE wanted = 0)`)
+	// One on its way from the Today playlist to another goes by whether that is kept apart.
+	items, err := s.items(ctx, inQueue+` OR source = 'youtube' AND url IN `+inPlaylists, "youtube", apart)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := s.entries(ctx, "youtube", apart, `(list_id, url) IN `+held)
 	items = eachVideo(append(items, entries...))
 	Newest(items)
 	return items, err
 }
 
 // Listening is every episode in Queue, each once and the newest first: those in Up Next and, when Pocket
-// Casts is connected, in the playlists.
+// Casts is connected, in the playlists that aren't kept apart.
 func (s *Store) Listening(ctx context.Context, connected bool) ([]Item, error) {
 	if !connected {
 		return s.UpNext(ctx)
 	}
-	items, err := s.items(ctx, isPodcast+` AND (watch = 'later' OR url IN `+inPodcasts+`)`)
+	apart, err := s.keptApart(ctx, "podcast")
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.items(ctx, isPodcast+` AND (watch = 'later' OR url IN `+inPlaylists+`)`, "podcast", apart)
 	if err != nil {
 		return nil, err
 	}
 	// An episode is stored as an item soon after its playlist is read.
-	entries, err := s.entries(ctx, "podcast", `url NOT IN (SELECT url FROM items WHERE source = 'podcast')`)
+	entries, err := s.entries(ctx, "podcast", apart, `url NOT IN (SELECT url FROM items WHERE source = 'podcast')`)
 	items = append(items, entries...)
 	Newest(items)
 	return items, err
 }
 
-// entries are those of a service's lists, each address once and without an ID.
-func (s *Store) entries(ctx context.Context, service, where string) ([]Item, error) {
+// entries are those of a service's lists, without the ones whose IDs are in apart, each address once and
+// without an ID.
+func (s *Store) entries(ctx context.Context, service, apart, where string) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT url, entries.title, section, MAX(at) FROM entries JOIN lists ON lists.id = list_id
-		WHERE service = ? AND `+where+` GROUP BY url`, service)
+		WHERE service = ? AND list_id NOT IN (SELECT value FROM json_each(?)) AND `+where+` GROUP BY url`, service, apart)
 	if err != nil {
 		return nil, err
 	}

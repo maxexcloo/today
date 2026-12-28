@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/today/internal/apptest"
@@ -17,7 +18,7 @@ func TestPreferences(t *testing.T) {
 			t.Errorf("got %+v, %v, want %+v", got, err, want)
 		}
 	}
-	defaults := store.Preferences{Ranking: true, Briefing: true, BriefingHours: []int{5, 11, 17}, FollowsOrder: "liked"}
+	defaults := store.Preferences{Ranking: true, Briefing: true, BriefingHours: []int{5, 11, 17}, FollowsOrder: "liked", KeptApart: []string{"Music"}}
 	expect(defaults)
 
 	if err := l.Store.SavePreferences(t.Context(), store.Preferences{BriefingHours: []int{23, 0, 7, 7}, FollowsOrder: "title", KeptApart: []string{" Sleep ", "", "music", "Music", "Rock, Slow"}}); err != nil {
@@ -44,4 +45,19 @@ func TestPreferences(t *testing.T) {
 	}
 	defaults.Ranking = false
 	expect(defaults)
+	if err := l.Store.SetSetting(t.Context(), "preferences", `{"ranking":false,"kept_apart":null}`); err != nil {
+		t.Fatal(err)
+	}
+	expect(defaults)
+
+	// Keeping none apart is a choice too.
+	defaults.KeptApart = nil
+	if err := l.Store.SavePreferences(t.Context(), defaults); err != nil {
+		t.Fatal(err)
+	}
+	defaults.KeptApart = []string{}
+	expect(defaults)
+	if value, err := l.Store.Setting(t.Context(), "preferences"); err != nil || !strings.Contains(value, `"kept_apart":[]`) {
+		t.Errorf("kept %s, %v", value, err)
+	}
 }

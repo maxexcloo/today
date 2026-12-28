@@ -46,7 +46,7 @@
         <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
       {{end}}
       <label><b>Default Subscription Sort</b><small>The sidebar's order on a device where you haven't chosen one.</small><span class="field"><select name="follows"><option value="liked" {{if eq .FollowsOrder "liked"}}selected{{end}}>Most Liked</option><option value="title" {{if eq .FollowsOrder "title"}}selected{{end}}>A–Z</option></select></span></label>
-      <label><b>Playlists Kept Apart from Queue</b><small>One name on each line, such as Music. Queue doesn't leave them out yet.</small><span class="field"><textarea name="apart" rows="3" maxlength="5000" autocomplete="off">
+      <label><b>Playlists Kept Apart from Queue</b><small>One name on each line, such as Music. They stay in Queue's sidebar, but what is only in them stays out of the rest of Queue.</small><span class="field"><textarea name="apart" rows="3" maxlength="5000" autocomplete="off">
 {{.Apart}}</textarea></span></label>
       <div class="buttons"><button class="on">Save Preferences</button></div>
     </form>

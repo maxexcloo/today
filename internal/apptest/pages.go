@@ -14,7 +14,7 @@ import (
 var CardTitle = regexp.MustCompile(`class="title"[^>]*>([^<]*)<`)
 
 // Sidebar finds the sidebar.
-var Sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue)">.*?</nav>`)
+var Sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue|Saved)">.*?</nav>`)
 
 var sidebarPage = regexp.MustCompile(`<a [^>]*href="(/(?:channel|podcasts)/[^"]+)"[^>]*>([^<]+) <small>(\d+)</small>`)
 

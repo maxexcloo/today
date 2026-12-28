@@ -181,6 +181,55 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 }
 
+func TestSavedListsItsListsInItsSidebar(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.Karakeep.Bookmarks = map[string]string{"one": "https://example.com/one", "two": "https://example.com/two", "three": "https://example.com/three"}
+	l.Karakeep.Lists["mine"], l.Karakeep.Lists["nested"] = []string{"one"}, []string{"two"}
+	l.Sync(false)
+	if err := l.App.Karakeep.ReadBookmarks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	address := func(title string) string { return "/lists/" + apptest.Itoa(l.ListOf("karakeep", title).ID) }
+	mine, nested := address("mine"), address("nested")
+	order := regexp.MustCompile(`(?s)<div class="order"`)
+	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-save" /></svg>([^<]*)</span>`)
+	heading := regexp.MustCompile(`<h1 title="[^"]*">([^<]*)</h1>`)
+	for _, test := range []struct{ path, sort, current, summary, heading string }{
+		{"/saved", "", "Everything", "Everything", ""},
+		{"/saved", "?sort=old", "Everything", "Everything", ""},
+		{mine, "", "mine", "mine", "mine"},
+		{mine, "?sort=title", "mine", "mine", "mine"},
+		{mine + "/rename", "", "mine", "mine", ""},
+		{mine + "/delete", "", "mine", "mine", ""},
+		{nested, "", "", "Saved", "mine / nested"},
+		{nested + "/rename", "", "", "Saved", ""},
+	} {
+		want := []string{"/saved" + test.sort + " Everything 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
+		page := l.Page(test.path + test.sort)
+		side := apptest.Sidebar.FindString(page)
+		var got []string
+		list := side[:max(0, strings.LastIndex(side, "</details>"))] // What follows is the current list, for when they are folded.
+		for _, link := range sideLink.FindAllStringSubmatch(list, -1) {
+			got = append(got, html.UnescapeString(link[1])+" "+link[3]+" "+link[4])
+			if (link[2] != "") != (link[3] == test.current) {
+				t.Errorf("%s: %s is marked wrongly", test.path, link[3])
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", test.path, got, want)
+		}
+		if !strings.HasPrefix(side, `<nav aria-label="Saved">`) || !strings.Contains(side, `title="mine"`) || order.MatchString(page) || strings.Contains(page, `aria-label="Lists"><a`) {
+			t.Errorf("%s: got %s", test.path, page)
+		}
+		if match := summary.FindStringSubmatch(page); match == nil || match[1] != test.summary {
+			t.Errorf("%s: its menu is called %q", test.path, match)
+		}
+		if match := heading.FindStringSubmatch(page); (match == nil) != (test.heading == "") || match != nil && match[1] != test.heading {
+			t.Errorf("%s: its heading is %q", test.path, match)
+		}
+	}
+}
+
 func TestChannelsAndShowsAreSortedByWhatIsLiked(t *testing.T) {
 	l, _ := apptest.WithChannels(t)
 	l.Feeds(false)
@@ -239,10 +288,10 @@ func TestListsFoldApart(t *testing.T) {
 		{"/youtube", "", "youtube", true},
 		{"/youtube", "youtube=folded; podcast=open", "youtube", false},
 		{"/youtube", "podcast=folded; queue-youtube=folded; all-youtube=folded", "youtube", true},
-		{"/saved", "", "youtube", true},
-		{"/saved", "", "podcast", true},
-		{"/saved", "all-youtube=folded", "youtube", true},
-		{"/saved", "youtube=folded; all-youtube=open", "youtube", false},
+		{"/settings", "", "youtube", true},
+		{"/settings", "", "podcast", true},
+		{"/settings", "all-youtube=folded", "youtube", true},
+		{"/settings", "youtube=folded; all-youtube=open", "youtube", false},
 		{"/search", "", "youtube", true},
 		{"/search", "", "podcast", true},
 		{"/search?q=video", "youtube=folded", "youtube", false},
@@ -273,7 +322,7 @@ func TestSidebarOrderIsRemembered(t *testing.T) {
 	const liked, title = `aria-current="true">Most Liked<`, `aria-current="true">A–Z<`
 	for _, test := range []struct{ value, current, first string }{{"", liked, "delta"}, {"liked", liked, "delta"}, {"title", title, "alpha"}, {"other", liked, "delta"}} {
 		cookie := &http.Cookie{Name: "follows", Value: test.value}
-		for _, path := range []string{"/", "/saved", "/search?q=story", "/item?id=1", "/item?id=5"} {
+		for _, path := range []string{"/", "/settings", "/search?q=story", "/item?id=1", "/item?id=5"} {
 			page := get(path, cookie).Body.String()
 			shown := order.FindString(page)
 			if first := sidebarSub.FindStringSubmatch(page); first == nil || first[1] != test.first || !strings.Contains(shown, test.current) || strings.Count(shown, "aria-current") != 1 {
@@ -296,8 +345,10 @@ func TestSidebarOrderIsRemembered(t *testing.T) {
 	}
 
 	// Playlists keep their own order.
-	if page := get("/queue").Body.String(); order.MatchString(page) {
-		t.Error("Queue offers an order for what is followed")
+	for _, path := range []string{"/queue", "/saved"} {
+		if page := get(path).Body.String(); order.MatchString(page) {
+			t.Errorf("%s offers an order for what is followed", path)
+		}
 	}
 	l.Do(`DELETE FROM settings WHERE name = 'subreddits'`)
 	l.Do(`DELETE FROM items WHERE source = 'reddit'`)

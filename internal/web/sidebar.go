@@ -19,7 +19,7 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Podcasts' its shows, and a service's in Queue its playlists.
+// channels, Podcasts' its shows, a service's in Queue its playlists, and Saved's Karakeep's lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -125,6 +125,18 @@ func listPlaces(lists []store.List, service string, v view) []place {
 		}
 	}
 	return places
+}
+
+// savedPlaces is Saved's sidebar: everything, then Karakeep's lists under it.
+func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sideSection, error) {
+	items, err := s.store.Saved(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	everything := place{option: option{"Everything", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(items), Source: "save"}
+	everything.Kind, everything.Fold, everything.Folded = "Lists", "saved", folded(r, "saved")
+	everything.Places = listPlaces(lists, "karakeep", v)
+	return []sideSection{{Label: "Saved", Places: []place{everything}}}, nil
 }
 
 // queueService is a service whose videos or episodes Queue holds.

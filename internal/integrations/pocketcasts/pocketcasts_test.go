@@ -542,6 +542,40 @@ func TestPodcastPlaylists(t *testing.T) {
 	}
 }
 
+func TestPodcastPlaylistsKeptApartFromQueue(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	playlist := func(id int, title string, ns ...int) integration.Object {
+		rows, order := []integration.Object{}, []string{}
+		for _, n := range ns {
+			rows = append(rows, integration.Object{"episode": apptest.UUID(n), "podcast": apptest.UUID(100), "title": fmt.Sprintf("Episode %d", n), "published": l.Casts.Episodes[apptest.UUID(n)]["published"]})
+			order = append(order, apptest.UUID(n))
+		}
+		return integration.Object{"uuid": apptest.UUID(id), "title": title, "manual": true, "episodes": rows, "episodeOrder": order}
+	}
+	l.Casts.Playlists = []integration.Object{playlist(200, "MUSIC", 1, 2, 3), playlist(201, "Mine", 2)}
+	l.Casts.UpNext = []string{apptest.UUID(1)}
+	l.Again(false)
+	l.Changed()
+	expect := func(want ...string) {
+		t.Helper()
+		var places []string
+		for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue/podcast")), -1) {
+			places = append(places, link[3]+" "+link[4])
+		}
+		if !slices.Equal(places, want) {
+			t.Errorf("got %q, want %q", places, want)
+		}
+	}
+	// Episode 1 is in Up Next too, and 2 in another playlist.
+	expect("Everything 2", "Pocket Casts 2", "Up Next 1", "Mine 1", "MUSIC 3", "YouTube 0", "Today 0")
+	for path, shown := range map[string]bool{"/queue": false, "/queue/podcast": false, l.List("MUSIC").Address(): true} {
+		page := l.Page(path)
+		if !strings.Contains(page, `title="Episode 1"`) || !strings.Contains(page, `title="Episode 2"`) || strings.Contains(page, `title="Episode 3"`) != shown {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+}
+
 func TestPodcastPlaylistsAreNotChanged(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Casts.Playlists = []integration.Object{{"uuid": apptest.UUID(200), "title": "Mine", "manual": true, "episodes": []integration.Object{{"episode": apptest.UUID(1), "podcast": apptest.UUID(100), "title": "Episode 1"}}, "episodeOrder": []string{apptest.UUID(1)}}}

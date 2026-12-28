@@ -4,7 +4,8 @@ A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts and any othe
 person to host themselves.
 
 - **News & Media:** Hacker News, Feeds and Reddit are under News, and Podcasts and YouTube are under Media, so videos
-  and episodes don't mix with stories. The sidebar lists one or the other, and both on Saved and Search, each from A to Z.
+  and episodes don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
+  A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
@@ -52,8 +53,9 @@ person to host themselves.
   Saving something, or adding it to a Karakeep list, likes it too, on YouTube as well for a video. Turning
   Save off, or taking the link out of the list, leaves the like. Turning Save off deletes the link from
   Karakeep, but it stays on while one of your lists holds the link: use Lists to take it out first. Unstarring
-  an entry in Miniflux deletes only a bookmark Today added. Sort Saved, or any Karakeep list, by newest or
-  oldest added, or by title.
+  an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
+  your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
+  or by title.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
@@ -63,13 +65,17 @@ person to host themselves.
   playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
+- **Music:** playlists called Music are kept apart from the rest of Queue. They stay in its sidebar, but a video or
+  episode only in them is left out of Everything and its service's page and count. It still shows there if it is also
+  queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
+  playlist called Music open in YouTube Music.
 - **Lists:** every video can go in your YouTube playlists, and every story in your Karakeep
   lists, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
   notes and files. Playlists in Pocket Casts are only shown here, and changed there. A list's page, count and search also cover
-  the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
+  the lists nested in it, which have no place of their own in the sidebar. A story's Lists menu offers every list, a
   nested one by its own name, with its parent's when another shares it. On a list's page, or the Today playlist's,
   Move takes a story or video to another list, leaving the old one only once the new one has it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit,

@@ -117,16 +117,14 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	var places []sideSection
 	if v.inQueue() {
 		places, err = s.queuePlaces(r, v, lists)
+	} else if service == "karakeep" {
+		places, err = s.savedPlaces(r, v, lists)
 	} else {
 		places, err = s.places(r, v, s.registry.Section(v.Source), last)
 	}
 	if err != nil {
 		fail(w, err)
 		return
-	}
-	var tabs []place
-	if service == "karakeep" {
-		tabs = listPlaces(lists, service, v)
 	}
 	var groups []group
 	older := ""
@@ -136,7 +134,11 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+		shown := cards(v.arrange(items), 1)
+		for n := range shown {
+			shown[n].Music = v.List.Service == "youtube" && strings.EqualFold(strings.TrimSpace(v.List.Title), store.MusicTitle)
+		}
+		groups = append(groups, group{Cards: shown})
 	} else if v.Source == "queue" {
 		items, heading, err := s.queue(r.Context(), v.Queued)
 		if err != nil {
@@ -243,28 +245,26 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	slices.SortStableFunc(managed, func(x, y store.List) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
 	s.render(w, "today.gohtml", map[string]any{
-		"Briefing":   briefing,
-		"Connect":    connect,
-		"Empty":      s.empty(v, connect.Name != "", status),
-		"Creates":    s.edits(r.Context(), service),
-		"Everything": view{Source: "saved", Sort: v.Sort}.address(),
-		"Groups":     groups,
-		"List":       v.List,
-		"Look":       look,
-		"Managed":    managed,
-		"More":       more,
-		"Periods":    v.options("period", v.Period, periods...),
-		"Places":     places,
-		"Queue":      v.inQueue(),
-		"Refused":    refused,
-		"Saved":      service == "karakeep",
-		"Service":    service,
-		"Sorts":      v.options("sort", v.Sort, v.sorts()...),
-		"Status":     status,
-		"Tabs":       tabs,
-		"Title":      v.title(),
-		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
-		"View":       v,
+		"Briefing": briefing,
+		"Connect":  connect,
+		"Empty":    s.empty(v, connect.Name != "", status),
+		"Creates":  s.edits(r.Context(), service),
+		"Groups":   groups,
+		"List":     v.List,
+		"Look":     look,
+		"Managed":  managed,
+		"More":     more,
+		"Periods":  v.options("period", v.Period, periods...),
+		"Places":   places,
+		"Queue":    v.inQueue(),
+		"Refused":  refused,
+		"Saved":    service == "karakeep",
+		"Service":  service,
+		"Sorts":    v.options("sort", v.Sort, v.sorts()...),
+		"Status":   status,
+		"Title":    v.title(),
+		"Tops":     v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
+		"View":     v,
 	})
 }
 
