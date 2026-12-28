@@ -215,15 +215,21 @@ func TestMinifluxBothWays(t *testing.T) {
 		t.Errorf("got %+v and %+v", m.entries[3], m.entries[2])
 	}
 
-	// Taking a star away leaves what Karakeep has.
-	l.tell("/item/3/bookmark", "1")
-	l.sync(false)
-	m.change(3, func(e *testEntry) { e.starred = false })
-	l.feeds(false)
-	l.sync(false)
-	if l.item(3).Bookmarked == 0 || len(l.karakeep.bookmarks) != 1 {
-		t.Errorf("got %+v and %v", l.item(3), l.karakeep.bookmarks)
+	// Taking a star away is pressing Bookmark off, so Karakeep loses only what was added from here.
+	star := func(starred bool, kept int) {
+		t.Helper()
+		m.change(3, func(e *testEntry) { e.starred = starred })
+		l.feeds(false)
+		l.sync(false)
+		if (l.item(3).Bookmarked != 0) != starred || len(l.karakeep.bookmarks) != kept {
+			t.Errorf("got %+v and %v", l.item(3), l.karakeep.bookmarks)
+		}
 	}
+	star(true, 1)
+	star(false, 0)
+	l.karakeep.bookmarks["old"] = "https://example.com/entry"
+	star(true, 1)
+	star(false, 1)
 }
 
 func TestWaitingPressBeatsMiniflux(t *testing.T) {

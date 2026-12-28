@@ -97,8 +97,7 @@ Karakeep, including deleted bookmarks, show up within five minutes.
 
 What you read or star in Miniflux shows here within five minutes, and what you do here is sent
 straight away. A starred entry is bookmarked, and a starred video is kept for Later. Reading there
-says nothing about what you like. Taking a star away there leaves a bookmark that is already in Karakeep. Sending
-stars needs Miniflux 2.3.2 or later.
+says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
 
 ### YouTube
 

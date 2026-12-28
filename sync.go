@@ -154,9 +154,8 @@ var takings = map[string]map[int][]string{
 		1: {`INSERT OR REPLACE INTO skipped (item_id, batch) SELECT id, 0 FROM items WHERE id = ?1 AND read = 0 AND ?2 IN (0, 1)`, `UPDATE items SET read = 1 WHERE id = ?1 AND ?2 IN (0, 1)`},
 	},
 	"star": {
-		// A bookmark Karakeep already has stays, as only a press here may delete it there.
 		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND source = 'youtube' AND watch = 'later' AND ?2`,
-			`UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1 AND bookmark_id = '' AND item_id IN (SELECT id FROM items WHERE source = 'feed') AND ?2`},
+			`UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1 AND item_id IN (SELECT id FROM items WHERE source = 'feed') AND ?2`},
 		1: {`UPDATE items SET watch = 'later' WHERE id = ?1 AND source = 'youtube' AND (watch = '' OR ?2)`,
 			`INSERT INTO bookmarks (item_id, wanted, at) SELECT id, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM items WHERE id = ?1 AND source = 'feed' AND ?2 IN (0, 1)
 			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`},
