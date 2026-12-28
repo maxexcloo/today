@@ -974,8 +974,8 @@ main > h2:first-child {
   color: var(--text);
 }
 
-.day :not(:last-child)::after {
-  content: " ·";
+.day p > :not(:last-child)::after {
+  content: "\a0·";
 }
 
 .briefing ul {
