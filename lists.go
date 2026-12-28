@@ -648,9 +648,6 @@ func (a *app) ownList(r *http.Request) (list, error) {
 // manageList is a page to rename a list, or to delete it after asking first.
 func (a *app) manageList(deleting bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if chooseLayout(w, r) {
-			return
-		}
 		l, err := a.ownList(r)
 		if err != nil {
 			fail(w, err)
@@ -661,6 +658,10 @@ func (a *app) manageList(deleting bool) http.HandlerFunc {
 }
 
 func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l list, deleting bool, failed string) {
+	layout, layouts, done := chooseLayout(w, r, view{List: &l}, false)
+	if done {
+		return
+	}
 	places, err := a.places(r, view{}, midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
@@ -673,8 +674,8 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	a.render(w, "list.gohtml", map[string]any{
-		"Bookmarked": l.Service == "karakeep", "Deleting": deleting, "Failed": failed, "Later": l.Service == "youtube", "Layout": layout(r),
-		"List": l, "Other": otherLayout(r), "Places": places, "Title": title + l.Title + " · Today",
+		"Bookmarked": l.Service == "karakeep", "Deleting": deleting, "Failed": failed, "Later": l.Service == "youtube", "Layout": layout, "Layouts": layouts,
+		"List": l, "Places": places, "Title": title + l.Title + " · Today",
 	})
 }
 

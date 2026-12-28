@@ -12,7 +12,7 @@
     </nav>
     <div class="results">
       {{range .Groups}}
-        {{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}
+        {{if eq $.Layout "thumbnails"}}<div class="grid">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{else}}{{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
       {{else}}
         <section class="card empty">
           <h2>No Matches</h2>

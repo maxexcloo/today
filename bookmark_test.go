@@ -79,10 +79,8 @@ func testKeptPages(t *testing.T) (listsTest, *testMiniflux) {
 func TestHeldBookmarkIsOnAndPressingItOffDeletesIt(t *testing.T) {
 	l, _ := testKeptPages(t)
 	l.shows(bookmarkOn)
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	request.AddCookie(&http.Cookie{Name: "view", Value: "list"})
 	response := httptest.NewRecorder()
-	l.app.handler().ServeHTTP(response, request)
+	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	if page := response.Body.String(); !strings.Contains(page, `class="line `) || !strings.Contains(page, bookmarkOn) {
 		t.Errorf("got %s", page)
 	}

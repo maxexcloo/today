@@ -135,7 +135,7 @@ let swipe;
 
 document.addEventListener("pointerdown", (event) => {
   if (swipe || !event.isPrimary || event.pointerType !== "touch") return;
-  const article = event.target.closest(".card[id], .line[id]");
+  const article = event.target.closest(".card[id], .line[id], .tile[id]");
   if (!article || event.target.closest("video, iframe, .youtube, .menu")) return;
   if (event.clientX < edge || event.clientX > innerWidth - edge) return;
   const bookmark = article.querySelector('[action$="/bookmark"] [aria-pressed="false"]');
