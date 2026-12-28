@@ -158,7 +158,7 @@ var takings = map[string]map[int][]string{
 			`UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1 AND item_id IN (SELECT id FROM items WHERE source = 'feed') AND ?2`},
 		1: {`UPDATE items SET watch = 'later' WHERE id = ?1 AND source = 'youtube' AND (watch = '' OR ?2)`,
 			`INSERT INTO bookmarks (item_id, wanted, at) SELECT id, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM items WHERE id = ?1 AND source = 'feed' AND ?2 IN (0, 1)
-			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`},
+			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at, created = created = 1 WHERE wanted = 0`},
 	},
 	"like": {
 		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 OR ?2)`},

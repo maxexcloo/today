@@ -401,10 +401,12 @@ func TestBookmarkStaysWhileAListHoldsIt(t *testing.T) {
 	l.sync(false)
 	l.press("add")
 	l.sync(false)
-	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
+	if code := l.post("/item/1/bookmark", url.Values{"value": {"0"}}); code != http.StatusConflict {
+		t.Errorf("got %d", code)
+	}
 	l.sync(false)
 	l.expect(1)
-	if i, _ := l.app.store.item(t.Context(), 1); i.Bookmarked != 0 || len(l.karakeep.bookmarks) != 1 {
+	if i, _ := l.app.store.item(t.Context(), 1); i.Bookmarked == 0 || len(l.karakeep.bookmarks) != 1 {
 		t.Errorf("got %+v and %v", i, l.karakeep.bookmarks)
 	}
 }
@@ -474,8 +476,8 @@ func TestBookmarkedShowsWhatListsHold(t *testing.T) {
 	if len(items) != 3 || items[2].Title != "Away" {
 		t.Errorf("got %+v", items)
 	}
-	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
-	expect("A video", "Away", "A story")
+	l.post("/item/1/bookmark", url.Values{"value": {"0"}}) // A list holds it.
+	expect("A video", "A story", "Away")
 }
 
 func TestNestedListsAreMerged(t *testing.T) {

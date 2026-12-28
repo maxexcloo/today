@@ -21,9 +21,10 @@ person to host themselves.
   one, such as `/item?id=1`, `/r/name/top?t=week` and `/playlist?list=ID`, so you can swap the site's name for
   this one's. A thread that isn't held here links to the original.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
-  [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
-  and none of your lists hold it. Everything there includes every link in Karakeep, so one Today didn't add
-  stays until you delete it in Karakeep. Sort it, or any Karakeep list, by newest or oldest added, or by title.
+  [Karakeep](https://karakeep.app), and Bookmark is on for every link there, whether or not Today added it.
+  Turning it off deletes the link from Karakeep, but it stays on while one of your lists holds the link: use
+  Lists to take it out first. Unstarring an entry in Miniflux deletes only a bookmark Today added. Sort
+  Bookmarked, or any Karakeep list, by newest or oldest added, or by title.
 - **Add Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
