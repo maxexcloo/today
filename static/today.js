@@ -221,7 +221,7 @@ const choice = JSON.parse(sessionStorage.getItem("choice"));
 sessionStorage.removeItem("choice");
 if (choice?.path === location.pathname) {
   scrollTo(0, choice.top);
-  views.showPopover();
+  document.querySelector("[popovertarget=views]").click(); // Its button is what it opens beside.
   // The end of the zoom has no link.
   const link = links[choice.at].href
     ? links[choice.at]
