@@ -96,7 +96,7 @@
 {{define "save"}}
 <details>
   <summary>Save Link</summary>
-  <form method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required /><button>Save</button></form>
+  <form method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" size="40" required /><button>Save</button></form>
 </details>
 {{end}}
 
