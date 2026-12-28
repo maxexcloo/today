@@ -322,6 +322,14 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 	if v.Sub != "" && !slices.ContainsFunc(names, current) {
 		names = append(names, v.Sub)
 	}
+	visited, err := a.store.visited(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(names, func(x, y string) int {
+		x, y = strings.ToLower(x), strings.ToLower(y)
+		return cmp.Or(cmp.Compare(visited[y], visited[x]), cmp.Compare(x, y))
+	})
 	var subreddits []place
 	for _, name := range names {
 		subreddits = append(subreddits, place{option: option{"r/" + name, v.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
@@ -335,7 +343,6 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 		if s.Name == "reddit" {
 			p.Kind, p.Places = "Subreddits", subreddits
 		}
-		slices.SortStableFunc(p.Places, func(x, y place) int { return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label)) })
 		if n := len(sections); n == 0 || sections[n-1].Label != s.Section {
 			sections = append(sections, sideSection{Label: s.Section})
 		}
@@ -545,6 +552,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		v.Sort = ""
 	}
 	service := v.service()
+	a.visit(r, v.Sub)
 	places, err := a.places(r, v, sectionOf(v.Source), last)
 	if err != nil {
 		fail(w, err)

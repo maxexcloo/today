@@ -24,8 +24,9 @@ person to host themselves.
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   bookmark it, or left to mark it as read, which can be undone.
-- **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows from A to Z with
-  its unread posts. They fold away there, remembered on each device.
+- **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
+  posts. Those whose page or posts you opened most come first, going by visits and posts of the last 90 days, and
+  the rest are from A to Z. They fold away there, remembered on each device.
 - **More from Here:** a story's subreddit links to its page, and its site, channel or feed to a search for it.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
