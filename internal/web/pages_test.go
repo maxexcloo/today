@@ -86,10 +86,9 @@ func shownView(page string) string {
 }
 
 var (
-	pill    = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
-	marked  = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
-	sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue)">.*?</nav>`)
-	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|podcast|queue|reddit|youtube)"`)
+	pill   = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
+	marked = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
+	listed = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|podcast|queue|reddit|save|youtube)"`)
 )
 
 func TestAddressesShowTheirPages(t *testing.T) {
@@ -222,6 +221,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 	}
 	handler := l.Handler()
 	const news, media, both, queue = "feed hn reddit", "podcast youtube", "Media podcast youtube News feed hn reddit", "queue podcast youtube"
+	list := apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
 		"/front?day=2026-01-31":            {"News", news},
@@ -233,7 +233,10 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		"/item?id=7":                       {"News", news}, // A Saved Link
 		"/r/Example/comments/abc1/a_post/": {"News", news},
 		"/youtube":                         {"Media", media},
-		"/saved":                           {"Saved", both},
+		"/saved":                           {"Saved", "save"},
+		"/lists/" + list:                   {"Saved", "save"},
+		"/lists/" + list + "/rename":       {"Saved", "save"},
+		"/settings":                        {"", both},
 		"/queue":                           {"Queue", queue},
 		"/queue/youtube":                   {"Queue", queue},
 		"/queue/playlist":                  {"Queue", queue},

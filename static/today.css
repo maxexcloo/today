@@ -599,11 +599,6 @@ main > h2:first-child {
   opacity: 1;
 }
 
-/* The lists have a row of their own, above what can be done to the one shown. */
-.tools + .tools {
-  margin-top: 8px;
-}
-
 .row h1 {
   align-self: center;
   font-size: 18px;
@@ -613,9 +608,8 @@ main > h2:first-child {
   white-space: nowrap;
 }
 
-/* A nested list has no tab, so its name shows. A playlist's is in the sidebar. */
-.side:has([aria-current="page"]) + main .row h1,
-.tools:has([aria-current]) + .row h1 {
+/* A nested list isn't in the sidebar, so its name shows. The others' are there. */
+.side:has([aria-current="page"]) + main .row h1 {
   clip-path: inset(50%);
   position: absolute;
   width: 1px;

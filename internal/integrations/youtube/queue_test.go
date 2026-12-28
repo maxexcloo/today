@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -235,5 +236,101 @@ func TestFullPlaylistIsNotRetried(t *testing.T) {
 	send(false, 2)
 	if page := l.Page(path); strings.Contains(page, line) || !strings.Contains(page, "<article") {
 		t.Errorf("got %s", page)
+	}
+}
+
+func TestPlaylistsKeptApartFromQueue(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.YouTube.Others = []string{"mUSIC", "sleep"}
+	l.YouTube.Entries = map[string]string{"a": "song", "b": "both", "c": "both", "d": "video", "e": "nap", "f": "plain"}
+	l.YouTube.Holders = map[string]string{"a": "mUSIC", "b": "mUSIC", "c": "mine", "d": "mUSIC", "e": "sleep", "f": "mine"}
+	l.Sync(false)
+	expect := func(path string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, card := range strings.Split(l.Page(path), "<article")[1:] {
+			_, after, _ := strings.Cut(card, "i.ytimg.com/vi/")
+			id, _, _ := strings.Cut(after, "/")
+			got = append(got, id)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+	queue := func(want ...string) {
+		t.Helper()
+		expect("/queue", want...)
+		expect("/queue/youtube", want...)
+		side := apptest.Sidebar.FindString(l.Page("/queue"))
+		for _, count := range []string{"Everything</span> <small>", "YouTube</span> <small>"} {
+			if !strings.Contains(side, count+strconv.Itoa(len(want))+"<") {
+				t.Errorf("no %s%d in %s", count, len(want), side)
+			}
+		}
+		if !strings.Contains(side, "mUSIC <small>") || !strings.Contains(side, "sleep <small>") {
+			t.Errorf("a playlist is missing from %s", side)
+		}
+	}
+	music := l.ListOf("youtube", "mUSIC")
+	queue("both", "nap", "plain")
+	expect(music.Address(), "both", "song", "video")
+	l.Watch("2", "later") // It is in Music too.
+	queue("both", "nap", "plain", "video")
+	l.Watch("2", "")
+
+	// One moved to Music leaves at once, whether from another playlist or from Today.
+	l.Watch("2", "later")
+	form := url.Values{"to": {apptest.Itoa(music.ID)}, "source": {"youtube"}}
+	form.Set("from", apptest.Itoa(l.ListOf("youtube", "mine").ID))
+	form.Set("url", store.VideoURL("plain"))
+	l.Presses("/item/0/move", form)
+	form.Set("from", "0")
+	l.Presses("/item/2/move", form)
+	queue("both", "nap")
+	expect(music.Address(), "both", "plain", "song", "video")
+
+	apart := func(names ...string) {
+		t.Helper()
+		p, err := l.Store.Preferences(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.KeptApart = names
+		if err := l.Store.SavePreferences(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apart("music", "Sleep")
+	queue("both")
+	apart()
+	queue("both", "nap", "plain", "song", "video")
+}
+
+func TestMusicOpensInYouTubeMusic(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.YouTube.Others = []string{"music"}
+	l.YouTube.Entries = map[string]string{"a": "song", "b": "video", "c": "video"}
+	l.YouTube.Holders = map[string]string{"a": "music", "b": "music", "c": "mine"}
+	l.Sync(false)
+	const youtube, music = `href="https://www.youtube.com/watch?v=`, `href="https://music.youtube.com/watch?v=`
+	for _, view := range []string{"cards", "list", "thumbnails"} {
+		for path, want := range map[string][2]string{"/playlist?list=music": {music, youtube}, "/playlist?list=mine": {youtube, music}, "/queue": {youtube, music}, "/search?q=video": {youtube, music}, "/youtube": {youtube, music}} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "view-youtube", Value: view})
+			request.AddCookie(&http.Cookie{Name: "view-saved", Value: view})
+			response := httptest.NewRecorder()
+			l.Handler().ServeHTTP(response, request)
+			if page := response.Body.String(); !strings.Contains(page, want[0]+"video") || strings.Contains(page, want[1]) {
+				t.Errorf("%s as %s: got %s", path, view, page)
+			}
+		}
+	}
+	// An entry that isn't an item is still named, and kept, by YouTube's own address.
+	if page := l.Page("/playlist?list=music"); !strings.Contains(page, `name="url" value="`+store.VideoURL("song")+`"`) {
+		t.Errorf("got %s", page)
+	}
+	if got := l.Count(`SELECT (SELECT COUNT(*) FROM items WHERE url LIKE '%music.youtube%') + (SELECT COUNT(*) FROM entries WHERE url LIKE '%music.youtube%')`); got != 0 {
+		t.Errorf("stored %d addresses at YouTube Music", got)
 	}
 }

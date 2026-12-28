@@ -21,12 +21,24 @@ type card struct {
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
 	Kept   bool     // Whether its link is saved here or in Karakeep.
 	Moves  []choice // The lists it can move to.
+	Music  bool     // Whether it is a song, which opens in YouTube Music.
 	Number int
 }
 
 // Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
 // one once a button is pressed. Others are all of Hacker News's.
 func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" }
+
+// Link is where the card's title goes. Forms still name it by its own address.
+func (c card) Link() string {
+	if id := c.Video(); c.Music && id != "" {
+		return "https://music.youtube.com/watch?" + url.Values{"v": {id}}.Encode()
+	}
+	return c.URL
+}
+
+// Link is where the item's title goes.
+func (i story) Link() string { return i.URL }
 
 // Artwork is the address of an episode's show's square picture, or "".
 func (i story) Artwork() string {

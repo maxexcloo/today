@@ -13,7 +13,7 @@
 {{template "icons"}}
 <header>
   <a class="home" href="/">Today.</a>
-  {{/* A page of news, media or Queue has only that section. The rest have both news and media. */}}
+  {{/* A page of news, media, Saved or Queue has only that section. The rest have both news and media. */}}
   {{$section := ""}}{{if eq (len .Places) 1}}{{$section = (index .Places 0).Label}}{{end}}
   <nav class="pill" aria-label="Pages">
     <a href="/" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}</a>
@@ -36,9 +36,9 @@
 </header>
 <div class="page">
 <details class="side">
-  {{$current := "Sources"}}{{$source := ""}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (ne $section "Queue")}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
+  {{$current := "Sources"}}{{$source := ""}}{{if .Saved}}{{$current = "Saved"}}{{$source = "save"}}{{end}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (not (eq $section "Queue" "Saved"))}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
-  <nav aria-label="{{if .Queue}}Queue{{else}}Sources{{end}}">
+  <nav aria-label="{{if .Queue}}Queue{{else if .Saved}}Saved{{else}}Sources{{end}}">
     {{if $follows}}
       <div class="order" role="group" aria-label="Sort Subscriptions">{{range .Look.Side.Options}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{if eq .Label "liked"}}Most Liked{{else}}A–Z{{end}}</a>{{end}}</div>
     {{end}}
@@ -145,7 +145,7 @@
       <a href="{{local .Picture}}" target="_blank" rel="noopener noreferrer" aria-label="Open Picture"><img {{template "size" .Media}} src="{{local .Picture}}" alt="" loading="lazy" /></a>
     {{end}}
   {{else}}
-    <a class="youtube" href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="Play {{.Title}}" data-video="{{.Video}}">
+    <a class="youtube" href="{{.Link}}" target="_blank" rel="noopener noreferrer" aria-label="Play {{.Title}}" data-video="{{.Video}}">
       <img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />
       {{template "icon" "play"}}
     </a>

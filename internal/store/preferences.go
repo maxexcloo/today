@@ -16,7 +16,7 @@ type Preferences struct {
 	Briefing      bool     `json:"briefing"`       // Whether it writes the Daily Briefing.
 	BriefingHours []int    `json:"briefing_hours"` // When, in order. There is always one.
 	FollowsOrder  string   `json:"follows_order"`  // The sidebar's order on a device that hasn't chosen one: liked or title.
-	KeptApart     []string `json:"kept_apart"`     // The names of playlists that Queue is to leave out, such as Music.
+	KeptApart     []string `json:"kept_apart"`     // The names of playlists whose entries only their own pages in Queue show.
 }
 
 // Preferences that can't be kept.
@@ -27,15 +27,22 @@ var (
 
 const preferences = "preferences"
 
-// Preferences are those chosen, with the defaults for the rest.
+// MusicTitle is the name, in any case, of a playlist of songs.
+const MusicTitle = "Music"
+
+// Preferences are those chosen, with the defaults for the rest. No playlists are kept apart only when that was
+// saved as an empty list: null is from before Queue left any out.
 func (s *Store) Preferences(ctx context.Context) (Preferences, error) {
-	p := Preferences{Ranking: true, Briefing: true, BriefingHours: []int{5, 11, 17}, FollowsOrder: "liked"}
+	p := Preferences{Ranking: true, Briefing: true, BriefingHours: []int{5, 11, 17}, FollowsOrder: "liked", KeptApart: []string{MusicTitle}}
 	value, err := s.Setting(ctx, preferences)
 	if err != nil || value == "" {
 		return p, err
 	}
 	if err := json.Unmarshal([]byte(value), &p); err != nil {
 		return p, err
+	}
+	if p.KeptApart == nil {
+		p.KeptApart = []string{MusicTitle}
 	}
 	return p.tidy()
 }
@@ -62,7 +69,7 @@ func (p Preferences) tidy() (Preferences, error) {
 	if p.FollowsOrder != "liked" && p.FollowsOrder != "title" {
 		return p, ErrOrder
 	}
-	var apart []string
+	apart := []string{}
 	for _, name := range p.KeptApart {
 		if name = strings.TrimSpace(name); name != "" {
 			apart = append(apart, name)
