@@ -103,6 +103,10 @@ small {
   font-weight: 400;
 }
 
+time {
+  white-space: nowrap;
+}
+
 .meta b,
 .comment b {
   color: var(--text);
@@ -158,7 +162,8 @@ header {
   color: var(--muted);
 }
 
-.pill [aria-current] {
+.pill [aria-current],
+.round .on {
   background: var(--high);
   box-shadow: 0 1px 3px #00000044;
 }
@@ -171,6 +176,39 @@ svg {
   stroke-linejoin: round;
   stroke-width: 2;
   width: 20px;
+}
+
+/* The drawings that icons are made from. */
+.icons {
+  display: none;
+}
+
+/* Icons the size of the words beside them. */
+.actions svg,
+.details svg,
+.manage svg,
+.managed svg,
+.side svg,
+.briefing svg,
+.mark {
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
+
+/* What is on is filled in, with any marks inside it cut out. */
+[aria-pressed="true"] svg {
+  --cut: var(--card);
+  fill: currentColor;
+}
+
+.line [aria-pressed="true"] svg,
+.story [aria-pressed="true"] svg {
+  --cut: var(--page);
+}
+
+.inner {
+  stroke: var(--cut, currentColor);
 }
 
 @media (pointer: coarse), (max-width: 800px) {
@@ -195,13 +233,15 @@ svg {
   border-radius: 5px;
   max-height: calc(100vh - 80px);
   overflow: auto;
+  overscroll-behavior: contain;
   position: sticky;
+  scrollbar-width: thin;
   top: 66px;
 }
 
 .side a,
 .side summary {
-  align-items: baseline;
+  align-items: center;
   border-radius: 5px;
   cursor: pointer;
   display: flex;
@@ -215,6 +255,12 @@ svg {
   font-weight: 600;
 }
 
+.side span {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
 .side nav {
   padding: 8px;
 }
@@ -224,51 +270,54 @@ svg {
   font-weight: 600;
 }
 
+/* A source's row stays in sight while its list scrolls under it, to go back to or close. */
 .source {
-  position: relative;
+  --row: 34px;
 }
 
 .source > a {
-  padding-right: 40px;
+  height: var(--row);
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
-/* The arrow sits beside the source's name rather than in its link. */
+.source > a:not([aria-current]) {
+  background: var(--raised);
+}
+
+/* The arrow lies over its source's row, beside the count rather than in the link. */
 .source summary {
-  align-items: center;
-  color: var(--muted);
-  height: 33px;
+  height: var(--row);
   justify-content: center;
+  margin: calc(-1 * var(--row)) 40px 0 auto;
   padding: 0;
-  position: absolute;
-  right: 0;
+  position: sticky;
   top: 0;
-  width: 36px;
+  width: var(--row);
+  z-index: 1;
 }
 
 .source summary:hover {
-  color: var(--text);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .source summary svg {
-  height: 16px;
-  width: 16px;
+  height: 20px;
+  width: 20px;
 }
 
-.source [open] svg {
+[open] > summary > svg {
   rotate: 90deg;
 }
 
-/* Long lists scroll, leaving every source in reach. */
 .places {
   font-size: 14px;
-  max-height: 45vh;
-  overflow: auto;
-  position: relative;
-  scrollbar-width: thin;
 }
 
+/* The names line up with their source's. */
 .places a {
-  padding-left: 24px;
+  padding-left: 36px;
 }
 
 /* A closed list still shows the current one, after it. */
@@ -285,6 +334,22 @@ svg {
 
     .side > summary {
       display: none;
+    }
+
+    /* Rows fade out at the bottom while there are more. */
+    .side nav {
+      padding-bottom: 0;
+    }
+
+    .side nav::after {
+      background: linear-gradient(transparent, var(--raised));
+      bottom: 0;
+      content: "";
+      display: block;
+      height: 20px;
+      pointer-events: none;
+      position: sticky;
+      z-index: 1;
     }
   }
 }
@@ -337,12 +402,10 @@ main > h2:first-child {
   overflow: hidden;
 }
 
-/* More than fit, such as many lists, scroll sideways in one row. */
+/* Many lists wrap, so that none are out of sight. Phones keep them to one row that scrolls. */
 @media (min-width: 801px) {
   .choices {
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: thin;
+    flex-wrap: wrap;
   }
 }
 
@@ -352,6 +415,13 @@ main > h2:first-child {
   outline-offset: -3px;
   padding: 6px 11px;
   white-space: nowrap;
+}
+
+.manage > button {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  position: relative;
 }
 
 .choices a:hover,
@@ -407,44 +477,24 @@ main > h2:first-child {
   opacity: 1;
 }
 
-/* The lists give way to the rest. */
-.row {
-  flex-wrap: nowrap;
-}
-
-.row > div {
-  flex: none;
+/* The lists have a row of their own, above what can be done to the one shown. */
+.tools + .tools {
+  margin-top: 8px;
 }
 
 .row h1 {
   align-self: center;
   font-size: 18px;
   margin: 0;
-}
-
-/* A nested list has no tab, so its name shows. */
-.row nav + h1 {
-  flex: none;
-  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.row nav:has([aria-current]) + h1 {
+/* A nested list has no tab, so its name shows. */
+.tools:has([aria-current]) + .row h1 {
   clip-path: inset(50%);
   position: absolute;
-}
-
-/* With little room beside the sidebar, the lists have a line of their own. */
-@media (min-width: 801px) and (max-width: 1100px) {
-  .row {
-    flex-wrap: wrap;
-  }
-
-  .row nav {
-    flex: none;
-  }
 }
 
 .manage {
@@ -502,8 +552,37 @@ main > h2:first-child {
   margin-top: 3px;
 }
 
+.mark {
+  color: var(--text);
+}
+
+.read .mark {
+  color: var(--muted);
+}
+
+.meta .mark {
+  height: 15px;
+  margin-right: 2px;
+  vertical-align: -3px;
+  width: 15px;
+}
+
+/* The icon and name stay together when they don't fit after the title. */
+.line small {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.line .mark {
+  align-self: center;
+  height: 14px;
+  width: 14px;
+}
+
 .briefing + .empty,
 .tools + article,
+.tools + form,
 .tools + .empty {
   margin-top: 14px;
 }
@@ -544,11 +623,25 @@ main > h2:first-child {
   margin-top: 14px;
 }
 
+.briefing summary,
+.briefing li a {
+  display: flex;
+  gap: 10px;
+  padding: 5px 12px;
+}
+
 .briefing summary {
+  align-items: center;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
-  padding: 8px 12px;
+  padding-bottom: 8px;
+  padding-top: 8px;
+}
+
+/* An icon as tall as a line of text stays beside the first when there are more. */
+.briefing li svg {
+  height: 1.4em;
 }
 
 .briefing ul {
@@ -558,9 +651,7 @@ main > h2:first-child {
 }
 
 .briefing li a {
-  display: block;
   outline-offset: -2px;
-  padding: 4px 12px;
 }
 
 .list .briefing li {
@@ -663,10 +754,6 @@ main > h2:first-child {
   gap: 6px;
 }
 
-.card .buttons {
-  grid-column: 1;
-}
-
 .buttons a,
 .buttons button {
   background: var(--raised);
@@ -685,11 +772,58 @@ main > h2:first-child {
   color: var(--text);
 }
 
-.buttons .on,
-.buttons [aria-pressed="true"] {
+.buttons .on {
   background: var(--fill);
   border-color: var(--fill);
   color: #ffffff;
+}
+
+/* A story's buttons, the first icon lined up with its title. */
+.actions,
+.actions form {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.actions {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0 -7px -4px;
+}
+
+.card .actions {
+  grid-column: 1;
+}
+
+.actions a,
+.actions button {
+  align-items: center;
+  border-radius: 5px;
+  color: var(--muted);
+  display: flex;
+  gap: 5px;
+  padding: 4px 7px;
+  position: relative;
+  text-decoration: none;
+}
+
+.actions a:hover,
+.actions button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.actions [aria-pressed="true"],
+.actions [aria-pressed="true"]:hover {
+  color: var(--accent);
+}
+
+/* With less room the icons stand alone, with their names left to screen readers and tooltips. */
+@media (max-width: 960px) {
+  .actions span {
+    clip-path: inset(50%);
+    position: absolute;
+  }
 }
 
 .menu,
@@ -714,7 +848,7 @@ main > h2:first-child {
 }
 
 .managed li {
-  align-items: baseline;
+  align-items: stretch;
   display: flex;
 }
 
@@ -730,6 +864,12 @@ main > h2:first-child {
 
 .managed a + a {
   color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.managed a + a:hover {
+  color: var(--text);
 }
 
 .popup h2 {
@@ -828,11 +968,15 @@ main > h2:first-child {
 
 .line .votes button {
   color: var(--muted);
-  display: block;
-  font-size: 11px;
+  display: grid;
   height: 18px;
-  overflow: hidden;
+  place-items: center;
   width: 100%;
+}
+
+.line .votes svg {
+  height: 12px;
+  width: 12px;
 }
 
 /* The arrows' names are left to screen readers. */
@@ -856,11 +1000,27 @@ main > h2:first-child {
 .details button + button::before {
   color: var(--muted);
   content: "|";
-  display: inline-block;
   padding: 0 5px;
 }
 
+/* Links stay words here. An icon joins one only while it is on. */
+.details button {
+  align-items: center;
+  display: inline-flex;
+}
+
+.details [aria-pressed="true"] svg {
+  height: 12px;
+  margin-right: 3px;
+  width: 12px;
+}
+
+.details :not([aria-pressed="true"]) > svg {
+  display: none;
+}
+
 .line [aria-pressed="true"],
+.line .votes [aria-pressed="true"],
 .line .votes button:hover {
   color: var(--accent);
 }
@@ -987,13 +1147,18 @@ pre {
     padding-top: 12px;
   }
 
-  .source > a {
-    padding-right: 54px;
+  .side {
+    overflow: visible;
   }
 
+  .source {
+    --row: 44px;
+  }
+
+  /* Below the header, which stays too. */
+  .source > a,
   .source summary {
-    height: 45px;
-    width: 50px;
+    top: 60px;
   }
 
   /* One row that scrolls sideways, so the filters don't push the posts down. */
@@ -1006,9 +1171,36 @@ pre {
     flex: none;
   }
 
-  /* Out of sight after the lists. */
-  .row nav + h1 {
-    order: -1;
+  .row {
+    flex-wrap: wrap;
+  }
+
+  /* The sorting scrolls where it must, leaving the rest in reach. */
+  .row > .choices {
+    flex: 1 1 0;
+    max-width: max-content;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .row h1 {
+    flex-basis: 100%;
+  }
+
+  .manage {
+    gap: 6px;
+  }
+
+  .manage > button {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+    height: 46px;
+  }
+
+  .manage span {
+    clip-path: inset(50%);
+    position: absolute;
   }
 
   .choices,
@@ -1022,6 +1214,12 @@ pre {
     padding-right: 9px;
   }
 
+  /* Narrower, so that one more shows in part when they don't all fit. */
+  .row > .choices a {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+
   .picture {
     align-self: start;
     grid-row: 1;
@@ -1029,8 +1227,33 @@ pre {
     width: 88px;
   }
 
-  .card .buttons {
+  .card .actions {
     grid-column: 1 / -1;
+  }
+
+  .actions {
+    margin: 0 -11px -9px -13px;
+  }
+
+  .story .actions {
+    margin-right: -6px;
+  }
+
+  .actions a,
+  .actions button {
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .actions .comments {
+    padding: 0 10px;
+  }
+
+  .actions svg {
+    height: 18px;
+    width: 18px;
   }
 
   .buttons a,
@@ -1039,30 +1262,7 @@ pre {
     font-size: 13px;
     min-height: 44px;
     min-width: 44px;
-    padding: 0 4px;
-  }
-
-  .buttons,
-  .buttons form {
-    gap: 4px;
-  }
-
-  /* All of a video's buttons fit in one row. */
-  @media (max-width: 380px) {
-    .buttons a,
-    .buttons button {
-      font-size: 12px;
-      padding: 0 2px;
-    }
-
-    .buttons,
-    .buttons form {
-      gap: 3px;
-    }
-
-    .buttons .ed {
-      display: none;
-    }
+    padding: 0 12px;
   }
 
   .briefing summary {
@@ -1071,8 +1271,9 @@ pre {
   }
 
   .briefing li a {
-    align-content: center;
     min-height: 44px;
+    padding-bottom: 8px;
+    padding-top: 8px;
   }
 
   .menu button {
@@ -1081,14 +1282,9 @@ pre {
 
   .managed a,
   .managed small {
+    min-width: 44px;
     padding-bottom: 12px;
     padding-top: 12px;
-  }
-
-  /* Only the arrows fit beside a video's other buttons. */
-  .buttons .votes span {
-    clip-path: inset(50%);
-    position: absolute;
   }
 
   .silent a {
@@ -1097,33 +1293,59 @@ pre {
   }
 
   .line {
-    grid-template-columns: 1.8em 36px minmax(0, 1fr);
+    gap: 0;
+    grid-template-columns: 1.6em 44px minmax(0, 1fr);
   }
 
   .line .votes button {
-    font-size: 16px;
-    height: 36px;
+    height: 44px;
+  }
+
+  .line .votes svg {
+    height: 16px;
+    width: 16px;
   }
 
   .details {
     font-size: 13px;
   }
 
-  .details a,
-  .details button {
-    display: inline-block;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 12px 0;
+  /* Filled in already, so the shorter word leaves room for a video's other links. */
+  .details .ed {
+    display: none;
   }
 
-  /* The buttons have a row of their own. */
+  /* The links have a row of their own, evenly spaced and lined up with the title. */
   .details > span {
     flex-basis: 100%;
   }
 
-  .details > span + *::before {
-    display: none;
+  .details > * + *::before,
+  .details button + button::before {
+    content: none;
+  }
+
+  .details a,
+  .details button {
+    align-items: center;
+    background: linear-gradient(var(--muted), var(--muted)) no-repeat left / 1px 12px;
+    display: inline-flex;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 6px;
+  }
+
+  .details > span a,
+  .details > span + a,
+  .details > span + form button:first-of-type {
+    background: none;
+    justify-content: start;
+    padding-left: 0;
+  }
+
+  .details .comments {
+    gap: 4px;
   }
 
   .comment summary {

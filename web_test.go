@@ -162,3 +162,24 @@ func TestFormsReturnToTheirPage(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryIconIsDrawn(t *testing.T) {
+	l, get := testAddresses(t)
+	if err := l.app.store.save(t.Context(),
+		item{Source: "feed", ExternalID: "f", Title: "An entry", URL: "https://feed.example/one", At: time.Now()},
+		item{Source: "link", ExternalID: "l", Title: "A saved link", URL: "https://link.example/one", At: time.Now()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/", "/reddit", "/youtube", "/feeds", "/bookmarked", "/later", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
+		_, _, page := get(path)
+		for _, used := range regexp.MustCompile(`<use href="#([^"]*)"`).FindAllStringSubmatch(page, -1) {
+			if !strings.Contains(page, `<symbol id="`+used[1]+`"`) {
+				t.Errorf("%s uses %q, which isn't drawn", path, used[1])
+			}
+		}
+		if strings.Contains(page, "<title></title>") {
+			t.Errorf("%s has a source icon without a name", path)
+		}
+	}
+}

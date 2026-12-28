@@ -22,7 +22,7 @@ const font = "inter-4.1.woff2"
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "karakeep": func() bool { return false }, "local": local, "plural": plural}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "karakeep": func() bool { return false }, "local": local, "plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	a.pages = template.Must(pages.Clone()).Funcs(template.FuncMap{"karakeep": func() bool { return a.karakeep != nil }})
@@ -253,7 +253,7 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// places are the sidebar's sources, with unread counts for the two days up to last.
+// places are the sidebar's sources, Reddit last as its list runs on, with unread counts for the two days up to last.
 func (a *app) places(r *http.Request, v view, last time.Time) ([]place, error) {
 	tallies, err := a.store.tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
@@ -283,7 +283,7 @@ func (a *app) places(r *http.Request, v view, last time.Time) ([]place, error) {
 		subreddits = append(subreddits, place{option: option{"r/" + name, v.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
 	}
 	var places []place
-	for _, source := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
+	for _, source := range [][2]string{{"Hacker News", "hn"}, {"YouTube", "youtube"}, {"Feeds", "feed"}, {"Reddit", "reddit"}} {
 		if source[1] == "feed" && a.miniflux == nil {
 			continue
 		}
@@ -868,6 +868,17 @@ func (i item) Thread() string {
 	return ""
 }
 
+// sourceNames are what the source icons are called.
+var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "reddit": "Reddit", "youtube": "YouTube"}
+
+// Kind is the source whose icon the item has. A Karakeep entry that isn't an item came from no feed.
+func (i item) Kind() string {
+	if i.Source == "feed" && i.ID == 0 {
+		return "link"
+	}
+	return i.Source
+}
+
 // Headline is the item's title as shown here, without the site's name after a saved thread's.
 func (i item) Headline() string {
 	if i.Source != "hn" && i.Thread() != "" {
@@ -931,11 +942,15 @@ func plural(n int, unit string) string {
 	if n != 1 {
 		unit += "s"
 	}
+	return thousands(n) + " " + unit
+}
+
+func thousands(n int) string {
 	digits := strconv.Itoa(n)
 	for i := len(digits) - 3; i > 0 && digits[i-1] != '-'; i -= 3 {
 		digits = digits[:i] + "," + digits[i:]
 	}
-	return digits + " " + unit
+	return digits
 }
 
 func domain(address string) string {

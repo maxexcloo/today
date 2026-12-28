@@ -5,9 +5,9 @@
       {{template "meta" .}}
       <h1><a href="{{or $.Thread.Link .URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a></h1>
       {{if .Large}}{{template "media" .}}{{end}}
-      <div class="buttons">
+      <div class="actions">
         {{template "votes" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}
-        {{with or .DiscussionURL (and .Thread .URL)}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Original Thread</a>{{end}}
+        {{with or .DiscussionURL (and .Thread .URL)}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" title="Original Thread">{{template "icon" "external"}}<span>Original Thread</span></a>{{end}}
       </div>
       {{template "menu" .}}
     </article>

@@ -67,7 +67,7 @@ func TestBriefing(t *testing.T) {
 	if err != nil || !slices.Equal(made.Points, []point{{29, "Two <b>bold</b> lines."}, {1, "A feed's."}}) {
 		t.Errorf("got %+v, %v", made, err)
 	}
-	if page := get("/"); !strings.Contains(page, "Two &lt;b&gt;bold&lt;/b&gt; lines.") || !strings.Contains(page, `<a class="title" href="/item?id=28" title="A story"`) {
+	if page := get("/"); !strings.Contains(page, "Two &lt;b&gt;bold&lt;/b&gt; lines.") || !strings.Contains(page, `<a class="title" href="/item?id=28" target="_blank"`) {
 		t.Error("the page lacks the briefing or its link")
 	}
 	for path, want := range map[string]bool{
