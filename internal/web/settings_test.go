@@ -45,7 +45,7 @@ func TestSettingsListsEveryIntegration(t *testing.T) {
 	bare, whole := apptest.New(t), apptest.WithPodcasts(t)
 	whole.App.PocketCasts.Note(10*time.Minute, errors.New("a made-up failure"))
 	names, cards := serviceCards(bare.Page("/settings"))
-	if want := []string{"AI", "Hacker News", "Karakeep", "Miniflux", "Pocket Casts", "Reddit", "YouTube"}; !slices.Equal(names, want) {
+	if want := []string{"AI", "BookOrbit", "Hacker News", "Karakeep", "Miniflux", "Pocket Casts", "Reddit", "YouTube"}; !slices.Equal(names, want) {
 		t.Errorf("got %q", names)
 	}
 	_, connected := serviceCards(whole.Page("/settings"))
@@ -54,6 +54,7 @@ func TestSettingsListsEveryIntegration(t *testing.T) {
 		has, lacks []string
 	}{
 		{cards["AI"], []string{">Not Configured<", "<code>OPENAI_BASE_URL</code>"}, []string{"<button", "Synced"}},
+		{cards["BookOrbit"], []string{">Not Configured<", "<code>BOOKORBIT_URL</code>, <code>BOOKORBIT_PUBLIC_URL</code>, <code>BOOKORBIT_API_KEY</code>"}, []string{"<button", "Synced"}},
 		{cards["YouTube"], []string{">Not Configured<", "<code>GOOGLE_CLIENT_ID</code>"}, []string{"<button"}},
 		{cards["Hacker News"], []string{">Active<", "#icon-hn", "Not Yet Synced", "Sync Now"}, []string{"Disconnect", "Next Sync"}},
 		{cards["Pocket Casts"], []string{">Not Connected<", `action="/podcasts/connect"`, "Connect Pocket Casts"}, []string{"Sync Now", "Disconnect"}},

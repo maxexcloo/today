@@ -40,12 +40,40 @@ func (c card) Link() string {
 // Link is where the item's title goes.
 func (i story) Link() string { return i.URL }
 
-// Artwork is the address of an episode's show's square picture, or "".
+// Artwork is the address of a book's cover or an episode's show's square picture, or "".
 func (i story) Artwork() string {
+	if i.Source == "book" {
+		return i.Picture
+	}
 	if i.Show == "" {
 		return ""
 	}
 	return "https://static.pocketcasts.com/discover/images/webp/480/" + i.Show + ".webp"
+}
+
+// Reading is a book's status and how far the reader is in it, such as Reading · 42%, or "" when neither says much.
+func (i story) Reading() string {
+	var parts []string
+	begun := false // Whether how far they are is worth showing.
+	switch i.BookStatus {
+	case "", "unread":
+		begun = true
+	case store.WantToRead:
+		parts = append(parts, "Want to Read")
+	case "completed", "finished", "read":
+		parts = append(parts, "Finished")
+	default:
+		begun = true
+		var words []string
+		for _, word := range strings.FieldsFunc(i.BookStatus, func(r rune) bool { return r == '_' || r == ' ' }) {
+			words = append(words, capital(word))
+		}
+		parts = append(parts, strings.Join(words, " "))
+	}
+	if begun && i.BookProgress > 0 {
+		parts = append(parts, strconv.Itoa(i.BookProgress)+"%")
+	}
+	return strings.Join(parts, " · ")
 }
 
 // Duration is an episode's length in hours and minutes, or "" when it isn't known.
@@ -128,7 +156,7 @@ func (i story) Origin() string {
 }
 
 // sourceNames are what the source icons are called.
-var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "youtube": "YouTube"}
+var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "youtube": "YouTube"}
 
 // choice is a list in an item's menu.
 type choice struct {

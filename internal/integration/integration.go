@@ -18,6 +18,7 @@ const (
 	YouTube     = "youtube"
 
 	AI         = "ai"
+	BookOrbit  = "book"
 	HackerNews = "hn"
 	Miniflux   = "miniflux"
 	Reddit     = "reddit"

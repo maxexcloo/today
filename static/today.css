@@ -1010,7 +1010,7 @@ main > h2:first-child {
   width: 100%;
 }
 
-/* An episode's show has a square picture, which is shown whole beside the wide ones. */
+/* A show's picture is square and a book's cover is tall. Both are shown whole beside the wide ones. */
 .still .artwork {
   object-fit: contain;
 }
@@ -1056,6 +1056,15 @@ main > h2:first-child {
 .picture.artwork {
   justify-self: end;
   width: 60px;
+}
+
+/* A book's cover is tall, or square for an audiobook. */
+.picture.cover {
+  height: 90px;
+}
+
+.picture.cover img {
+  object-fit: contain;
 }
 
 .picture img {
@@ -1781,6 +1790,10 @@ pre {
 
   .picture.artwork {
     width: 62px;
+  }
+
+  .picture.cover {
+    height: 93px;
   }
 
   .card .actions {

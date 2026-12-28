@@ -70,7 +70,7 @@
     {{template "meta" .}}
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
   </div>
-  {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" /></a>{{else}}{{with .Picture}}<a class="picture" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
+  {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork{{if eq .Source "book"}} cover{{end}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" /></a>{{else}}{{with .Picture}}<a class="picture" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
@@ -83,7 +83,7 @@
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with or .Duration .Reading}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>

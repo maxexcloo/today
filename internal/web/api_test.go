@@ -368,6 +368,7 @@ func withSecrets(t *testing.T) (l *apptest.Test, asked *int) {
 	}))
 	t.Cleanup(service.Close)
 	l.YouTubeAPI = service.URL
+	l.Config.BookOrbit = config.BookOrbit{URL: service.URL, PublicURL: service.URL, Key: "hidden-bookorbit"}
 	l.Config.Google = config.Google{ID: "hidden-id", Secret: "hidden-secret"}
 	l.Config.Karakeep = config.Service{URL: service.URL, Key: "hidden-karakeep"}
 	l.Config.Miniflux = config.Service{URL: service.URL, Key: "hidden-miniflux"}
@@ -381,6 +382,7 @@ func withSecrets(t *testing.T) (l *apptest.Test, asked *int) {
 	}
 	brief(t, l, time.Now())
 	refused := &integration.StatusError{Code: http.StatusForbidden, Message: "hidden-message", Body: []byte("hidden-body")}
+	l.App.BookOrbit.Note(time.Hour, refused)
 	l.App.Karakeep.Note(time.Hour, refused)
 	l.App.YouTube.Note(time.Hour, refused)
 	l.App.PocketCasts.Note(time.Hour, refused)

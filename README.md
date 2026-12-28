@@ -1,10 +1,10 @@
 # Today
 
-A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts and any other feed, for one
+A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts, BookOrbit and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and Podcasts and YouTube are under Media, so videos
-  and episodes don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and Books, Podcasts and YouTube are under Media, so videos,
+  episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
@@ -18,9 +18,9 @@ person to host themselves.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
-  like Redlib's, and YouTube, Podcasts, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, and YouTube, Podcasts, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
-  Hacker News, for Reddit, for YouTube with Queue, for Podcasts and for the rest.
+  Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
@@ -33,6 +33,8 @@ person to host themselves.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
   artwork and how long each episode is. An episode opens in Pocket Casts. Its Queue, Played and Like buttons are
   your Up Next, what you have played and your stars there.
+- **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
+  [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
@@ -61,7 +63,7 @@ person to host themselves.
   a thread saved in Karakeep itself open here too.
 - **Queue:** videos you queue go to a private YouTube playlist called Today, and
   leave it once watched. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
-  sidebar there has Everything, then Pocket Casts with Up Next and your playlists there, and YouTube with the Today
+  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next and your playlists there, and YouTube with the Today
   playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
@@ -96,19 +98,21 @@ person to host themselves.
 Run `ghcr.io/maxexcloo/today` with a volume it can write to as user 568, **behind
 something that signs people in**: the app has no sign-in of its own.
 
-| Variable                                   | Purpose                                                                 |
-| ------------------------------------------ | ----------------------------------------------------------------------- |
-| `DATA_DIR`                                 | Where the database lives                                                |
-| `REDLIB_URL`                               | [Redlib](https://github.com/redlib-org/redlib), as the app reaches it   |
-| `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                           |
-| `KARAKEEP_URL`, `KARAKEEP_API_KEY`         | Optional: [Karakeep](https://karakeep.app) 0.31 or later, for bookmarks |
-| `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                               |
-| `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries           |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                        |
-| `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                          |
-| `PORT`                                     | Defaults to 8080                                                        |
-| `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                   |
+| Variable                                   | Purpose                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `DATA_DIR`                                 | Where the database lives                                                                                      |
+| `REDLIB_URL`                               | [Redlib](https://github.com/redlib-org/redlib), as the app reaches it                                         |
+| `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                                                                 |
+| `BOOKORBIT_URL`, `BOOKORBIT_API_KEY`       | Optional: [BookOrbit](https://github.com/bookorbit/bookorbit) 3.14 or later, for books, as the app reaches it |
+| `BOOKORBIT_PUBLIC_URL`                     | BookOrbit, as your browser reaches it, needed with `BOOKORBIT_URL`                                            |
+| `KARAKEEP_URL`, `KARAKEEP_API_KEY`         | Optional: [Karakeep](https://karakeep.app) 0.31 or later, for bookmarks                                       |
+| `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds                                       |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                                                                     |
+| `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries                                                 |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                                                              |
+| `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                                                                |
+| `PORT`                                     | Defaults to 8080                                                                                              |
+| `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                                                         |
 
 Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`, and their
 pictures and videos are passed on from Redlib, so browsers needn't reach it for them. Reddit
@@ -139,6 +143,16 @@ last day that you haven't touched and will probably like.
 
 An API key with limited scopes needs to read and write both bookmarks and lists. Changes made in
 Karakeep, including deleted bookmarks, show up within five minutes.
+
+### BookOrbit
+
+A read-only API key is enough, as nothing is sent there: what you press here on a book stays here. Books are read every
+30 minutes: all those you are reading, rereading or want to read, and the last 50 added. Covers are passed on from
+BookOrbit, so your browser never has the key. The AI model isn't sent your books, and they aren't ranked.
+
+A book leaves Queue once BookOrbit no longer lists it as being read or to read. An error or an empty answer changes
+nothing, so the last book in Queue can stay after you finish it, until you choose another there, unless it is among
+the last 50 added.
 
 ### Miniflux
 
@@ -199,9 +213,9 @@ past the one in front of the app.
 | Address             | Gives                                                                                                                                                                                                   |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/briefing` | `generated_at`, `briefing`, `top` unread items of today and yesterday, best first, `counts` of what is unread, saved and in Queue, and the `status` of each service. `limit` is for `top`: 10, up to 50 |
-| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube` or `podcast`, and `limit` 50, up to 100                                                                                      |
+| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube`, `podcast` or, with BookOrbit, `book`, and `limit` 50, up to 100                                                             |
 | `GET /api/saved`    | Karakeep's top `lists` and the `items` saved, or those in the `list` with an ID. `limit` is 50, up to 100                                                                                               |
-| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                           |
+| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `book`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                   |
 
 ```json
 {
@@ -251,7 +265,7 @@ past the one in front of the app.
 }
 ```
 
-Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's
+With BookOrbit, `by_source` and `queue` also count each `book`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's
 seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
 off. An error is `{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
 without Karakeep, and 405 for anything but `GET`.

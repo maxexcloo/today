@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+-- What else is known of the books among the items: BookOrbit's name for their status and how far the reader is,
+-- from 0 to 100.
+CREATE TABLE IF NOT EXISTS books (item_id INTEGER PRIMARY KEY, status TEXT NOT NULL, progress INTEGER NOT NULL) STRICT;
 -- Created is 1 for a bookmark added to Karakeep from here, and 2 for another that the reader pressed
 -- off here, until it is deleted there. Wanting one again must end a 2, so that only a press deletes it.
 CREATE TABLE IF NOT EXISTS bookmarks (
