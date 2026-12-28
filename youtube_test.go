@@ -54,7 +54,7 @@ func TestLaterCarriesOnAfterARefusedVideo(t *testing.T) {
 	if len(l.youtube.entries) != 1 {
 		t.Errorf("got %v", l.youtube.entries)
 	}
-	if page := l.page("/?source=later"); !strings.Contains(page, "refused to add to the playlist: A video<") || strings.Count(page, "<article") != 2 {
+	if page := l.page("/later"); !strings.Contains(page, "refused to add to the playlist: A video<") || strings.Count(page, "<article") != 2 {
 		t.Errorf("got %s", page)
 	}
 
@@ -63,7 +63,7 @@ func TestLaterCarriesOnAfterARefusedVideo(t *testing.T) {
 	l.syncLater(false, 2)
 	l.later("2", "later")
 	l.syncLater(false, 3)
-	if page := l.page("/?source=later"); len(l.youtube.entries) != 2 || strings.Contains(page, "refused") {
+	if page := l.page("/later"); len(l.youtube.entries) != 2 || strings.Contains(page, "refused") {
 		t.Errorf("got %v and %s", l.youtube.entries, page)
 	}
 }
@@ -85,7 +85,7 @@ func TestLaterFullPlaylist(t *testing.T) {
 	l.later("3", "later")
 	l.syncLater(false, 4)
 	l.syncLater(false, 4)
-	if page := l.page("/?source=later"); !strings.Contains(page, "playlist is full, so these were not added: An older video<") {
+	if page := l.page("/later"); !strings.Contains(page, "playlist is full, so these were not added: An older video<") {
 		t.Errorf("got %s", page)
 	}
 }
@@ -100,7 +100,7 @@ func TestLaterWaitsForItsPlaylistAndTheAllowance(t *testing.T) {
 	l.syncLater(true, 2)
 	l.youtube.refuses = nil
 	l.syncLater(false, 4)
-	if page := l.page("/?source=later"); len(l.youtube.entries) != 2 || strings.Contains(page, "not added") || strings.Contains(page, "refused") {
+	if page := l.page("/later"); len(l.youtube.entries) != 2 || strings.Contains(page, "not added") || strings.Contains(page, "refused") {
 		t.Errorf("got %v and %s", l.youtube.entries, page)
 	}
 }
@@ -125,7 +125,7 @@ func TestFullPlaylistIsNotRetried(t *testing.T) {
 	send(false, 1)
 	send(false, 1)
 	const line = "playlist is full, so these were not added: A video<"
-	path := "/?list=" + itoa(lists[0].ID)
+	path := lists[0].address()
 	if page := l.page(path); !strings.Contains(page, line) || strings.Contains(page, "<article") {
 		t.Errorf("got %s", page)
 	}

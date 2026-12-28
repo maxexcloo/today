@@ -56,6 +56,14 @@ type list struct {
 // Name is the list's title after those of the lists it is nested in.
 func (l list) Name() string { return l.Parents + l.Title }
 
+// address is the list's page: YouTube's own address for a playlist, once it is there.
+func (l list) address() string {
+	if l.Service == "youtube" && l.Remote != "" {
+		return "/playlist?" + url.Values{"list": {l.Remote}}.Encode()
+	}
+	return "/lists/" + itoa(l.ID)
+}
+
 // entry is a story or video in a list.
 type entry struct {
 	Key     string // Its ID in the list.
@@ -495,11 +503,7 @@ func (a *app) editList(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	back := "/?list=" + itoa(l.ID)
-	if sort := cameFrom(r).Query().Get("sort"); sort != "" {
-		back += "&" + url.Values{"sort": {sort}}.Encode()
-	}
-	http.Redirect(w, r, back, http.StatusSeeOther)
+	http.Redirect(w, r, view{List: &l, Sort: cameFrom(r).Query().Get("sort")}.address(), http.StatusSeeOther)
 }
 
 func (a *app) createList(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +525,7 @@ func (a *app) createList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.syncSoon(service)
-	http.Redirect(w, r, "/?list="+itoa(id), http.StatusSeeOther)
+	http.Redirect(w, r, list{ID: id}.address(), http.StatusSeeOther)
 }
 
 // listTitle is the title posted, if both services accept it.

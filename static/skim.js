@@ -77,7 +77,7 @@ const shortcuts = {
   j: ["Next Story", () => move(1)],
   k: ["Previous Story", () => move(-1)],
   o: ["Open Story", press(titles)],
-  c: ["Open Comments", press('a[href^="/item/"], .comments')],
+  c: ["Open Comments", press(".comments")],
   l: ["Like", press('.votes [data-on="1"]')],
   d: ["Dislike", press('.votes [data-on="-1"]')],
   b: ["Bookmark", press('[action$="/bookmark"] button, [action="/save"] button')],

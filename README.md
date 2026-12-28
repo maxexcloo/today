@@ -17,6 +17,9 @@ person to host themselves.
   its unread posts. Reddit and YouTube's playlists fold away there, remembered on each device.
 - **More from Here:** a story's subreddit links to its page, and its site, channel or feed to a search for it.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
+- **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
+  one, such as `/item?id=1`, `/r/name/top?t=week` and `/playlist?list=ID`, so you can swap the site's name for
+  this one's. A thread that isn't held here links to the original.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
   and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not

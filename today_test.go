@@ -348,11 +348,11 @@ func TestLayoutIsRemembered(t *testing.T) {
 	}
 	handler := (&app{store: store}).handler()
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?day=2026-01-31&source=reddit&view=list", nil))
-	if location := response.Header().Get("Location"); location != "/?day=2026-01-31&source=reddit" {
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/reddit?day=2026-01-31&view=list", nil))
+	if location := response.Header().Get("Location"); location != "/reddit?day=2026-01-31" {
 		t.Errorf("went to %q", location)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?source=reddit&sub=one", nil)
+	request := httptest.NewRequest(http.MethodGet, "/r/one", nil)
 	request.AddCookie(response.Result().Cookies()[0])
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -363,7 +363,7 @@ func TestLayoutIsRemembered(t *testing.T) {
 		t.Error("the list has another subreddit's post or its media")
 	}
 	response = httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?source=reddit", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/reddit", nil))
 	if !strings.Contains(response.Body.String(), `<video width="288" height="512"`) {
 		t.Error("the cards have no video in its shape")
 	}

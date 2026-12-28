@@ -14,8 +14,8 @@
   <a class="home" href="/">Today.</a>
   <nav class="pill" aria-label="Pages">
     <a href="/" aria-label="News" title="News" {{if not (or .Bookmarked .Later .Search)}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM17 9h4v9a2 2 0 0 1-4 0M7 8h6M7 12h6M7 16h6" /></svg></a>
-    {{if karakeep}}<a href="/?source=bookmarked" aria-label="Bookmarked" title="Bookmarked" {{if .Bookmarked}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg></a>{{end}}
-    <a href="/?source=later" aria-label="Later" title="Later" {{if .Later}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></a>
+    {{if karakeep}}<a href="/bookmarked" aria-label="Bookmarked" title="Bookmarked" {{if .Bookmarked}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg></a>{{end}}
+    <a href="/later" aria-label="Later" title="Later" {{if .Later}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg></a>
   </nav>
   <div class="round">
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></svg></a>
@@ -24,7 +24,7 @@
     {{else}}
       <a href="{{.Other}}" aria-label="Show as List" title="Show as List"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg></a>
     {{end}}
-    {{if and .View (not (or .Bookmarked .Later))}}
+    {{if and .View (not (or .Bookmarked .Later .List))}}
       {{if .View.Unread}}
         <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2" /></svg></a>
       {{else}}
@@ -35,7 +35,7 @@
 </header>
 <div class="page">
 <details class="side">
-  <summary>{{if or .Bookmarked .Later .Search}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
+  <summary>{{if or .Bookmarked .Later .Original .Search}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
   <nav aria-label="Sources">
     {{range .Places}}
       <div class="source">
