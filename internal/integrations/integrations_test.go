@@ -16,13 +16,14 @@ func TestOnlyWhatIsSetUpIsConfigured(t *testing.T) {
 	bare := apptest.New(t)
 	whole, _ := apptest.WithFeeds(t)
 	whole.Config.BookOrbit = config.BookOrbit{Key: "key", PublicURL: "https://books.example", URL: "http://127.0.0.1:1"}
+	whole.Config.HomeAssistant = config.Service{Key: "key", URL: "http://127.0.0.1:1"}
 	whole.SetModel("http://127.0.0.1:1")
 	for name, test := range map[string]struct {
 		app                   *apptest.Test
 		configured, connected []string
 	}{
 		"nothing chosen": {bare, []string{"podcast", "hn", "reddit"}, []string{"hn", "reddit"}},
-		"everything":     {whole, []string{"book", "podcast", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai"}, []string{"book", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai"}},
+		"everything":     {whole, []string{"book", "podcast", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}, []string{"book", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}},
 	} {
 		r := test.app.App.Registry
 		var configured, connected []string
@@ -38,7 +39,7 @@ func TestOnlyWhatIsSetUpIsConfigured(t *testing.T) {
 				t.Errorf("%s: %+v has the status %+v", name, m, i.Status())
 			}
 		}
-		if len(r.All()) != 8 || !slices.Equal(configured, test.configured) || !slices.Equal(connected, test.connected) {
+		if len(r.All()) != 9 || !slices.Equal(configured, test.configured) || !slices.Equal(connected, test.connected) {
 			t.Errorf("%s: set up %q, connected %q", name, configured, connected)
 		}
 	}

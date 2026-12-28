@@ -45,7 +45,7 @@ func TestSettingsListsEveryIntegration(t *testing.T) {
 	bare, whole := apptest.New(t), apptest.WithPodcasts(t)
 	whole.App.PocketCasts.Note(10*time.Minute, errors.New("a made-up failure"))
 	names, cards := serviceCards(bare.Page("/settings"))
-	if want := []string{"AI", "BookOrbit", "Hacker News", "Karakeep", "Miniflux", "Pocket Casts", "Reddit", "YouTube"}; !slices.Equal(names, want) {
+	if want := []string{"AI", "BookOrbit", "Hacker News", "Home Assistant", "Karakeep", "Miniflux", "Pocket Casts", "Reddit", "YouTube"}; !slices.Equal(names, want) {
 		t.Errorf("got %q", names)
 	}
 	_, connected := serviceCards(whole.Page("/settings"))

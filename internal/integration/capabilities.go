@@ -135,3 +135,22 @@ type Point struct {
 	ID   int64
 	Text string
 }
+
+// DayContext is an integration that knows what the reader's day holds.
+type DayContext interface {
+	// Day is today's last summary, or an empty one when there is none from today.
+	Day(ctx context.Context) (DaySummary, error)
+}
+
+// DaySummary is the reader's day in a line or two. A last event or reminder such as "+2 more" counts those left out.
+type DaySummary struct {
+	At        time.Time `json:"at"`
+	Weather   string    `json:"weather,omitempty"`
+	Events    []string  `json:"events,omitempty"`
+	Reminders []string  `json:"reminders,omitempty"`
+}
+
+// Empty is whether there is nothing to show.
+func (d DaySummary) Empty() bool {
+	return d.Weather == "" && len(d.Events) == 0 && len(d.Reminders) == 0
+}

@@ -205,18 +205,23 @@ type arguments struct {
 // readOnly is what every tool here is.
 var readOnly = annotations{ReadOnly: true, Idempotent: true}
 
-// tools are what can be asked for. Queue has books only once BookOrbit is set up.
+// tools are what can be asked for. Queue has books only once BookOrbit is set up, and the briefing the day once Home
+// Assistant is.
 func (s *server) tools() []tool {
 	queued := "Get the videos and podcast episodes in Queue, newest first, and how many there are."
 	if s.registry.Has(integration.BookOrbit) {
 		queued = "Get the videos, podcast episodes and books being read or to read in Queue, and how many there are. They are newest first, " +
 			"but for book alone, those being read come before those to read."
 	}
+	briefed := "Get the latest daily briefing, the best unread items of today and yesterday, counts of what is unread, saved " +
+		"and in Queue, and how each service's syncs are going. The briefing is null when there is none from the last 24 hours."
+	if s.registry.Has(integration.HomeAssistant) {
+		briefed += " The day is today's weather, events and due reminders, and is left out when there are none."
+	}
 	return []tool{
 		{
-			Name: "get_briefing",
-			Description: "Get the latest daily briefing, the best unread items of today and yesterday, counts of what is unread, saved " +
-				"and in Queue, and how each service's syncs are going. The briefing is null when there is none from the last 24 hours.",
+			Name:        "get_briefing",
+			Description: briefed,
 			InputSchema: takes(usualTop, mostTop, nil),
 			Annotations: readOnly,
 			usual:       usualTop, most: mostTop,

@@ -17,11 +17,12 @@ const (
 	PocketCasts = "podcast"
 	YouTube     = "youtube"
 
-	AI         = "ai"
-	BookOrbit  = "book"
-	HackerNews = "hn"
-	Miniflux   = "miniflux"
-	Reddit     = "reddit"
+	AI            = "ai"
+	BookOrbit     = "book"
+	HackerNews    = "hn"
+	HomeAssistant = "homeassistant"
+	Miniflux      = "miniflux"
+	Reddit        = "reddit"
 )
 
 // Meta describes an integration. It never changes while the app runs.

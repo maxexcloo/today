@@ -18,12 +18,13 @@ type Config struct {
 	PublicURL string // This app's own address, needed for YouTube's sign-in.
 	TimeZone  string // Decides when a day starts. The time package reads it itself.
 
-	BookOrbit BookOrbit
-	Google    Google
-	Karakeep  Service
-	Miniflux  Service
-	OpenAI    OpenAI
-	Redlib    Redlib
+	BookOrbit     BookOrbit
+	Google        Google
+	HomeAssistant Service
+	Karakeep      Service
+	Miniflux      Service
+	OpenAI        OpenAI
+	Redlib        Redlib
 }
 
 // Service is where the app reaches a service, and its key there.
@@ -60,6 +61,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if getenv("BOOKORBIT_URL") != "" {
 		c.BookOrbit = BookOrbit{Key: required("BOOKORBIT_API_KEY"), PublicURL: required("BOOKORBIT_PUBLIC_URL"), URL: required("BOOKORBIT_URL")}
+	}
+	if getenv("HOME_ASSISTANT_URL") != "" {
+		c.HomeAssistant = Service{Key: required("HOME_ASSISTANT_TOKEN"), URL: required("HOME_ASSISTANT_URL")}
 	}
 	if getenv("KARAKEEP_URL") != "" {
 		c.Karakeep = Service{Key: required("KARAKEEP_API_KEY"), URL: required("KARAKEEP_URL")}

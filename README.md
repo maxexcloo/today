@@ -89,7 +89,8 @@ person to host themselves.
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
-  stories you will probably like most, from every news source but no videos or podcasts, each linked to its story. It folds away.
+  stories you will probably like most, from every news source but no videos or podcasts, each linked to its
+  story. With Home Assistant, today's weather, events and due reminders come first, with or without an AI model. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -105,6 +106,8 @@ something that signs people in**: the app has no sign-in of its own.
 | `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                                                                 |
 | `BOOKORBIT_URL`, `BOOKORBIT_API_KEY`       | Optional: [BookOrbit](https://github.com/bookorbit/bookorbit) 3.14 or later, for books, as the app reaches it |
 | `BOOKORBIT_PUBLIC_URL`                     | BookOrbit, as your browser reaches it, needed with `BOOKORBIT_URL`                                            |
+| `HOME_ASSISTANT_URL`                       | Optional: [Home Assistant](https://www.home-assistant.io), for your day in the Daily Briefing                 |
+| `HOME_ASSISTANT_TOKEN`                     | A long-lived access token there, needed with `HOME_ASSISTANT_URL`                                             |
 | `KARAKEEP_URL`, `KARAKEEP_API_KEY`         | Optional: [Karakeep](https://karakeep.app) 0.31 or later, for bookmarks                                       |
 | `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds                                       |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                                                                     |
@@ -153,6 +156,14 @@ BookOrbit, so your browser never has the key. The AI model isn't sent your books
 A book leaves Queue once BookOrbit no longer lists it as being read or to read. An error or an empty answer changes
 nothing, so the last book in Queue can stay after you finish it, until you choose another there, unless it is among
 the last 50 added.
+
+### Home Assistant
+
+Create a long-lived access token under Security in your Home Assistant profile, then choose a weather entity, calendars
+and to-do lists in Settings. Calendars can include public holidays. They are read every 15 minutes, and nothing is
+changed there. Only reminders due today or overdue are shown, with up to five of them and five events. When one
+entity can't be read, the others still show, and when none can, today's last summary stays. The AI model
+isn't sent any of it.
 
 ### Miniflux
 
@@ -210,12 +221,12 @@ Dashboards and displays such as TRMNL can read what is stored here as JSON. Ever
 nothing, counts no visits and asks no other service. It has no sign-in of its own either, so give a display its way
 past the one in front of the app.
 
-| Address             | Gives                                                                                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/briefing` | `generated_at`, `briefing`, `top` unread items of today and yesterday, best first, `counts` of what is unread, saved and in Queue, and the `status` of each service. `limit` is for `top`: 10, up to 50 |
-| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube`, `podcast` or, with BookOrbit, `book`, and `limit` 50, up to 100                                                             |
-| `GET /api/saved`    | Karakeep's top `lists` and the `items` saved, or those in the `list` with an ID. `limit` is 50, up to 100                                                                                               |
-| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `book`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                   |
+| Address             | Gives                                                                                                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/briefing` | `generated_at`, `briefing`, `day`, `top` unread items of today and yesterday, best first, `counts` of what is unread, saved and in Queue, and the `status` of each service. `limit` is for `top`: 10, up to 50 |
+| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube`, `podcast` or, with BookOrbit, `book`, and `limit` 50, up to 100                                                                    |
+| `GET /api/saved`    | Karakeep's top `lists` and the `items` saved, or those in the `list` with an ID. `limit` is 50, up to 100                                                                                                      |
+| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `book`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                          |
 
 ```json
 {
@@ -267,7 +278,9 @@ past the one in front of the app.
 
 With BookOrbit, `by_source` and `queue` also count each `book`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's
 seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
-off. An error is `{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
+off. `day` is Home Assistant's `weather`, `events` and `reminders` for today as text, and when they were read, as `at`. Each is
+left out when there is none, and so is `day`. The last event or reminder can be `+2 more`, counting the rest. An error is
+`{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
 without Karakeep, and 405 for anything but `GET`.
 
 ## MCP
