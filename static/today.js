@@ -7,7 +7,12 @@ document.addEventListener("submit", async (event) => {
     file(button);
     return;
   }
-  if (!button.dataset.on) return;
+  if (!button.dataset.on) {
+    // The server goes back to the address this came from, which an added story isn't at.
+    const page = pageOf(event.target.closest("article"));
+    if (page) history.replaceState(null, "", page);
+    return;
+  }
   event.preventDefault();
   const response = await fetch(event.target.action, {
     body: new URLSearchParams(new FormData(event.target, button)),
@@ -162,17 +167,25 @@ document.addEventListener("click", (event) => {
 
 // YouTube sends a tiny grey picture for a video without a large still, or without any. A thumbnail
 // that can't load goes, leaving its source's icon.
-for (const picture of document.querySelectorAll(".youtube img, .still img")) {
-  const check = () => {
-    const tiny = picture.naturalWidth === 120 && picture.src.includes("ytimg.com");
-    if (tiny && picture.src.includes("hq720"))
-      picture.src = picture.src.replace("hq720", "hqdefault");
-    else if ((tiny || !picture.naturalWidth) && picture.closest(".still")) picture.remove();
-  };
-  picture.addEventListener("load", check);
-  picture.addEventListener("error", check);
-  if (picture.complete) check();
+const stills = ".youtube img, .still img";
+
+function checkStill(picture) {
+  const tiny = picture.naturalWidth === 120 && picture.src.includes("ytimg.com");
+  if (tiny && picture.src.includes("hq720"))
+    picture.src = picture.src.replace("hq720", "hqdefault");
+  else if ((tiny || !picture.naturalWidth) && picture.closest(".still")) picture.remove();
 }
+
+// These don't bubble either, and stories are added later.
+for (const type of ["load", "error"])
+  document.addEventListener(
+    type,
+    ({ target }) => {
+      if (target.matches?.(stills)) checkStill(target);
+    },
+    true,
+  );
+for (const picture of document.querySelectorAll(stills)) if (picture.complete) checkStill(picture);
 
 // Reddit's MP4s are silent; the sound is in the HLS source, which not every browser can play.
 document.addEventListener(
@@ -214,13 +227,15 @@ for (const filter of document.querySelectorAll(
   }
 }
 
-// After a choice in the View menu, the page comes back at the same place with the menu still open.
+// After a choice in the View menu, the page comes back at the same place with the menu still open. From
+// a story added below, that is the page it came from, rather than every page before it.
 const views = document.querySelector("#views");
 const links = [...views.querySelectorAll("a")];
 const choice = JSON.parse(sessionStorage.getItem("choice"));
 sessionStorage.removeItem("choice");
 if (choice?.path === location.pathname) {
-  scrollTo(0, choice.top);
+  if (choice.story) document.getElementById(choice.story)?.scrollIntoView();
+  else scrollTo(0, choice.top);
   document.querySelector("[popovertarget=views]").click(); // Its button is what it opens beside.
   // The end of the zoom has no link.
   const link = links[choice.at].href
@@ -231,13 +246,23 @@ if (choice?.path === location.pathname) {
 views.addEventListener("click", (event) => {
   const link = event.target.closest("a[href]");
   if (!link || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const story = topStory();
+  const page = pageOf(story);
+  if (page) {
+    const to = new URL(page);
+    const here = new URLSearchParams(location.search);
+    for (const [name, value] of new URL(link.href).searchParams)
+      if (!here.has(name)) to.searchParams.set(name, value);
+    link.href = to;
+  }
   sessionStorage.setItem(
     "choice",
     JSON.stringify({
       at: links.indexOf(link),
       keyboard: !event.detail,
-      path: location.pathname,
-      top: scrollY,
+      path: new URL(link.href).pathname,
+      story: page && story.id,
+      top: page ? 0 : scrollY,
     }),
   );
 });

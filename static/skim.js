@@ -1,7 +1,5 @@
-// Marking a story as read, keyboard shortcuts and swipes. Every page works without them.
+// Marking a story as read, loading more, keyboard shortcuts and swipes. Every page works without them.
 const undo = document.querySelector("#undo");
-const more = document.querySelector(".more");
-const further = more && new URL(more.href);
 let skipped;
 let hiding;
 
@@ -15,6 +13,8 @@ async function post(article, change) {
 
 // skip marks a story as read without counting it as opened.
 async function skip(article) {
+  // The server may count it as read from now on, even if its answer is lost.
+  for (const each of entries(article)) each.dataset.skipped = true;
   if (!(await post(article, "skip"))) return;
   for (const each of entries(article)) each.classList.add("read");
   skipped = article;
@@ -27,17 +27,198 @@ async function skip(article) {
 undo?.querySelector("button").addEventListener("click", async () => {
   const article = skipped;
   if (!(await post(article, "unskip"))) return;
-  for (const each of entries(article)) if (!each.dataset.opened) each.classList.remove("read");
+  for (const each of entries(article)) {
+    delete each.dataset.skipped;
+    if (!each.dataset.opened) each.classList.remove("read");
+  }
   if (skipped === article) undo.hidden = true;
 });
 
-// With read stories hidden, those read here leave the next page's count, so More starts sooner.
-if (further?.searchParams.has("unread") && further.searchParams.has("from")) {
-  const from = Number(further.searchParams.get("from"));
-  new MutationObserver(() => {
-    further.searchParams.set("from", from - document.querySelectorAll("article.read").length);
-    more.href = further;
-  }).observe(document.querySelector("main"), { attributeFilter: ["class"], subtree: true });
+// More's next page is added above it when the end is near or it is pressed.
+const main = document.querySelector("main");
+const more = document.querySelector(".more");
+const news = document.createElement("p");
+news.className = "news";
+news.role = "status";
+more?.after(news);
+const added = new Map(); // The page each added story came from.
+let further = more?.href; // More's address as the server gave it.
+let loading = false;
+let pressed = false;
+// The stories here from the days, or the list, that More carries on, and how many came before them.
+let run = {
+  start: Number(new URLSearchParams(location.search).get("from")),
+  stories: new Set(main.querySelectorAll("article")),
+};
+
+const isUnread = (story) => !story.matches(".read, [data-skipped]");
+
+// Read stories leave the server's count while they are hidden.
+function isShrinking(address) {
+  const { searchParams } = new URL(address);
+  return searchParams.has("unread") && searchParams.has("from");
+}
+
+// following is a page's address, corrected to start after those of the stories that are still unread.
+function following(address, { start, stories }) {
+  if (!isShrinking(address)) return address;
+  const url = new URL(address);
+  url.searchParams.set("from", start + [...stories].filter(isUnread).length);
+  return url.href;
+}
+
+// pageOf is the address of the page that an added story came from, or undefined for any other.
+function pageOf(story) {
+  const page = added.get(story);
+  if (!page) return;
+  const stories = [...page.run.stories].slice(0, page.before);
+  return following(page.address, { start: page.run.start, stories });
+}
+
+// topStory is the first in sight that will still be here when the page is loaded again.
+function topStory() {
+  const hides = new URLSearchParams(location.search).has("unread");
+  return [...document.querySelectorAll("article")].find(
+    (story) => story.getBoundingClientRect().bottom > 70 && (!hides || isUnread(story)),
+  );
+}
+
+function say(text) {
+  news.textContent = text;
+  more.textContent = text || "More";
+}
+
+// A list's entry that isn't stored yet has no ID.
+function nameOf(story) {
+  const [link, comments] = [".title", ".comments"].map((part) => story.querySelector(part)?.href);
+  return story.id || `${link} ${comments}`;
+}
+
+// add puts a page's new stories before More, under the headings here where those carry on.
+function add(page, address) {
+  const box = document.querySelector(".results") ?? main;
+  const place = (node) => box.insertBefore(node, box === main ? more : null);
+  const headings = [...box.querySelectorAll(":scope > :is(h2, .divide)")];
+  let day = headings.findLast((each) => each.matches("h2"))?.textContent;
+  let divided = headings.at(-1)?.matches(".divide");
+  let waiting = []; // Headings to add once a story under them is.
+  const here = new Map([...box.querySelectorAll("article")].map((each) => [nameOf(each), each]));
+  let previous = [...here.values()].at(-1);
+  const before = run.stories.size;
+  const stories = [];
+  for (const node of (
+    page.querySelector(".results") ?? page.querySelector("main")
+  ).querySelectorAll(":scope > :is(h2, .divide, article), :scope > .grid > article")) {
+    if (node.matches("h2")) {
+      waiting = node.textContent === day ? [] : [node];
+      continue;
+    }
+    if (node.matches(".divide")) {
+      if (waiting.length || !divided) waiting.push(node);
+      continue;
+    }
+    const held = here.get(nameOf(node));
+    // Imported rather than moved, as a video moved from another document doesn't find its sources.
+    const story = held ?? document.importNode(node, true);
+    run.stories.add(story);
+    if (held) continue;
+    here.set(nameOf(story), story);
+    if (!stories.length) box.querySelector(":scope > .empty")?.remove();
+    for (const heading of waiting) {
+      place(heading);
+      divided = heading.matches(".divide");
+      if (!divided) [day, previous] = [heading.textContent, null];
+    }
+    waiting = [];
+    // The server's numbers leave out what was read since.
+    const [number, last] = [story, previous].map((each) => each?.querySelector(".number"));
+    if (number && last) number.textContent = `${parseInt(last.textContent) + 1}.`;
+    previous = story;
+    if (node.parentElement.matches(".grid")) {
+      let grid = box === main ? more.previousElementSibling : box.lastElementChild;
+      if (!grid?.matches(".grid")) grid = place(document.importNode(node.parentElement));
+      grid.append(story);
+    } else place(story);
+    added.set(story, { address, before, run });
+    stories.push(story);
+  }
+  return stories;
+}
+
+async function loadMore() {
+  if (loading) return;
+  loading = true;
+  say("Loading…");
+  let address, page, unread;
+  try {
+    // One read meanwhile may have moved the page along, past a story, so that is loaded again.
+    do {
+      address = following(further, run);
+      unread = [...run.stories].filter(isUnread);
+      const response = await fetch(address, { signal: AbortSignal.timeout(30000) });
+      page = new DOMParser().parseFromString(await response.text(), "text/html");
+      // A sign-in page in front of this one may come instead.
+      if (!response.ok || !page.querySelector("#undo")) throw new Error("Not a page of stories");
+    } while (isShrinking(address) && !unread.every(isUnread));
+  } catch {
+    say("Stories Didn't Load. Try Again");
+    return;
+  } finally {
+    loading = false;
+  }
+  if (!new URL(address).searchParams.has("from")) run = { start: 0, stories: new Set() };
+  const before = run.stories.size;
+  const found = page.querySelectorAll("main article").length;
+  const [first] = add(page, address);
+  // When every story was here already, as many new ones came before them.
+  if (found && run.stories.size === before) run.start += found;
+  const next = page.querySelector(".more")?.getAttribute("href");
+  const isFocused =
+    document.activeElement === more || (pressed && document.activeElement === document.body);
+  if (next) {
+    further = new URL(next, address).href;
+    more.href = following(further, run);
+    say(found ? "" : "Nothing There. Try Earlier Days");
+  } else {
+    say(first ? "" : "No More Stories");
+    near.disconnect();
+    more.remove();
+  }
+  if (isFocused && (first || !next)) {
+    last = first ?? [...main.querySelectorAll("article")].at(-1);
+    last?.querySelector(titles).focus();
+  }
+  pressed = false;
+  // Days without stories never end, so going on past them is left to the reader.
+  if (next && found) watchEnd();
+}
+
+const near = new IntersectionObserver(
+  (changes) => {
+    if (changes.at(-1).isIntersecting && !document.hidden) loadMore();
+  },
+  { rootMargin: "0px 0px 200%" },
+);
+
+// watchEnd looks again whether the end is near, even if it was before.
+function watchEnd() {
+  near.disconnect();
+  if (more?.isConnected && main.querySelector("article")) near.observe(more);
+}
+
+if (more) {
+  watchEnd();
+  document.addEventListener("visibilitychange", watchEnd);
+  more.addEventListener("click", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    pressed = true;
+    loadMore();
+  });
+  new MutationObserver(() => (more.href = following(further, run))).observe(main, {
+    attributeFilter: ["class", "data-skipped"],
+    subtree: true,
+  });
 }
 
 const titles = ".title, h1 a";

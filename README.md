@@ -5,6 +5,8 @@ person to host themselves.
 
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
+- **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
+  Without JavaScript, or when that fails, More does it.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
 - **For You:** with an AI model, Hacker News, YouTube, Feeds and Reddit open with what you will probably like
   first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
