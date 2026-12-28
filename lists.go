@@ -81,6 +81,7 @@ type entry struct {
 	URL     string
 	Title   string
 	Section string // Its channel or site.
+	Channel string // The ID of a video's channel, or "".
 	At      time.Time
 }
 
@@ -219,6 +220,9 @@ func (l list) Holds() bool { return l.Editable || !l.Owned }
 // file gives cards whether they are saved, and the lists their menus show: those they can go
 // in, and others that hold them. Those in the list shown also get the ones they can move to.
 func (a *app) file(ctx context.Context, groups []group, shown int64) error {
+	if err := a.store.nameChannels(ctx, groups); err != nil {
+		return err
+	}
 	var urls []string
 	for _, g := range groups {
 		for _, c := range g.Cards {

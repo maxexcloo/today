@@ -122,7 +122,7 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 		{view{Source: "hn"}.With("day", "2026-01-31"), "/front?day=2026-01-31"},
 		{view{Source: "hn", Day: "2026-01-31", Top: "10"}.With("source", "youtube"), "/youtube?day=2026-01-31"},
 		{view{Source: "reddit", Sort: "top"}.With("period", "week"), "/reddit?sort=top&t=week"},
-		{view{Source: "reddit", Sort: "top", Period: "week"}.With("sub", "one"), "/r/one/top?t=week"},
+		{view{Source: "reddit", Sort: "top", Period: "week"}.With("reddit", "one"), "/r/one/top?t=week"},
 		{view{Source: "reddit", Sub: "one"}.With("sort", "new"), "/r/one/new"},
 		{view{Source: "reddit", Sub: "one", Sort: "new", Period: "week"}.With("sort", ""), "/r/one/top?t=week"},
 		{view{Source: "reddit", Sub: "one", Sort: "new", Period: "week"}.With("source", "hn"), "/"},
@@ -236,7 +236,7 @@ var (
 	pill    = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
 	marked  = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
 	sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue)">.*?</nav>`)
-	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|queue|reddit|youtube)"`)
+	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|podcast|queue|reddit|youtube)"`)
 )
 
 func TestNewsAndMediaArePagesApart(t *testing.T) {
@@ -247,7 +247,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := l.app.handler()
-	const news, media, both, queue = "hn feed reddit", "youtube", "Media youtube News hn feed reddit", "queue youtube"
+	const news, media, both, queue = "hn feed reddit", "podcast youtube", "Media podcast youtube News hn feed reddit", "queue youtube podcast"
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
 		"/front?day=2026-01-31":            {"News", news},

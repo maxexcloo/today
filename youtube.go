@@ -392,7 +392,17 @@ func (p playlists) lists(ctx context.Context) ([]list, error) {
 }
 
 func (p playlists) entries(ctx context.Context, remote string) ([]entry, error) {
-	return p.read(ctx, "/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote), 0)
+	entries, err := p.read(ctx, "/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote), 0)
+	if err != nil {
+		return nil, err
+	}
+	channels := map[string]string{}
+	for _, e := range entries {
+		if e.Channel != "" {
+			channels[e.URL] = e.Channel
+		}
+	}
+	return entries, p.store.setChannels(ctx, channels)
 }
 
 // read gives the entries on the first pages, or on all of them for 0.
@@ -407,8 +417,8 @@ func (p playlists) read(ctx context.Context, path string, pages int) ([]entry, e
 					VideoPublishedAt time.Time
 				}
 				Snippet struct {
-					PublishedAt                   time.Time
-					Title, VideoOwnerChannelTitle string
+					PublishedAt                                        time.Time
+					Title, VideoOwnerChannelID, VideoOwnerChannelTitle string
 				}
 			}
 			NextPageToken string
@@ -422,7 +432,7 @@ func (p playlists) read(ctx context.Context, path string, pages int) ([]entry, e
 				at = i.Snippet.PublishedAt
 			}
 			entries = append(entries, entry{
-				Key: i.ID, URL: videoURL(i.ContentDetails.VideoID), Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at,
+				Key: i.ID, URL: videoURL(i.ContentDetails.VideoID), Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at, Channel: i.Snippet.VideoOwnerChannelID,
 			})
 		}
 		if page = found.NextPageToken; page == "" || n == pages {
@@ -574,6 +584,7 @@ func (a *app) syncSubscriptions(ctx context.Context, s *subscriptions) error {
 // subscribed to.
 func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 	channels := map[string]bool{}
+	var follows []follow
 	for page := ""; ; {
 		var list struct {
 			Items []struct {
@@ -581,6 +592,7 @@ func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 					ResourceID struct {
 						ChannelID string `json:"channelId"`
 					} `json:"resourceId"`
+					Title string
 				}
 			}
 			NextPageToken string `json:"nextPageToken"`
@@ -589,6 +601,9 @@ func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 			return 0, nil, err
 		}
 		for _, i := range list.Items {
+			if channel := i.Snippet.ResourceID.ChannelID; channel != "" {
+				follows = append(follows, follow{channel, i.Snippet.Title})
+			}
 			channels[i.Snippet.ResourceID.ChannelID] = true
 		}
 		if page = list.NextPageToken; page == "" {
@@ -598,6 +613,9 @@ func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 
 	if len(channels) == 0 {
 		return 0, nil, errors.New("kept the channels in Miniflux, as YouTube gave no subscriptions")
+	}
+	if err := a.store.setFollows(ctx, "youtube", follows, !channels[""]); err != nil {
+		return 0, nil, err
 	}
 
 	type category struct {

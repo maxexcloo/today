@@ -28,7 +28,7 @@ type testPocketCasts struct {
 	changes  []string // What was sent to change something.
 
 	fresh, played, starred, upNext []string
-	playlists                      []object
+	playlists, shows               []object
 
 	access, refresh int    // Which token is the current one.
 	pairing         string // The error while a sign-in waits, or "" once it is approved.
@@ -116,6 +116,8 @@ func (c *testPocketCasts) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			byID[e["uuid"].(string)] = object{"podcast": e["podcastUuid"], "title": e["title"], "url": e["url"], "published": e["published"]}
 		}
 		say(object{"episodes": byID, "order": c.upNext, "serverModified": 1000 + len(c.changes)})
+	case "/user/podcast/list":
+		say(object{"podcasts": c.shows})
 	case "/user/playlist/list":
 		say(object{"playlists": c.playlists})
 	case "/user/episode":
@@ -138,7 +140,7 @@ type podcastsTest struct {
 // testPodcasts has two new episodes as items 3 and 4, of one show, once it syncs. Two older ones, 3 and
 // 4 there, aren't held until something names them.
 func testPodcasts(t *testing.T) podcastsTest {
-	c := &testPocketCasts{answers: map[string]string{}, codes: map[string]int{}, episodes: map[string]object{}, playlists: []object{}, fresh: []string{uuid(1), uuid(2)}}
+	c := &testPocketCasts{answers: map[string]string{}, codes: map[string]int{}, episodes: map[string]object{}, playlists: []object{}, shows: []object{}, fresh: []string{uuid(1), uuid(2)}}
 	for n := 1; n <= 4; n++ {
 		c.episodes[uuid(n)] = object{
 			"uuid": uuid(n), "title": fmt.Sprintf("Episode %d", n), "podcastUuid": uuid(100), "podcastTitle": "A Show",

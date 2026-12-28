@@ -114,7 +114,7 @@ func (a *app) syncPodcasts(ctx context.Context) {
 }
 
 // podcastReadings are when each part was last read.
-type podcastReadings struct{ fresh, history, lists, starred, upNext time.Time }
+type podcastReadings struct{ fresh, history, lists, shows, starred, upNext time.Time }
 
 // syncPodcastsOnce reads what is due, then sends the presses. One part failing doesn't stop the rest,
 // unless Pocket Casts can't be asked at all.
@@ -145,6 +145,7 @@ func (a *app) syncPodcastsOnce(ctx context.Context, due *podcastReadings) error 
 			known = err == nil
 			return err
 		}),
+		read(&due.shows, newEvery, false, func() error { return a.readShows(ctx) }),
 		func() error { return a.syncLists(ctx, "podcast", &podcastLists{app: a}, &due.lists) },
 		read(&due.starred, newEvery, false, func() error { return a.readStarred(ctx) }),
 		read(&due.history, readEvery["podcast"], false, func() error { return a.readHistory(ctx) }),
@@ -372,6 +373,32 @@ func (a *app) readNewEpisodes(ctx context.Context) error {
 		_, err := exec(`UPDATE episodes SET fresh = 1 WHERE item_id IN (SELECT value FROM json_each(?))`, string(encoded))
 		return err
 	})
+}
+
+// readShows takes in which shows are followed. Files the reader uploaded aren't one with a page.
+func (a *app) readShows(ctx context.Context) error {
+	var answer struct{ Podcasts []json.RawMessage }
+	if err := a.podcasts.call(ctx, "/user/podcast/list", object{"v": 1}, &answer); err != nil {
+		return err
+	}
+	if answer.Podcasts == nil {
+		return errors.New("/user/podcast/list: no podcasts in the answer")
+	}
+	var shows []follow
+	whole := true
+	for _, row := range answer.Podcasts {
+		var show struct{ UUID, Title string }
+		json.Unmarshal(row, &show) // One with a wrong title still has its ID.
+		if show.UUID = strings.ToLower(show.UUID); !episodeUUID.MatchString(show.UUID) {
+			whole = false
+		} else if show.UUID != userFiles {
+			shows = append(shows, follow{show.UUID, strings.TrimSpace(show.Title)})
+		}
+	}
+	if !whole {
+		log.Print("Pocket Casts: /user/podcast/list: left out shows that couldn't be read")
+	}
+	return a.store.setFollows(ctx, "podcast", shows, whole)
 }
 
 // readUpNext takes in what was added to Up Next or left it. Nothing says how many it should hold, so an

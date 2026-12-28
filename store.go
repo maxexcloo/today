@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS kept (
   section TEXT NOT NULL,
   at INTEGER NOT NULL
 ) STRICT;
+-- What each service last said the reader follows: YouTube's channels, by their IDs, as youtube and by
+-- their feeds in Miniflux as miniflux, and Pocket Casts' shows as podcast.
+CREATE TABLE IF NOT EXISTS follows (service TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, PRIMARY KEY (service, id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS lists (
   id INTEGER PRIMARY KEY,
@@ -134,7 +137,10 @@ CREATE TABLE IF NOT EXISTS unsent (
   kind TEXT NOT NULL,
   UNIQUE (item_id, kind)
 ) STRICT;
--- How often each subreddit's page was opened on a day, such as 2026-01-31.
+-- The IDs of the channels that videos are from.
+CREATE TABLE IF NOT EXISTS videos (url TEXT PRIMARY KEY, channel TEXT NOT NULL) STRICT, WITHOUT ROWID;
+-- How often each subreddit's page was opened on a day, such as 2026-01-31, or a channel's or show's, whose
+-- ID follows youtube: or podcast: there.
 CREATE TABLE IF NOT EXISTS visits (
   sub TEXT NOT NULL COLLATE NOCASE,
   day TEXT NOT NULL,
@@ -147,7 +153,8 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT score FROM scores WHERE item_id = items.id), 50),
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
-  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0)`
+  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0),
+  CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
 
 const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
@@ -173,6 +180,7 @@ type item struct {
 	Media         media
 	Show          string // The ID of an episode's show.
 	Length        int    // An episode's, in seconds, or 0 when it isn't known.
+	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
 }
 
 // media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -264,7 +272,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length); err != nil {
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Channel); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
@@ -274,16 +282,16 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 }
 
 type tally struct {
-	Source, Section string
-	Unread          int
+	Source, Origin string
+	Unread         int
 }
 
-// tallies count the items of each source and section, ignoring its case, between two times.
+// tallies count the items of each source and subreddit, ignoring its case, channel or show, between two times.
 // Reddit's are those of a longer period when there is one.
 func (s *store) tallies(ctx context.Context, from, to time.Time, period string) ([]tally, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, section, SUM(read = 0) FROM items
+	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0) FROM items
 		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 END
-		GROUP BY source, section COLLATE NOCASE`, period, from.Unix(), to.Unix())
+		GROUP BY source, origin COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +299,7 @@ func (s *store) tallies(ctx context.Context, from, to time.Time, period string) 
 	var tallies []tally
 	for rows.Next() {
 		var t tally
-		if err := rows.Scan(&t.Source, &t.Section, &t.Unread); err != nil {
+		if err := rows.Scan(&t.Source, &t.Origin, &t.Unread); err != nil {
 			return nil, err
 		}
 		tallies = append(tallies, t)
