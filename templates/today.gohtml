@@ -88,7 +88,7 @@
   {{if .Known}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
-    <small>({{template "from" .}})</small>
+    {{if or .Section (eq .Source "hn")}}<small>({{template "from" .}})</small>{{end}}
     <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
