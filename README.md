@@ -14,7 +14,7 @@ person to host themselves.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   bookmark it, or left to mark it as read, which can be undone.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows from A to Z with
-  its unread posts. Reddit and YouTube's playlists fold away there, remembered on each device.
+  its unread posts. They fold away there, remembered on each device.
 - **More from Here:** a story's subreddit links to its page, and its site, channel or feed to a search for it.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
@@ -24,17 +24,22 @@ person to host themselves.
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
   and none of your lists hold it. Everything there includes every link in Karakeep, so one Today didn't add
   stays until you delete it in Karakeep. Sort it, or any Karakeep list, by newest or oldest added, or by title.
-- **Save Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
-  lists adds it to that too. A Hacker News thread's link saves its story, with its comments.
+- **Add Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
+  lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
+  a thread saved in Karakeep itself open here too.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
-  leave it once watched.
+  leave it once watched. Everything there includes the videos in your other playlists, which have tabs beside
+  it. Sort them by newest or oldest, going by when each video was published, or by title. A playlist keeps its
+  order on YouTube unless you choose another.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
-  lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
-  lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
-  YouTube and Karakeep, as do a list's notes and files. A list's page, count and search also cover
+  lists, which bookmarks it too. Add List and Add Playlist also show every list you have, to rename or delete, as
+  does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
+  nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
+  lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
+  notes and files. A list's page, count and search also cover
   the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
-  nested one by its own name, with its parent's when another shares it. On a Karakeep list's page, Move
-  takes a story to another list, leaving the old one only once Karakeep has it in the new one.
+  nested one by its own name, with its parent's when another shares it. On a list's page, or Later's own tab,
+  Move takes a story or video to another list, leaving the old one only once the new one has it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends
@@ -111,7 +116,7 @@ says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
    warns that the app is unverified, as it is your own.
 
 Changes to playlists, Later, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
-allows a day, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
+allows a day, or about 100 for a move, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
 a playlist still has as many videos. Dislikes there show within an hour, for videos of the last two days or rated
 before. Looking for changes takes about 700 units a day. Later's own playlist isn't among the others, and
 YouTube shows apps nothing in its own Watch Later.

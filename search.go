@@ -303,30 +303,20 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	var holders []place
-	var chosen int64
 	for _, l := range lists {
 		if len(l.Above) > 1 && itoa(l.ID) != in {
 			continue
 		}
 		holders = scope(holders, l.Label, l.Name(), itoa(l.ID), func(i item) bool { return i.Shelf() == l.Service && filed[filing{l.ID, i.URL}] })
-		if itoa(l.ID) == in {
-			chosen = l.ID
-		}
 	}
 	if !known {
 		fail(w, sql.ErrNoRows)
 		return
 	}
 
-	results := cards(shown, 1)
-	for n := range results {
-		if results[n].ID == 0 {
-			results[n].List = chosen
-		}
-	}
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
-	groups, further := page([]group{{Cards: results}}, from)
+	groups, further := page([]group{{Cards: cards(shown, 1)}}, from)
 	if in == allHackerNews && q != "" {
 		if shown, further, err = a.searchHackerNews(r.Context(), q, from); err != nil {
 			fail(w, err)
@@ -334,7 +324,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		}
 		groups, _ = page([]group{{Cards: cards(shown, from+1)}}, 0)
 	}
-	if err := a.file(r.Context(), groups, 0); err != nil {
+	if err := a.file(r.Context(), groups, noList); err != nil {
 		fail(w, err)
 		return
 	}
@@ -343,7 +333,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "?" + query.Encode()
 	}
-	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
+	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return

@@ -2,8 +2,10 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +27,9 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		if slices.Contains(k.deleted, added.Name) {
+			added.Name += " again"
+		}
 		k.lists[added.Name] = nil
 		json.NewEncoder(w).Encode(map[string]string{"id": added.Name})
 	case len(path) == 1:
@@ -37,13 +42,23 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 			case "shared":
 				l["userRole"] = "viewer"
 			case "nested":
-				l["parentId"] = "mine"
+				if _, kept := k.lists["mine"]; kept {
+					l["parentId"] = "mine"
+				}
 			case "deeper":
 				l["parentId"] = "nested"
 			}
 			lists = append(lists, l)
 		}
 		json.NewEncoder(w).Encode(map[string]any{"lists": lists})
+	case len(path) == 2 && r.Method == http.MethodDelete && path[1] != k.refuses:
+		if _, held := k.lists[path[1]]; !held {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(k.lists, path[1])
+		k.deleted = append(k.deleted, path[1])
+		w.WriteHeader(http.StatusNoContent)
 	case len(path) == 3:
 		var bookmarks []any
 		for _, id := range k.lists[path[1]] {
@@ -55,7 +70,7 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 			k.lists[path[1]] = append(k.lists[path[1]], path[3])
 		}
 		w.WriteHeader(http.StatusNoContent)
-	case r.Method == http.MethodDelete && slices.Contains(k.lists[path[1]], path[3]):
+	case len(path) == 4 && r.Method == http.MethodDelete && slices.Contains(k.lists[path[1]], path[3]):
 		k.lists[path[1]] = slices.DeleteFunc(k.lists[path[1]], func(id string) bool { return id == path[3] })
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -65,6 +80,8 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 
 // testYouTube holds one playlist's entries, by their IDs, and the changes asked of it.
 type testYouTube struct {
+	holders map[string]string // The playlist of each entry, or nil when they are in every playlist.
+	others  []string          // More playlists.
 	changes []string
 	down    bool
 	refuses map[string]string // The reasons for not adding videos.
@@ -82,6 +99,7 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		y.changes = append(y.changes, r.Method+" "+r.URL.Path)
 	}
 	items := []any{}
+	within := func(id, playlist string) bool { return y.holders == nil || playlist == "" || y.holders[id] == playlist }
 	switch {
 	case y.down:
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -105,7 +123,10 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case r.Method == http.MethodPost:
 		var added struct {
-			Snippet struct{ ResourceID struct{ VideoID string } }
+			Snippet struct {
+				PlaylistID string
+				ResourceID struct{ VideoID string }
+			}
 		}
 		json.NewDecoder(r.Body).Decode(&added)
 		if why := y.refuses[added.Snippet.ResourceID.VideoID]; why != "" {
@@ -118,10 +139,17 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		id := fmt.Sprint("entry", len(y.changes))
 		y.entries[id] = added.Snippet.ResourceID.VideoID
+		if y.holders != nil {
+			y.holders[id] = added.Snippet.PlaylistID
+		}
 		if y.added != nil {
 			y.added()
 		}
 		json.NewEncoder(w).Encode(map[string]string{"id": id})
+		return
+	case r.Method == http.MethodDelete && r.URL.Path == "/playlists":
+		y.others = slices.DeleteFunc(y.others, func(id string) bool { return id == r.FormValue("id") })
+		w.WriteHeader(http.StatusNoContent)
 		return
 	case r.Method == http.MethodDelete:
 		if y.entries[r.FormValue("id")] == "" {
@@ -130,12 +158,18 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(y.entries, r.FormValue("id"))
 		return
 	case r.URL.Path == "/playlists":
-		for _, id := range []string{"behind-later", "mine"} {
-			items = append(items, map[string]any{"id": id, "snippet": map[string]string{"title": id}, "contentDetails": map[string]int{"itemCount": len(y.entries)}})
+		for _, id := range append([]string{"behind-later", "mine"}, y.others...) {
+			size := 0
+			for entry := range y.entries {
+				if within(entry, id) {
+					size++
+				}
+			}
+			items = append(items, map[string]any{"id": id, "snippet": map[string]string{"title": id}, "contentDetails": map[string]int{"itemCount": size}})
 		}
 	default:
 		for id, video := range y.entries {
-			if want := r.FormValue("videoId"); (want == "" || want == video) && (r.FormValue("id") == "" || slices.Contains(strings.Split(r.FormValue("id"), ","), id)) {
+			if want := r.FormValue("videoId"); within(id, r.FormValue("playlistId")) && (want == "" || want == video) && (r.FormValue("id") == "" || slices.Contains(strings.Split(r.FormValue("id"), ","), id)) {
 				items = append(items, map[string]any{"id": id, "snippet": map[string]string{"title": video, "videoOwnerChannelTitle": "A channel"}, "contentDetails": map[string]string{"videoId": video}})
 			}
 		}
@@ -320,9 +354,7 @@ func TestListsKeepWhatWasPutThereElsewhere(t *testing.T) {
 	if l.youtube.entries["other"] == "" || !slices.Equal(l.karakeep.lists["mine"], []string{"other"}) || len(l.karakeep.bookmarks) != 2 {
 		t.Errorf("got %v and %v", l.youtube.entries, l.karakeep.lists)
 	}
-	response := httptest.NewRecorder()
-	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/playlist?list=mine", nil))
-	if page := response.Body.String(); strings.Count(page, "<article") != 1 || !strings.Contains(page, `value="https://www.youtube.com/watch?v=another">Remove`) {
+	if page := l.page("/playlist?list=mine"); strings.Count(page, "<article") != 1 || !strings.Contains(page, `value="https://www.youtube.com/watch?v=another"`) {
 		t.Errorf("got %s", page)
 	}
 }
@@ -437,7 +469,7 @@ func TestBookmarkedShowsWhatListsHold(t *testing.T) {
 	expect("Away", "A story", "Old")
 	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
 	l.post("/item/2/bookmark", url.Values{"value": {"1"}})
-	l.post("/lists/"+itoa(mine), url.Values{"remove": {old.URL}})
+	l.post("/item/0/lists", url.Values{"remove": {itoa(mine)}, "url": {old.URL}})
 	items, _ := l.app.bookmarked(t.Context())
 	if len(items) != 3 || items[2].Title != "Away" {
 		t.Errorf("got %+v", items)
@@ -473,11 +505,11 @@ func TestNestedListsAreMerged(t *testing.T) {
 		t.Errorf("search found %q", got)
 	}
 	// The parent keeps its nested lists after a new name, before Karakeep has it.
-	if code := l.post("/lists/"+itoa(mine.ID), url.Values{"title": {"renamed"}}); code != http.StatusSeeOther {
+	if code := l.post("/lists/"+itoa(mine.ID)+"/rename", url.Values{"title": {"renamed"}}); code != http.StatusSeeOther {
 		t.Fatalf("got %d", code)
 	}
 	shown("both", "one")
-	if code := l.post("/lists/"+itoa(mine.ID), url.Values{"remove": {"https://example.com/one"}}); code != http.StatusSeeOther {
+	if code := l.post("/item/0/lists", url.Values{"remove": {itoa(l.list("deeper").ID)}, "url": {"https://example.com/one"}}); code != http.StatusSeeOther {
 		t.Fatalf("got %d", code)
 	}
 	shown("both")
@@ -539,4 +571,266 @@ func TestMovingBetweenLists(t *testing.T) {
 	if err := l.app.store.db.QueryRowContext(t.Context(), `SELECT MAX(created) FROM bookmarks`).Scan(&created); err != nil || created {
 		t.Errorf("counts as created here: %v, %v", created, err)
 	}
+}
+
+// readShelf runs after once the lists are read, as if that happened while they were on their way.
+type readShelf struct {
+	shelf
+	after func()
+}
+
+func (s readShelf) lists(ctx context.Context) ([]list, error) {
+	lists, err := s.shelf.lists(ctx)
+	s.after()
+	return lists, err
+}
+
+func (t listsTest) listOf(service, title string) list {
+	t.Helper()
+	lists, err := t.app.store.lists(t.Context(), "service = ? AND title = ?", service, title)
+	if err != nil || len(lists) != 1 {
+		t.Fatalf("got %v, %v", lists, err)
+	}
+	return lists[0]
+}
+
+func (t listsTest) count(query string) (n int) {
+	t.Helper()
+	if err := t.app.store.db.QueryRow(query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestDeletingAList(t *testing.T) {
+	for service, title := range map[string]string{"karakeep": "mine", "youtube": "other"} {
+		t.Run(service, func(t *testing.T) {
+			l := testLists(t)
+			l.karakeep.bookmarks["one"], l.karakeep.lists["mine"], l.karakeep.lists["other"] = "https://example.com/one", []string{"one"}, nil
+			l.youtube.holders, l.youtube.others = map[string]string{"first": "other"}, []string{"other"}
+			l.youtube.entries["first"] = "one"
+			l.sync(false)
+			doomed := l.listOf(service, title)
+			path := "/lists/" + itoa(doomed.ID) + "/delete"
+			if page := l.page(path); !strings.Contains(page, "Delete "+title+"?") {
+				t.Errorf("got %s", page)
+			}
+			items := map[string]string{"karakeep": "1", "youtube": "2"}
+			if code := l.post("/item/"+items[service]+"/lists", url.Values{"add": {itoa(doomed.ID)}}); code != http.StatusSeeOther {
+				t.Fatalf("got %d", code)
+			}
+
+			l.karakeep.refuses, l.youtube.spent = title, true
+			if code := l.post(path, nil); code != http.StatusBadGateway || l.listOf(service, title).Count != 2 {
+				t.Errorf("refusing gave %d", code)
+			}
+			l.karakeep.refuses, l.youtube.spent = "", false
+			l.karakeep.down, l.youtube.down = true, true
+			if code := l.post(path, nil); code != http.StatusBadGateway || l.listOf(service, title).Count != 2 {
+				t.Errorf("being down gave %d", code)
+			}
+			l.karakeep.down, l.youtube.down = false, false
+
+			// It goes while the lists are being read, and one with its name is made at once.
+			if err := l.app.readLists(t.Context(), service, readShelf{l.app.shelf(service), func() {
+				for range 2 {
+					if code := l.post(path, nil); code != http.StatusSeeOther {
+						t.Errorf("got %d", code)
+					}
+				}
+				l.do(`INSERT INTO lists (id, service, title, remote_id) VALUES (`+newList+`, ?, ?, '')`, service, title)
+			}}); err != nil && service == "karakeep" {
+				t.Fatal(err)
+			}
+			if again := l.listOf(service, title); again.ID == doomed.ID || again.Count != 0 {
+				t.Errorf("got %+v back", again)
+			}
+			if n := l.count(`SELECT (SELECT COUNT(*) FROM changes) + (SELECT COUNT(*) FROM entries JOIN deleted USING (list_id))`); n != 0 {
+				t.Errorf("%d are left for it", n)
+			}
+			if len(l.karakeep.bookmarks) != 1 {
+				t.Errorf("got %v", l.karakeep.bookmarks)
+			}
+			if service == "karakeep" {
+				if nested := l.list("nested"); nested.Name() != "nested" && nested.Name() != "mine / nested" || len(nested.Above) != 1 {
+					t.Errorf("got %+v", nested)
+				}
+				if _, kept := l.karakeep.lists["nested"]; !kept {
+					t.Error("the nested list went too")
+				}
+			}
+		})
+	}
+	l := testLists(t)
+	l.sync(false)
+	if code := l.post("/lists/"+itoa(l.list("shared").ID)+"/delete", nil); code != http.StatusNotFound || len(l.karakeep.lists) != 4 {
+		t.Errorf("another's list gave %d", code)
+	}
+}
+
+func TestDeletingAListEndsMovesToIt(t *testing.T) {
+	l := testLists(t)
+	l.karakeep.bookmarks["one"], l.karakeep.lists["mine"], l.karakeep.lists["other"] = "https://example.com/one", []string{"one"}, nil
+	l.sync(false)
+	mine, other := l.listOf("karakeep", "mine"), l.list("other")
+	if code := l.post("/item/0/move", url.Values{"url": {"https://example.com/one"}, "from": {itoa(mine.ID)}, "to": {itoa(other.ID)}}); code != http.StatusSeeOther {
+		t.Fatalf("got %d", code)
+	}
+	if code := l.post("/lists/"+itoa(other.ID)+"/delete", nil); code != http.StatusSeeOther {
+		t.Fatalf("got %d", code)
+	}
+	l.sync(false)
+	l.sync(false)
+	if len(l.karakeep.lists["mine"]) != 1 || l.listOf("karakeep", "mine").Count != 1 {
+		t.Errorf("got %v", l.karakeep.lists)
+	}
+}
+
+func TestMovingBetweenPlaylists(t *testing.T) {
+	l := testLists(t)
+	l.youtube.holders, l.youtube.others = map[string]string{"first": "mine"}, []string{"other"}
+	l.youtube.entries["first"] = "video"
+	l.sync(false)
+	mine, other := l.listOf("youtube", "mine"), l.listOf("youtube", "other")
+	move := func() {
+		t.Helper()
+		if code := l.post("/item/2/move", url.Values{"from": {itoa(mine.ID)}, "to": {itoa(other.ID)}}); code != http.StatusSeeOther {
+			t.Fatalf("got %d", code)
+		}
+		l.sync(false)
+		l.sync(false)
+	}
+	l.youtube.refuses = map[string]string{"video": "videoNotFound"}
+	move()
+	if !maps.Equal(l.youtube.holders, map[string]string{"first": "mine"}) || l.listOf("youtube", "mine").Count != 1 {
+		t.Errorf("a refused video is in %v", l.youtube.holders)
+	}
+	l.youtube.refuses = nil
+	move()
+	if len(l.youtube.entries) != 1 || l.youtube.entries["first"] != "" || l.listOf("youtube", "mine").Count != 0 || l.listOf("youtube", "other").Count != 1 {
+		t.Errorf("got %v", l.youtube.entries)
+	}
+	if want := []string{"POST /playlistItems", "POST /playlistItems", "DELETE /playlistItems"}; !slices.Equal(l.youtube.changes, want) {
+		t.Errorf("asked YouTube for %v", l.youtube.changes)
+	}
+}
+
+func TestMovingFromLaterToAPlaylist(t *testing.T) {
+	l, m := testSync(t)
+	l.youtube.holders = map[string]string{}
+	l.sync(false)
+	l.feeds(false)
+	l.tell("/item/2/watch", "later")
+	l.syncLater(false, 1)
+	round := func(changes int) {
+		t.Helper()
+		l.sync(false)
+		l.app.youtube.later.at = time.Time{}
+		if err := l.app.readLater(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		l.syncLater(false, changes)
+		l.feeds(false)
+	}
+	move := func() {
+		t.Helper()
+		if code := l.post("/item/2/move", url.Values{"from": {"0"}, "to": {itoa(l.listOf("youtube", "mine").ID)}}); code != http.StatusSeeOther {
+			t.Fatalf("got %d", code)
+		}
+	}
+	sent := m.changes
+	l.youtube.refuses = map[string]string{"video": "videoNotFound"}
+	move()
+	if page := l.page("/later/playlist"); strings.Contains(page, "<article") {
+		t.Error("still shown in Later's own playlist")
+	}
+	round(2)
+	if l.item(2).Watch != "later" || !m.entries[2].starred || m.changes != sent || !strings.Contains(l.page("/later/playlist"), "<article") {
+		t.Errorf("a refused video left Later: %+v", l.item(2))
+	}
+
+	// Pressing Later again meanwhile keeps it there.
+	l.youtube.refuses = nil
+	move()
+	l.later("2", "later")
+	round(3)
+	if l.item(2).Watch != "later" || len(l.youtube.entries) != 2 {
+		t.Errorf("got %+v and %v", l.item(2), l.youtube.entries)
+	}
+
+	sent = m.changes
+	move()
+	round(4)
+	for range 2 {
+		l.do(`UPDATE synced SET sent = 0`)
+		round(4)
+	}
+	if l.item(2).Watch != "" || len(l.youtube.entries) != 1 || m.entries[2].starred || m.changes != sent+1 {
+		t.Errorf("got %+v and %v after %d changes in Miniflux", l.item(2), l.youtube.holders, m.changes-sent)
+	}
+	if page := l.page("/later"); strings.Count(page, "<article") != 1 {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestEntriesBecomeItemsOncePressed(t *testing.T) {
+	l := testLists(t)
+	l.karakeep.bookmarks["one"], l.karakeep.lists["mine"] = "https://example.com/one", []string{"one"}
+	l.youtube.entries["first"] = "elsewhere"
+	l.sync(false)
+	l.later("2", "later")
+	page := l.page("/later")
+	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 4 || strings.Contains(page, `>Move<`) {
+		t.Errorf("got %s", page)
+	}
+	l.page("/bookmarked")
+	if n := l.count(`SELECT COUNT(*) FROM items`); n != 2 {
+		t.Errorf("showing them made %d items", n)
+	}
+	video := url.Values{"source": {"youtube"}, "url": {videoURL("elsewhere")}}
+	for path, value := range map[string]string{"/item/0/rating": "1", "/item/0/watch": "watched"} {
+		video.Set("value", value)
+		if code := l.post(path, video); code != http.StatusSeeOther {
+			t.Errorf("%s gave %d", path, code)
+		}
+	}
+	if code := l.post("/item/0/rating", url.Values{"source": {"feed"}, "url": {"https://example.com/one"}, "value": {"-1"}}); code != http.StatusSeeOther {
+		t.Errorf("got %d", code)
+	}
+	if i := l.item(3); i.Rating*i.Rating != 1 || l.item(4).Rating*l.item(4).Rating != 1 || l.count(`SELECT COUNT(*) FROM items WHERE watch = 'watched' AND source = 'youtube'`) != 1 {
+		t.Errorf("got %+v and %+v", i, l.item(4))
+	}
+	if code := l.post("/item/0/rating", url.Values{"url": {"https://example.com/unknown"}, "value": {"1"}}); code != http.StatusNotFound {
+		t.Errorf("an unknown address gave %d", code)
+	}
+}
+
+func TestPlaylistKeepsItsOrder(t *testing.T) {
+	l := testLists(t)
+	l.sync(false)
+	mine := l.listOf("youtube", "mine")
+	var entries []entry
+	for n, name := range []string{"middle", "newest", "oldest"} { // In the order set on YouTube.
+		at := time.Now().Add(-time.Duration([]int{2, 1, 3}[n]) * time.Hour)
+		entries = append(entries, entry{Key: name, URL: videoURL(name), Title: name, At: at})
+	}
+	if err := l.app.store.fill(t.Context(), mine.ID, 3, entries); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(path string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, found := range cardTitle.FindAllStringSubmatch(l.page(path), -1) {
+			got = append(got, found[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q", path, got)
+		}
+	}
+	expect("/playlist?list=mine", "middle", "newest", "oldest")
+	expect("/playlist?list=mine&sort=new", "newest", "middle", "oldest")
+	expect("/playlist?list=mine&sort=old", "oldest", "middle", "newest")
+	expect("/later", "newest", "middle", "oldest")
+	l.post("/item/2/lists", url.Values{"add": {itoa(mine.ID)}})
+	expect("/playlist?list=mine", "A video", "middle", "newest", "oldest") // Just added.
 }

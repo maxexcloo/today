@@ -267,10 +267,6 @@ svg {
   scrollbar-width: thin;
 }
 
-[data-fold="youtube"] .places {
-  max-height: 25vh;
-}
-
 .places a {
   padding-left: 24px;
 }
@@ -358,7 +354,17 @@ main > h2:first-child {
   white-space: nowrap;
 }
 
-.choices [aria-current] {
+.choices a:hover,
+.field button:hover,
+.manage > button:hover,
+.manage > button:has(+ :popover-open) {
+  background: var(--high);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.choices [aria-current],
+.choices [aria-current]:hover {
   background: var(--fill);
   color: #ffffff;
   font-weight: 600;
@@ -430,6 +436,17 @@ main > h2:first-child {
   position: absolute;
 }
 
+/* With little room beside the sidebar, the lists have a line of their own. */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .row nav {
+    flex: none;
+  }
+}
+
 .manage {
   align-items: center;
   display: flex;
@@ -491,10 +508,14 @@ main > h2:first-child {
   margin-top: 14px;
 }
 
-.empty h2,
-.empty p {
+.empty > * {
   grid-column: 1 / -1;
   margin: 0;
+}
+
+.empty .buttons,
+.empty .field {
+  margin: 4px 0;
 }
 
 .empty h2 {
@@ -502,7 +523,7 @@ main > h2:first-child {
   font-size: 16px;
 }
 
-.empty p {
+.empty p:not(.on) {
   color: var(--muted);
 }
 
@@ -681,6 +702,51 @@ main > h2:first-child {
   padding: 6px;
 }
 
+/* Every list, each with what can be done to it. */
+.managed {
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  list-style: none;
+  margin: 6px 0 0;
+  max-height: min(360px, 50vh);
+  overflow: auto;
+  padding: 6px 0 0;
+}
+
+.managed li {
+  align-items: baseline;
+  display: flex;
+}
+
+.managed a,
+.managed small {
+  outline-offset: -2px;
+  padding: 5px 8px;
+}
+
+.managed a:first-child {
+  flex: 1;
+}
+
+.managed a + a {
+  color: var(--muted);
+}
+
+.popup h2 {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.popup h2,
+.popup p {
+  margin: 0;
+  padding: 4px 6px 0;
+}
+
+.popup .buttons {
+  padding: 8px 6px 4px;
+}
+
 .menu {
   max-height: min(420px, 70vh);
   overflow: auto;
@@ -704,6 +770,12 @@ main > h2:first-child {
 
 .menu button:hover {
   background: var(--raised);
+  text-decoration: none;
+}
+
+/* Lists to move to have no ticks. */
+.move button {
+  padding-left: 10px;
 }
 
 .menu button:disabled {
@@ -782,6 +854,7 @@ main > h2:first-child {
 
 .details > * + *::before,
 .details button + button::before {
+  color: var(--muted);
   content: "|";
   display: inline-block;
   padding: 0 5px;
@@ -933,6 +1006,11 @@ pre {
     flex: none;
   }
 
+  /* Out of sight after the lists. */
+  .row nav + h1 {
+    order: -1;
+  }
+
   .choices,
   .field,
   .manage {
@@ -999,6 +1077,12 @@ pre {
 
   .menu button {
     min-height: 44px;
+  }
+
+  .managed a,
+  .managed small {
+    padding-bottom: 12px;
+    padding-top: 12px;
   }
 
   /* Only the arrows fit beside a video's other buttons. */

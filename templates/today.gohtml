@@ -1,26 +1,41 @@
 {{template "head" .}}
 <main>
   {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
-  {{if or .Bookmarked .Creates}}
+  {{if and .Service (or .Creates .Groups .Tabs)}}
     <div class="tools row">
-      {{if and .Bookmarked .Lists}}
-        <nav class="choices" aria-label="Lists"><a href="/bookmarked{{with .View.Sort}}?sort={{.}}{{end}}" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</nav>
+      {{if .Tabs}}
+        <nav class="choices" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}"><a href="{{.Everything}}" {{if or (eq .View.Source "bookmarked") (eq .View.Source "later")}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
       {{end}}
-      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{end}}
-      {{if and .Bookmarked .Groups}}{{template "choices" .Sorts}}{{end}}
+      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Later</h1>{{end}}{{end}}
+      {{if .Groups}}{{template "choices" .Sorts}}{{end}}
       {{if .Creates}}
         <div class="manage">
+          {{with .List}}{{if not .Editable}}<small>Read Only</small>{{end}}{{end}}
+          <button type="button" popovertarget="add-list">Add {{if .Bookmarked}}List{{else}}Playlist{{end}}</button>
+          <div popover id="add-list" class="popup">
+            <form class="field" method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Add</button></form>
+            {{if .Managed}}
+              <ul class="managed" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}">
+                {{range .Managed}}<li><a href="{{.Address}}">{{.Name}}</a>{{if .Owned}}<a href="/lists/{{.ID}}/rename" aria-label="Rename {{.Name}}">Rename</a><a href="/lists/{{.ID}}/delete" aria-label="Delete {{.Name}}">Delete</a>{{else}}<small>Shared</small>{{end}}</li>{{end}}
+              </ul>
+            {{end}}
+          </div>
+          {{if and .Bookmarked (or (not .List) (and .List.Editable (not .List.Nests)))}}
+            <button type="button" popovertarget="add-link">Add Link</button>
+            <div popover id="add-link" class="popup"><form class="field" method="post" action="/save">{{with .List}}<input type="hidden" name="list" value="{{.ID}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Add</button></form></div>
+          {{end}}
           {{with .List}}
-            {{if not .Editable}}<small>Read Only</small>{{end}}
             {{if .Owned}}
               <button type="button" popovertarget="rename">Rename</button>
-              <div popover id="rename" class="popup"><form class="field" method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form></div>
+              <div popover id="rename" class="popup">{{template "rename" .}}</div>
+              <button type="button" popovertarget="delete">Delete</button>
+              <div popover id="delete" class="popup" role="dialog" aria-label="Delete {{.Name}}">
+                <form method="post" action="/lists/{{.ID}}/delete">
+                  {{template "deletion" .}}
+                  <div class="buttons"><button class="on">Delete</button><button type="button" popovertarget="delete" popovertargetaction="hide">Cancel</button></div>
+                </form>
+              </div>
             {{end}}
-            {{if and .Editable (not .Nests) (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
-          {{else}}
-            <button type="button" popovertarget="new">New {{if .Bookmarked}}List{{else}}Playlist{{end}}</button>
-            <div popover id="new" class="popup"><form class="field" method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form></div>
-            {{if .Bookmarked}}{{template "save" 0}}{{end}}
           {{end}}
         </div>
       {{end}}
@@ -58,42 +73,36 @@
 {{define "card"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Read}}read{{end}}">
   <div>
-    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
+    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     {{template "meta" .}}
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
-  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
-  {{template "destinations" .}}
+  <div class="buttons">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+  {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
 
 {{define "line"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
   <span class="number">{{.Number}}.</span>
-  {{if .ID}}{{template "votes" .}}{{else}}<span></span>{{end}}
+  {{if .Known}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
-    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
-    <small>({{template "from" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
+    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
+    {{if or .Section (eq .Source "hn")}}<small>({{template "from" .}})</small>{{end}}
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
-  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
-  {{template "destinations" .}}
+  {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
 
-{{define "title"}}<input name="title" value="{{.}}" aria-label="Title" maxlength="100" pattern="[^<>]+" title="No &lt; or &gt;" required autofocus />{{end}}
-
 {{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
-
-{{define "remove"}}{{if .List}}<form method="post" action="/lists/{{.List}}"><button name="remove" value="{{.URL}}">Remove</button></form>{{end}}{{end}}
 
 {{define "move"}}{{if .Moves}}<button type="button" popovertarget="move-{{template "key" .}}">Move</button>{{end}}{{end}}
 
 {{define "destinations"}}
 {{if .Moves}}
   <form popover id="move-{{template "key" .}}" class="menu move" method="post" action="/item/{{.ID}}/move" aria-label="Move To">
-    {{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" />{{end}}
+    {{template "entry" .}}
     <input type="hidden" name="from" value="{{.From}}" />
     {{range .Moves}}<button name="to" value="{{.ID}}" title="{{.Name}}">{{.Label}}</button>{{end}}
   </form>
@@ -105,11 +114,6 @@
   <a class="comments" href="{{.}}" target="_blank" rel="noopener noreferrer">{{if $.Comments}}{{plural $.Comments "Comment"}}{{else}}Comments{{end}}</a>
   {{if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}">Bookmark</button></form>{{end}}
 {{end}}
-{{end}}
-
-{{define "save"}}
-<button type="button" popovertarget="save">Save Link</button>
-<div popover id="save" class="popup"><form class="field" method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Save</button></form></div>
 {{end}}
 
 {{define "comments"}}{{if .Page}}<a class="comments" href="{{.Page}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}

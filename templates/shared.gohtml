@@ -35,7 +35,8 @@
 </header>
 <div class="page">
 <details class="side">
-  <summary>{{if or .Bookmarked .Later .Original .Search}}Sources{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{range .Places}}{{if .Current}}{{.Label}}{{end}}{{end}}{{end}} <small>Change</small></summary>
+  {{$current := "Sources"}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{end}}{{end}}{{end}}
+  <summary>{{$current}} <small>Change</small></summary>
   <nav aria-label="Sources">
     {{range .Places}}
       <div class="source">
@@ -60,8 +61,12 @@
 
 {{define "undo"}}<div id="undo" class="undo" hidden><span role="status"></span><button type="button">Undo</button></div>{{end}}
 
+{{/* An entry isn't an item yet, so its forms name it by its address. */}}
+{{define "entry"}}{{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" /><input type="hidden" name="source" value="{{.Source}}" />{{end}}{{end}}
+
 {{define "votes"}}
 <form class="votes" method="post" action="/item/{{.ID}}/rating">
+  {{template "entry" .}}
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">▲ <span>Like</span></button>
   <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">▼ <span>Dislike</span></button>
 </form>
@@ -70,6 +75,7 @@
 {{define "bookmark"}}
 {{if karakeep}}
   <form method="post" action="/item/{{.ID}}/bookmark">
+    {{template "entry" .}}
     <button name="value" value="{{if .Bookmarked}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{ne .Bookmarked 0}}">Bookmark<span class="ed">ed</span></button>
   </form>
 {{end}}
@@ -78,6 +84,7 @@
 {{define "watch"}}
 {{if .Video}}
   <form method="post" action="/item/{{.ID}}/watch">
+    {{template "entry" .}}
     <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Later</button>
     <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}">Watched</button>
   </form>
@@ -91,7 +98,7 @@
 {{define "menu"}}
 {{if .Lists}}
   <form popover id="lists-{{template "key" .}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists">
-    {{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" />{{end}}
+    {{template "entry" .}}
     {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
   </form>
 {{end}}

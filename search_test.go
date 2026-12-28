@@ -108,10 +108,10 @@ func TestSearchIsNarrowedAndFindsListEntries(t *testing.T) {
 	if err := lists.app.store.db.QueryRowContext(t.Context(), `SELECT id FROM lists WHERE service = 'youtube' AND title = 'mine'`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if code := lists.post("/lists/"+itoa(id), url.Values{"remove": {"https://www.youtube.com/watch?v=away-video"}}); code != http.StatusSeeOther {
+	if code := lists.post("/item/0/lists", url.Values{"remove": {itoa(id)}, "source": {"youtube"}, "url": {"https://www.youtube.com/watch?v=away-video"}}); code != http.StatusSeeOther {
 		t.Fatalf("got %d", code)
 	}
-	if got := lists.find("away-video", ""); got != nil {
+	if got := lists.find("away-video", itoa(id)); got != nil {
 		t.Errorf("got %q after removing it", got)
 	}
 }

@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS changes (
   sent INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (list_id, url)
 ) STRICT;
+-- Lists deleted from here, so that nothing brings one back or gives its ID to another.
+CREATE TABLE IF NOT EXISTS deleted (list_id INTEGER PRIMARY KEY, service TEXT NOT NULL, remote_id TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS entries (
   list_id INTEGER NOT NULL,
   key TEXT NOT NULL,
@@ -87,6 +89,7 @@ CREATE TABLE IF NOT EXISTS media (
   hls TEXT NOT NULL,
   mp4 TEXT NOT NULL
 ) STRICT;
+-- Entries on their way to another list, where list 0 is Later's own playlist.
 CREATE TABLE IF NOT EXISTS moves (list_id INTEGER NOT NULL, url TEXT NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (list_id, url)) STRICT;
 CREATE TABLE IF NOT EXISTS nested (list_id INTEGER PRIMARY KEY, parent TEXT NOT NULL) STRICT;
 -- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Later.
