@@ -48,7 +48,15 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 		unread[t.Source] += t.Unread
 	}
 	var affinity map[string]int // Left empty for A to Z, which is the order of those liked the same.
-	if chosen(r, "follows") != "title" {
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	order := chosen(r, "follows")
+	if order != "liked" && order != "title" {
+		order = preferences.FollowsOrder
+	}
+	if order == "liked" {
 		if affinity, err = s.store.Affinity(r.Context()); err != nil {
 			return nil, err
 		}

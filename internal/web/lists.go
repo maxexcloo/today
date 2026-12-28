@@ -99,7 +99,7 @@ func (s *server) manageList(deleting bool) http.HandlerFunc {
 }
 
 func (s *server) showManage(w http.ResponseWriter, r *http.Request, code int, l store.List, deleting bool, failed string) {
-	look, done := chooseLook(w, r, view{List: &l}, "thumbnails", "zoom")
+	look, done := s.chooseLook(w, r, view{List: &l}, "thumbnails", "zoom")
 	if done {
 		return
 	}

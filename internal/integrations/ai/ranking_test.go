@@ -245,3 +245,29 @@ func TestSourcesShareTheBatches(t *testing.T) {
 		t.Errorf("scored %d posts, %v", len(newest), err)
 	}
 }
+
+func TestRankingStopsWhenItIsOff(t *testing.T) {
+	l, asked, _ := testRanking(t)
+	for n := range 8 {
+		if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: fmt.Sprint(n), Title: "A story", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.Do(`UPDATE items SET rating = 1 WHERE id <= 5`)
+	p, err := l.Store.Preferences(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []bool{false, true} {
+		p.Ranking = on
+		if err := l.Store.SavePreferences(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.App.AI.UpdateScores(t.Context()); err != nil || (len(*asked) > 0) != on {
+			t.Errorf("on %v: got %v after %d requests", on, err, len(*asked))
+		}
+		if offered := strings.Contains(l.Page("/"), ">For You<"); offered != on {
+			t.Errorf("on %v: For You is offered %v", on, offered)
+		}
+	}
+}

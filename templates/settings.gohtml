@@ -1,0 +1,55 @@
+{{template "head" .}}
+<main class="settings">
+  <h1>Settings</h1>
+  {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+  <div class="heading">
+    <h2>Integrations</h2>
+    <form class="buttons" method="post" action="/settings/sync"><button>Sync All</button></form>
+  </div>
+  {{range .Services}}{{$name := .Name}}
+    <section class="card service" aria-label="{{.Name}}">
+      <div>
+        <h3>{{with .Source}}{{template "icon" .}}{{end}}{{.Name}} <span class="badge {{if .Connected}}active{{end}}">{{.State}}</span></h3>
+        {{if .Configured}}
+          <p>{{if .Updated.IsZero}}Not Yet Synced{{else}}Updated <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Updated.Local.Format "2 January, 3:04 pm"}}">{{ago .Updated}}</time>{{end}}{{with .Upcoming}}, Next Sync at {{.}}{{end}}</p>
+          {{if .Failed}}<p class="error">Not Updating: {{.LastError}}</p>{{end}}
+          {{with .Connect.Use}}<p>{{.}}</p>{{end}}
+        {{else}}
+          <p>To use it, set {{range $n, $name := .Env}}{{if $n}}, {{end}}<code>{{$name}}</code>{{end}} and restart Today.</p>
+        {{end}}
+      </div>
+      {{if or .Connected .Connect.Address}}
+        <div class="buttons">
+          {{if .Connected}}<form method="post" action="/settings/sync"><button name="id" value="{{.ID}}" aria-label="Sync {{.Name}} Now">Sync Now</button></form>{{end}}
+          {{with .Connect.Address}}<form method="post" action="{{.}}"><button class="on">Connect {{$name}}</button></form>{{end}}
+          {{if .Disconnects}}
+            <button type="button" popovertarget="disconnect-{{.ID}}" aria-label="Disconnect {{.Name}}">Disconnect</button>
+            <div popover id="disconnect-{{.ID}}" class="popup" role="dialog" aria-label="Disconnect {{.Name}}">
+              <form method="post" action="/settings/disconnect">
+                <h2>Disconnect {{.Name}}?</h2>
+                <p>Today forgets its sign-in and stops syncing. Nothing here or in {{.Name}} is deleted{{if .Hides}}, but its playlists are hidden here until you connect it again{{end}}.</p>
+                <div class="buttons"><button class="on" name="id" value="{{.ID}}">Disconnect</button><button type="button" popovertarget="disconnect-{{.ID}}" popovertargetaction="hide">Cancel</button></div>
+              </form>
+            </div>
+          {{end}}
+        </div>
+      {{end}}
+    </section>
+  {{end}}
+  <h2 id="preferences">Preferences</h2>
+  {{with .Failed}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{with .Preferences}}
+    <form class="card preferences" method="post" action="/settings/preferences">
+      {{if $.AI}}
+        <label class="check"><input type="checkbox" name="ranking" value="1" {{if .Ranking}}checked{{end}} /><span><b>AI Ranking</b><small>Scores new stories by what you like, and offers For You.</small></span></label>
+        <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Heads Hacker News and Reddit with a few of the day's best. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
+        <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
+      {{end}}
+      <label><b>Default Subscription Sort</b><small>The sidebar's order on a device where you haven't chosen one.</small><span class="field"><select name="follows"><option value="liked" {{if eq .FollowsOrder "liked"}}selected{{end}}>Most Liked</option><option value="title" {{if eq .FollowsOrder "title"}}selected{{end}}>A–Z</option></select></span></label>
+      <label><b>Playlists Kept Apart from Queue</b><small>One name on each line, such as Music. Queue doesn't leave them out yet.</small><span class="field"><textarea name="apart" rows="3" maxlength="5000" autocomplete="off">
+{{.Apart}}</textarea></span></label>
+      <div class="buttons"><button class="on">Save Preferences</button></div>
+    </form>
+  {{end}}
+</main>
+{{template "foot"}}

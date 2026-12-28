@@ -36,7 +36,8 @@ func (p *Service) run(ctx context.Context) {
 			if err != nil {
 				log.Printf("Pocket Casts: %v", err)
 			}
-			if reading || err != nil {
+			// One cut short by Disconnect didn't fail.
+			if (reading || err != nil) && (p.Connected(ctx) || errors.Is(err, errConnect)) {
 				p.Note(every, err)
 			}
 		}

@@ -39,7 +39,7 @@ func New(conf config.Service, client *http.Client, st *store.Store, starred func
 
 // Meta describes it.
 func (m *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.Miniflux, Name: "Miniflux", Section: "News", Source: "feed", Label: "Feeds", Configured: m.conf.URL != ""}
+	return integration.Meta{ID: integration.Miniflux, Name: "Miniflux", Section: "News", Source: "feed", Label: "Feeds", Configured: m.conf.URL != "", Env: []string{"MINIFLUX_URL", "MINIFLUX_API_KEY"}}
 }
 
 // Connected is whether it is set up, as its key is its sign-in.

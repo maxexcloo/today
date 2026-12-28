@@ -41,7 +41,7 @@ func New(conf config.Service, client *http.Client, st *store.Store) *Service {
 
 // Meta describes it.
 func (k *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.Karakeep, Name: "Karakeep", Configured: k.conf.URL != ""}
+	return integration.Meta{ID: integration.Karakeep, Name: "Karakeep", Configured: k.conf.URL != "", Env: []string{"KARAKEEP_URL", "KARAKEEP_API_KEY"}}
 }
 
 // Connected is whether it is set up, as its key is its sign-in.

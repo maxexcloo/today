@@ -26,7 +26,12 @@ func (s *server) today(v view) http.HandlerFunc {
 
 func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	query := r.URL.Query()
-	v.Ranked = s.registry.Has(integration.AI)
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v.Ranked = preferences.Ranking && s.registry.Has(integration.AI)
 	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
 	if r.URL.Path != "/" {
 		v.Day = query.Get("day")
@@ -38,7 +43,6 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		v.Sort = query.Get("sort")
 	}
 	if v.Sub != "" && v.Source != "reddit" {
-		var err error
 		if v.Name, err = s.store.OriginName(r.Context(), v.Source, v.Sub); err != nil {
 			fail(w, err)
 			return
@@ -101,7 +105,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 	}
-	look, done := chooseLook(w, r, v)
+	look, done := s.chooseLook(w, r, v)
 	if done {
 		return
 	}

@@ -267,7 +267,7 @@ for (const filter of document.querySelectorAll(
 // After a choice in the View menu, the page comes back at the same place with the menu still open. From
 // a story added below, that is the page it came from, rather than every page before it.
 const views = document.querySelector("#views");
-const links = [...views.querySelectorAll("a")];
+const links = [...views.querySelectorAll(".setting a")];
 const choice = JSON.parse(sessionStorage.getItem("choice"));
 sessionStorage.removeItem("choice");
 if (choice?.path === location.pathname) {
@@ -281,7 +281,7 @@ if (choice?.path === location.pathname) {
   link.focus({ focusVisible: choice.keyboard, preventScroll: true });
 }
 views.addEventListener("click", (event) => {
-  const link = event.target.closest("a[href]");
+  const link = event.target.closest(".setting a[href]");
   if (!link || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const story = topStory();
   const page = pageOf(story);

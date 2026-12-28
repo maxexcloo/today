@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -629,5 +630,36 @@ func TestShowsAreListed(t *testing.T) {
 	l.ExpectUnder("/podcasts", both[1])
 	if got := apptest.Under(l.Page("/podcasts/" + apptest.UUID(100))); len(got) != 2 {
 		t.Errorf("an unfollowed show's page lists %q", got)
+	}
+}
+
+func TestDisconnectKeepsEverythingButTheSignIn(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Playlists = []integration.Object{{"uuid": apptest.UUID(50), "title": "A Playlist", "manual": true, "episodes": []integration.Object{}, "episodeOrder": []string{}}}
+	l.Casts.Shows = []integration.Object{{"uuid": apptest.UUID(100), "title": "A Show"}}
+	l.Again(false)
+	l.Watch("3", "later")
+	before := l.Stored()
+	p := l.App.PocketCasts
+	if !p.HasAccess() {
+		t.Fatal("no access token is held")
+	}
+	p.Note(time.Minute, errors.New("an old failure"))
+	if err := p.Disconnect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if now := p.Status(); now.Failed || now.LastError != "" || !now.Next.IsZero() {
+		t.Errorf("got %+v", now)
+	}
+	if l.Token() != "" || p.HasAccess() || p.Pairing().State != "" || p.Connected(t.Context()) {
+		t.Errorf("kept %q", l.Token())
+	}
+	if after := l.Stored(); !maps.Equal(after, before) || after["lists"] == 0 || after["follows"] == 0 || after["episodes"] == 0 {
+		t.Errorf("had %v, and has %v", before, after)
+	}
+	l.IsWatch(3, "later")
+	asked := len(l.Casts.Asked)
+	if err := p.Sync(t.Context()); err == nil || errors.Is(err, pocketcasts.ErrConnect) || len(l.Casts.Asked) != asked {
+		t.Errorf("got %v after asking for %q", err, l.Casts.Asked[asked:])
 	}
 }

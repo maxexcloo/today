@@ -60,7 +60,7 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 	if i.Thread() != "" {
 		at.Source = "hn"
 	}
-	look, done := chooseLook(w, r, at, "thumbnails")
+	look, done := s.chooseLook(w, r, at, "thumbnails")
 	if done {
 		return
 	}
@@ -111,7 +111,7 @@ func (s *server) missing(w http.ResponseWriter, r *http.Request, original string
 	if r.PathValue("sub") != "" {
 		at.Source = "reddit"
 	}
-	look, done := chooseLook(w, r, at, "thumbnails", "zoom")
+	look, done := s.chooseLook(w, r, at, "thumbnails", "zoom")
 	if done {
 		return
 	}

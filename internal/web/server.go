@@ -89,6 +89,10 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("POST /lists/{id}/delete", s.deleteList)
 	mux.HandleFunc("POST /lists/{id}/rename", s.renameList)
 	mux.HandleFunc("GET /search", s.searchPage)
+	mux.HandleFunc("GET /settings", s.settings)
+	mux.HandleFunc("POST /settings/disconnect", s.disconnect)
+	mux.HandleFunc("POST /settings/preferences", s.savePreferences)
+	mux.HandleFunc("POST /settings/sync", s.syncNow)
 	static := http.FileServerFS(files)
 	mux.Handle("GET /static/", static)
 	mux.HandleFunc("GET /static/"+font, func(w http.ResponseWriter, r *http.Request) {

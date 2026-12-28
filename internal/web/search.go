@@ -142,7 +142,7 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 // searchPage shows what matches q, in everything or only in a source, Saved or a list. Only
 // choosing all of Hacker News sends q anywhere.
 func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
-	look, done := chooseLook(w, r, view{Source: "search"})
+	look, done := s.chooseLook(w, r, view{Source: "search"})
 	if done {
 		return
 	}

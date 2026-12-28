@@ -3,6 +3,7 @@
 package youtube
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -22,6 +23,14 @@ import (
 const (
 	every      = 10 * time.Minute
 	retryEvery = 30 * time.Minute // Of channels Miniflux couldn't add.
+)
+
+// tokenSetting holds the sign-in, and is empty without one.
+const tokenSetting = "youtube-token"
+
+var (
+	errConnect      = errors.New("Google ended the sign-in, so connect YouTube again")
+	errDisconnected = errors.New("YouTube isn't connected")
 )
 
 // Service is the reader's YouTube account.
@@ -77,7 +86,8 @@ func New(conf config.Google, public string, st *store.Store, feeds Feeds) *Servi
 
 // Meta describes it.
 func (y *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.YouTube, Name: "YouTube", Section: "Media", Source: "youtube", Label: "YouTube", Follows: "Channels", Configured: y.oauth.ClientID != "", Connectable: true}
+	return integration.Meta{ID: integration.YouTube, Name: "YouTube", Section: "Media", Source: "youtube", Label: "YouTube", Follows: "Channels", Configured: y.oauth.ClientID != "", Connectable: true,
+		Env: []string{"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PUBLIC_URL"}}
 }
 
 // Prompt offers to sign in.
@@ -103,8 +113,18 @@ func (y *Service) OnMoved(moved func()) {
 
 // Connected is whether the reader has signed in.
 func (y *Service) Connected(ctx context.Context) bool {
-	token, err := y.store.Setting(ctx, "youtube-token")
+	token, err := y.store.Setting(ctx, tokenSetting)
 	return err == nil && token != ""
+}
+
+// Disconnect forgets the sign-in. Playlists, videos and what waits to be sent stay for the next one.
+func (y *Service) Disconnect(ctx context.Context) error {
+	if err := y.store.SetSetting(ctx, tokenSetting, ""); err != nil {
+		return err
+	}
+	y.Rest()
+	y.SyncNow() // Everything is read again once it is connected.
+	return nil
 }
 
 func (y *Service) connect(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +150,7 @@ func (y *Service) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	encoded, _ := json.Marshal(token)
-	if err := y.store.SetSetting(r.Context(), "youtube-token", string(encoded)); err != nil {
+	if err := y.store.SetSetting(r.Context(), tokenSetting, string(encoded)); err != nil {
 		integration.Fail(w, err)
 		return
 	}
@@ -154,7 +174,10 @@ func (y *Service) run(ctx context.Context) {
 			if err != nil {
 				log.Printf("YouTube: %v", err)
 			}
-			y.Note(integration.Until(y.ListSync.Read(), every), err)
+			// One cut short by Disconnect didn't fail.
+			if y.Connected(ctx) || errors.Is(err, errConnect) {
+				y.Note(integration.Until(y.ListSync.Read(), every), err)
+			}
 		}
 		if !y.Wait(ctx, integration.Until(y.ListSync.Read(), every)) {
 			return
@@ -175,15 +198,19 @@ func (y *Service) sync(ctx context.Context) error {
 	}
 	var refused *oauth2.RetrieveError
 	if errors.As(err, &refused) && refused.ErrorCode == "invalid_grant" {
-		y.store.SetSetting(ctx, "youtube-token", "") // The page offers to connect again.
+		log.Printf("YouTube: %v", err)
+		return cmp.Or(y.store.SetSetting(ctx, tokenSetting, ""), errConnect) // The page offers to connect again.
 	}
 	return err
 }
 
 func (y *Service) call(ctx context.Context, method, path string, body, into any) error {
-	saved, err := y.store.Setting(ctx, "youtube-token")
+	saved, err := y.store.Setting(ctx, tokenSetting)
 	if err != nil {
 		return err
+	}
+	if saved == "" {
+		return errDisconnected
 	}
 	var token oauth2.Token
 	if err := json.Unmarshal([]byte(saved), &token); err != nil {

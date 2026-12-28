@@ -27,6 +27,10 @@ func (s *server) showBriefing(r *http.Request, v view, last time.Time) (*shownBr
 	if !ok || !v.Scored() || v.Period != "" || v.Sub != "" || !last.Equal(today) || r.URL.Query().Get("from") != "" {
 		return nil, nil
 	}
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil || !preferences.Briefing {
+		return nil, err
+	}
 	b, err := assistant.Briefing(r.Context())
 	if err != nil || b.At.Before(today.AddDate(0, 0, -1)) {
 		return nil, err

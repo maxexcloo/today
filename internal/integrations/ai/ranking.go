@@ -190,6 +190,10 @@ func share(items []store.Item, limit int) []store.Item {
 // UpdateScores scores the last two days' untouched items against what the reader did with others.
 // Each is scored once. Links the reader saved are no suggestions.
 func (s *Service) UpdateScores(ctx context.Context) error {
+	p, err := s.store.Preferences(ctx)
+	if err != nil || !p.Ranking {
+		return err
+	}
 	acted, total, err := s.acted(ctx)
 	if err != nil || total < minExamples {
 		return err
