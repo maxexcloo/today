@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+-- Created is 1 for a bookmark added to Karakeep from here, and 2 for another that the reader pressed
+-- off here, until it is deleted there. Wanting one again must end a 2, so that only a press deletes it.
 CREATE TABLE IF NOT EXISTS bookmarks (
   item_id INTEGER PRIMARY KEY,
   wanted INTEGER NOT NULL,
@@ -289,7 +291,7 @@ func (s *store) item(ctx context.Context, id int64) (item, error) {
 func (s *store) bookmark(ctx context.Context, id int64) error {
 	return s.together(ctx, func(exec func(string, ...any) (int64, error)) error {
 		marked, err := exec(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
-			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`, id, time.Now().UnixMilli())
+			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN created = 2 THEN at ELSE excluded.at END, created = created = 1 WHERE wanted = 0`, id, time.Now().UnixMilli())
 		if err != nil || marked == 0 {
 			return err
 		}

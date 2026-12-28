@@ -14,7 +14,8 @@ document.addEventListener("submit", async (event) => {
     method: "POST",
   }).catch(() => null);
   if (!response?.ok) {
-    alert("That didn't save. Try again.");
+    // A list may have come to hold it since the page was loaded.
+    alert(response?.status === 409 ? await response.text() : "That didn't save. Try again.");
     return;
   }
   const on = button.getAttribute("aria-pressed") !== "true";
@@ -43,12 +44,15 @@ async function file(button) {
   article
     .querySelector(".lists")
     .setAttribute("aria-pressed", !!menu.querySelector("[name=remove]"));
-  // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too.
+  // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too, and keeps it so.
+  if (menu.dataset.service !== "karakeep") return;
   const bookmark = article.querySelector('[action$="/bookmark"] button');
-  if (adding && bookmark && !article.querySelector('[action$="/watch"]')) {
-    bookmark.setAttribute("aria-pressed", true);
-    bookmark.value = "0";
-  }
+  bookmark.setAttribute("aria-pressed", true);
+  bookmark.value = "0";
+  bookmark.disabled = !!menu.querySelector("[name=remove][data-holds]");
+  bookmark.title = bookmark.disabled ? "Bookmarked, as a Karakeep List Holds It" : "Bookmark";
+  if (bookmark.disabled) bookmark.setAttribute("aria-label", bookmark.title);
+  else bookmark.removeAttribute("aria-label");
 }
 
 function opened(event) {

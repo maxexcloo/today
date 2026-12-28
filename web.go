@@ -208,6 +208,8 @@ type card struct {
 	item
 	Lists  []choice
 	From   int64    // The list shown, when the card can move from it.
+	Held   bool     // Whether a Karakeep list holds its link, so that it stays bookmarked.
+	Kept   bool     // Whether its link is bookmarked here or in Karakeep.
 	Moves  []choice // The lists it can move to.
 	Number int
 }
@@ -871,12 +873,21 @@ func (i item) Thread() string {
 // sourceNames are what the source icons are called.
 var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "reddit": "Reddit", "youtube": "YouTube"}
 
-// Kind is the source whose icon the item has. A Karakeep entry that isn't an item came from no feed.
+// Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
+// came from no feed, so it has its site's.
 func (i item) Kind() string {
-	if i.Source == "feed" && i.ID == 0 {
-		return "link"
+	site := "." + domain(i.URL)
+	switch {
+	case i.Source != "link" && (i.Source != "feed" || i.ID != 0):
+		return i.Source
+	case i.Thread() != "":
+		return "hn"
+	case i.Video() != "":
+		return "youtube"
+	case strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it"):
+		return "reddit"
 	}
-	return i.Source
+	return "link"
 }
 
 // Headline is the item's title as shown here, without the site's name after a saved thread's.

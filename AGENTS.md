@@ -14,6 +14,8 @@ owns feeds and Redlib owns the subreddit list; read both at runtime rather than 
 - Fetching an item again must never change what the reader did with it, except to take in what they did
   in a connected service since it was last asked. A press here still to be sent wins, and an error or
   an empty or partial answer clears nothing.
+- Only pressing Bookmark off here may delete a Karakeep bookmark that wasn't added here. Never delete one that a
+  list holds, or when Karakeep didn't say which lists do.
 - Keep it feeling like Hacker News and Redlib: server-rendered cards or a list, with a
   template for each, and real links, which work without JavaScript. Use Title Case for labels and detail lines,
   and plain CSS and JavaScript without a build step.

@@ -114,7 +114,7 @@
 {{define "hit"}}
 {{with .DiscussionURL}}
   <a class="comments" href="{{.}}" target="_blank" rel="noopener noreferrer" title="Comments">{{template "count" $}}</a>
-  {{if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}" title="Bookmark">{{template "icon" "bookmark"}}<span>Bookmark</span></button></form>{{end}}
+  {{if $.Kept}}{{template "bookmark" $}}{{else if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}" title="Bookmark">{{template "icon" "bookmark"}}<span>Bookmark</span></button></form>{{end}}
 {{end}}
 {{end}}
 

@@ -31,7 +31,7 @@ const newList = `(SELECT MAX(id) + 1 FROM (SELECT id FROM lists UNION ALL SELECT
 const inLater = `watch = 'later' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
 
 // held are the entries of every list as the reader last left them, whether or not they are sent yet.
-const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes UNION ALL SELECT list_id, url FROM moves)
+const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes UNION ALL SELECT list_id, url FROM moves) AND ` + stillShown + `
 	UNION SELECT list_id, url FROM changes WHERE wanted = 1 AND (list_id, url) NOT IN (SELECT list_id, url FROM moves))`
 
 const isListed = `url IN (SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE editable = 1)`
@@ -207,18 +207,31 @@ type choice struct {
 	In bool
 }
 
-// file gives cards the lists their menus show: those they can go in, and others that hold them.
-// Those in the list shown also get the ones they can move to.
+// Holds is whether the list keeps what is in it bookmarked. Karakeep's smart lists don't.
+func (l list) Holds() bool { return l.Editable || !l.Owned }
+
+// file gives cards whether they are bookmarked, and the lists their menus show: those they can go
+// in, and others that hold them. Those in the list shown also get the ones they can move to.
 func (a *app) file(ctx context.Context, groups []group, shown int64) error {
-	lists, err := a.lists(ctx)
-	if err != nil || len(lists) == 0 {
-		return err
-	}
 	var urls []string
 	for _, g := range groups {
 		for _, c := range g.Cards {
 			urls = append(urls, c.URL)
 		}
+	}
+	kept, err := a.kept(ctx, urls...)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		for n := range g.Cards {
+			c := &g.Cards[n]
+			c.Held, c.Kept = kept[c.URL]
+		}
+	}
+	lists, err := a.lists(ctx)
+	if err != nil || len(lists) == 0 {
+		return err
 	}
 	encoded, err := json.Marshal(urls)
 	if err != nil {
@@ -438,7 +451,7 @@ func (a *app) bookmarkListed(ctx context.Context, i item) error {
 		SELECT ?1, 1, at * 1000, key, EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = key AND created = 1)
 		FROM `+inKarakeep+` WHERE url = ?2 ORDER BY at DESC LIMIT 1
 		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN wanted THEN at ELSE excluded.at END,
-		created = CASE WHEN bookmark_id = '' THEN excluded.created ELSE created END,
+		created = CASE WHEN bookmark_id = '' THEN excluded.created ELSE created = 1 END,
 		bookmark_id = CASE WHEN bookmark_id = '' THEN excluded.bookmark_id ELSE bookmark_id END`, i.ID, i.URL); err != nil {
 		return err
 	}

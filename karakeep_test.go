@@ -16,6 +16,7 @@ import (
 type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
+	broken    http.HandlerFunc    // Answers which lists hold a bookmark, instead of this.
 	deleted   []string            // Lists, whose IDs aren't used again.
 	empty     bool                // Whether it gives no bookmarks by mistake.
 	lists     map[string][]string // The bookmarks in each.
@@ -34,7 +35,7 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case id == "check-url":
 		var held any
 		for id, link := range k.bookmarks {
-			if link == r.FormValue("url") {
+			if strings.TrimSuffix(link, "/") == strings.TrimSuffix(r.FormValue("url"), "/") {
 				held = id
 			}
 		}
@@ -48,9 +49,11 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
 	case r.Method == http.MethodGet && k.bookmarks[id] != "":
-		json.NewEncoder(w).Encode(map[string]any{"id": id})
+		json.NewEncoder(w).Encode(map[string]any{"id": id, "content": map[string]string{"type": "link", "url": k.bookmarks[id]}})
 	case inList:
 		k.serveList(w, r, strings.Split(list, "/"))
+	case strings.HasSuffix(id, "/lists") && k.broken != nil:
+		k.broken(w, r)
 	case strings.HasSuffix(id, "/lists") && k.bookmarks[strings.TrimSuffix(id, "/lists")] != "":
 		holding := []any{}
 		for list, held := range k.lists {
@@ -138,7 +141,7 @@ func TestBookmarks(t *testing.T) {
 		sync(false)
 		press("1", "0")
 		sync(false)
-		if len(fake.bookmarks) != 1 || fake.bookmarks["old"] != link {
+		if len(fake.bookmarks) != 0 {
 			t.Errorf("got %v", fake.bookmarks)
 		}
 	})
@@ -158,17 +161,20 @@ func TestBookmarks(t *testing.T) {
 	})
 
 	t.Run("shared by two items", func(t *testing.T) {
-		fake, _, press, sync := setup(t)
+		fake, a, press, sync := setup(t)
 		press("1", "1")
 		sync(false)
 		press("2", "1")
 		sync(false)
-		press("1", "0")
+		// As when the other loses its star in Miniflux.
+		if err := a.store.exec(t.Context(), `UPDATE bookmarks SET wanted = 0 WHERE item_id = 1`); err != nil {
+			t.Fatal(err)
+		}
 		sync(false)
 		if len(fake.bookmarks) != 1 {
 			t.Error("deleted while the other item needs it")
 		}
-		press("2", "0")
+		press("1", "0") // Bookmark is on for both, so this takes it off both.
 		sync(false)
 		if len(fake.bookmarks) != 0 {
 			t.Errorf("got %v", fake.bookmarks)

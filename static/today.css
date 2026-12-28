@@ -818,6 +818,13 @@ main > h2:first-child {
   color: var(--accent);
 }
 
+.actions button:disabled,
+.details button:disabled {
+  background: none;
+  cursor: default;
+  text-decoration: none;
+}
+
 /* With less room the icons stand alone, with their names left to screen readers and tooltips. */
 @media (max-width: 960px) {
   .actions span {

@@ -49,7 +49,14 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	if err == nil && value == "1" {
 		err = a.store.bookmark(r.Context(), i.ID)
 	} else if err == nil {
-		err = a.store.each(r.Context(), i.ID, `UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1`, queue("star", "source = 'feed'"))
+		var kept map[string]bool
+		if kept, err = a.kept(r.Context(), i.URL); kept[i.URL] {
+			http.Error(w, "A Karakeep list holds this, so it stays bookmarked. Take it out of its lists first.", http.StatusConflict)
+			return
+		}
+		if err == nil {
+			err = a.store.unbookmark(r.Context(), i.ID)
+		}
 	}
 	if err != nil {
 		fail(w, err)
@@ -60,11 +67,53 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	changed(w, r, i.ID)
 }
 
+// unbookmark takes the bookmark off an item and any others with its link. One Karakeep holds is to be
+// deleted there, even if it wasn't added here. Only a press may do that.
+func (s *store) unbookmark(ctx context.Context, id int64) error {
+	const marked = `wanted = 1 AND item_id IN (SELECT id FROM items WHERE url = (SELECT url FROM items WHERE id = ?1))`
+	return s.each(ctx, id,
+		`INSERT OR REPLACE INTO unsent (item_id, kind) SELECT id, 'star' FROM items WHERE source = 'feed' AND (id = ?1 OR id IN (SELECT item_id FROM bookmarks WHERE `+marked+`))`,
+		`UPDATE bookmarks SET wanted = 0, created = CASE WHEN created = 0 AND bookmark_id != '' THEN 2 ELSE created END WHERE `+marked,
+		`INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
+			SELECT ?1, 0, at * 1000, key, 2 FROM `+stillKept+` WHERE url = (SELECT url FROM items WHERE id = ?1) ORDER BY at DESC LIMIT 1
+			ON CONFLICT (item_id) DO UPDATE SET bookmark_id = excluded.bookmark_id, created = 2 WHERE wanted = 0 AND created = 0`)
+}
+
+// kept has those of the links that are bookmarked here or in Karakeep, and whether a list there
+// holds each, which keeps its bookmark. Smart lists only show bookmarks, so they don't count.
+func (a *app) kept(ctx context.Context, links ...string) (map[string]bool, error) {
+	encoded, err := json.Marshal(links)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT url, MAX(holds) FROM (
+		SELECT url, editable = 1 OR owned = 0 AS holds FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep'
+		UNION ALL SELECT url, 0 FROM `+stillKept+` UNION ALL SELECT url, 0 FROM bookmarks JOIN items ON items.id = item_id WHERE wanted = 1)
+		WHERE url IN (SELECT value FROM json_each(?)) GROUP BY url`, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kept := map[string]bool{}
+	for rows.Next() {
+		var link string
+		var holds bool
+		if err := rows.Scan(&link, &holds); err != nil {
+			return nil, err
+		}
+		kept[link] = holds
+	}
+	return kept, rows.Err()
+}
+
 const (
-	// stillKept leaves out those about to be deleted there.
-	stillKept = `(SELECT * FROM kept WHERE key NOT IN (SELECT bookmark_id FROM bookmarks WHERE wanted = 0 AND created = 1))`
+	// leaving are the bookmarks about to be deleted there.
+	leaving = `(SELECT bookmark_id FROM bookmarks WHERE wanted = 0 AND created != 0)`
+	// stillShown leaves out entries of smart lists that go with their bookmarks.
+	stillShown = `NOT (key IN ` + leaving + ` AND list_id IN (SELECT id FROM lists WHERE service = 'karakeep' AND editable = 0 AND owned = 1))`
+	stillKept  = `(SELECT * FROM kept WHERE key NOT IN ` + leaving + `)`
 	// inKarakeep is every link there, once for each list holding it and once as list 0.
-	inKarakeep = `(SELECT list_id, key, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep'
+	inKarakeep = `(SELECT list_id, key, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND ` + stillShown + `
 		UNION ALL SELECT 0, key, url, title, section, at FROM ` + stillKept + `)`
 )
 
@@ -257,35 +306,76 @@ func (a *app) addBookmark(ctx context.Context, i item) error {
 	}
 	// Another item with the same link may have created it.
 	return a.store.exec(ctx, `UPDATE bookmarks SET bookmark_id = ?1,
-		created = EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = ?1 AND created = 1) WHERE item_id = ?2`, held, i.ID)
+		created = EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = ?1 AND created = 1) WHERE item_id = ?2 AND created != 2`, held, i.ID)
 }
 
-// removeBookmark deletes an item's bookmark if it was created here, no other item shares it and no
-// list holds it, as deleting it would take it out of its lists.
+// removeBookmark deletes an item's bookmark if it was created here or the reader pressed Bookmark off.
 func (a *app) removeBookmark(ctx context.Context, i item) error {
 	var id string
-	var unneeded bool
-	if err := a.store.db.QueryRowContext(ctx, `SELECT bookmark_id, created = 1 AND NOT EXISTS
-		(SELECT 1 FROM bookmarks other WHERE other.bookmark_id = mine.bookmark_id AND other.wanted = 1)
-		AND NOT EXISTS (SELECT 1 FROM changes WHERE url = ? AND wanted = 1)
-		FROM bookmarks mine WHERE item_id = ?`, i.URL, i.ID).Scan(&id, &unneeded); err != nil {
+	var created int
+	if err := a.store.db.QueryRowContext(ctx, `SELECT bookmark_id, created FROM bookmarks WHERE item_id = ?`, i.ID).Scan(&id, &created); err != nil {
 		return err
 	}
-	if unneeded {
-		lists, err := a.karakeep.listsHolding(ctx, id)
-		if err == nil && len(lists) == 0 {
-			err = a.karakeep.call(ctx, http.MethodDelete, "/bookmarks/"+url.PathEscape(id), nil, nil)
+	if created != 0 {
+		deleted, err := a.deleteBookmark(ctx, i, id, created == 2)
+		if isStatus(err, http.StatusNotFound) {
+			// It is already gone, unless Karakeep still finds it or a proxy answered for Karakeep.
+			again, unread := a.karakeep.bookmarkID(ctx, i.URL)
+			if unread != nil {
+				return unread
+			}
+			if again != id {
+				deleted, err = true, nil
+			}
 		}
-		if err := a.karakeep.gone(ctx, err, i.URL); err != nil {
+		if err != nil {
 			return err
 		}
-		if len(lists) == 0 {
+		if deleted {
 			if err := a.store.exec(ctx, `DELETE FROM kept WHERE key = ?`, id); err != nil {
+				return err
+			}
+			if err := a.store.exec(ctx, `DELETE FROM entries WHERE key = ? AND list_id IN (SELECT id FROM lists WHERE service = 'karakeep')`, id); err != nil {
+				return err
+			}
+			// Others with the same link may have been waiting for this too.
+			if err := a.store.exec(ctx, `UPDATE bookmarks SET bookmark_id = '', created = 0 WHERE bookmark_id = ? AND wanted = 0`, id); err != nil {
 				return err
 			}
 		}
 	}
-	return a.store.exec(ctx, `UPDATE bookmarks SET bookmark_id = '', created = 0 WHERE item_id = ?`, i.ID)
+	return a.store.exec(ctx, `UPDATE bookmarks SET bookmark_id = '', created = 0 WHERE item_id = ? AND wanted = 0`, i.ID)
+}
+
+// deleteBookmark deletes a bookmark unless a list holds it, as that would take it out of its lists, or
+// the link is wanted again. One that wasn't created here must also have exactly the item's address.
+func (a *app) deleteBookmark(ctx context.Context, i item, id string, exact bool) (deleted bool, err error) {
+	if exact {
+		address, err := a.karakeep.address(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		if address != i.URL {
+			// It shows at its own address from now on.
+			for _, table := range []string{"entries", "kept"} {
+				if err := a.store.exec(ctx, `UPDATE `+table+` SET url = ? WHERE key = ?`, address, id); err != nil {
+					return false, err
+				}
+			}
+			return false, nil
+		}
+	}
+	lists, err := a.karakeep.listsHolding(ctx, id)
+	if err != nil || len(lists) > 0 {
+		return false, err
+	}
+	var needed bool
+	if err := a.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM changes WHERE url = ?1 AND wanted = 1) OR EXISTS
+		(SELECT 1 FROM bookmarks JOIN items ON items.id = item_id WHERE wanted = 1 AND (bookmark_id = ?2 OR url = ?1))`, i.URL, id).Scan(&needed); err != nil || needed {
+		return false, err
+	}
+	err = a.karakeep.call(ctx, http.MethodDelete, "/bookmarks/"+url.PathEscape(id), nil, nil)
+	return err == nil, err
 }
 
 // gone clears a not found error if Karakeep is up, as a proxy may answer for it while it is down.
@@ -308,10 +398,26 @@ type karakeepList struct {
 	ID, Name, Type, ParentID, UserRole string
 }
 
+// address is a bookmark's own address, which may differ slightly from the item's.
+func (k *karakeep) address(ctx context.Context, id string) (string, error) {
+	var found struct {
+		ID      string
+		Content struct{ URL string }
+	}
+	err := k.call(ctx, http.MethodGet, "/bookmarks/"+url.PathEscape(id), nil, &found)
+	if err == nil && (found.ID != id || found.Content.URL == "") {
+		err = errors.New("no address in the answer for a bookmark")
+	}
+	return found.Content.URL, err
+}
+
 // listsHolding are the manual lists holding a bookmark.
 func (k *karakeep) listsHolding(ctx context.Context, id string) ([]karakeepList, error) {
 	var found struct{ Lists []karakeepList }
 	err := k.call(ctx, http.MethodGet, "/bookmarks/"+url.PathEscape(id)+"/lists", nil, &found)
+	if err == nil && found.Lists == nil {
+		err = errors.New("no lists in the answer for a bookmark's")
+	}
 	return found.Lists, err
 }
 
