@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	listsEvery   = 30 * time.Minute
 	maxListTitle = 100 // Karakeep's limit; YouTube's is longer.
 )
 
@@ -325,7 +324,7 @@ func (a *app) want(ctx context.Context, l list, url string, item int64, wanted b
 	return err
 }
 
-// entryItem is the item for an entry of a Karakeep list, stored first if there is none. It keeps the
+// entryItem is the item for a Karakeep bookmark, stored first if there is none. It keeps the
 // entry's address, as another would make a second bookmark.
 func (a *app) entryItem(ctx context.Context, url string) (item, error) {
 	items, err := a.store.items(ctx, "source != 'youtube' AND url = ?", url)
@@ -337,26 +336,25 @@ func (a *app) entryItem(ctx context.Context, url string) (item, error) {
 	}
 	i := item{Source: "link", ExternalID: url, URL: url}
 	var at int64
-	if err := a.store.db.QueryRowContext(ctx, `SELECT entries.title, section, at FROM entries JOIN lists ON lists.id = list_id
-		WHERE service = 'karakeep' AND url = ? ORDER BY at DESC`, url).Scan(&i.Title, &i.Section, &at); err != nil {
+	if err := a.store.db.QueryRowContext(ctx, `SELECT title, section, at FROM `+inKarakeep+` WHERE url = ? ORDER BY at DESC`, url).Scan(&i.Title, &i.Section, &at); err != nil {
 		return item{}, err
 	}
 	i.At = time.Unix(at, 0)
 	return a.keep(ctx, i)
 }
 
-// bookmarkListed bookmarks an item going in a Karakeep list. One already in a list keeps its
+// bookmarkListed bookmarks an item going in a Karakeep list. One already in Karakeep keeps its
 // bookmark there, and when that was added.
 func (a *app) bookmarkListed(ctx context.Context, i item) error {
 	if err := a.store.exec(ctx, `INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
 		SELECT ?1, 1, at * 1000, key, EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = key AND created = 1)
-		FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND url = ?2 ORDER BY at DESC LIMIT 1
+		FROM `+inKarakeep+` WHERE url = ?2 ORDER BY at DESC LIMIT 1
 		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN wanted THEN at ELSE excluded.at END,
 		created = CASE WHEN bookmark_id = '' THEN excluded.created ELSE created END,
 		bookmark_id = CASE WHEN bookmark_id = '' THEN excluded.bookmark_id ELSE bookmark_id END`, i.ID, i.URL); err != nil {
 		return err
 	}
-	return a.store.bookmark(ctx, i.ID)
+	return errors.Join(a.store.each(ctx, i.ID, queue("star", "source = 'feed' AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) = 0")), a.store.bookmark(ctx, i.ID))
 }
 
 // posted is the item a form is about: the one in its path, or for an ID of 0 the entry it names.
@@ -541,7 +539,7 @@ func listTitle(w http.ResponseWriter, r *http.Request) (string, bool) {
 // syncLists makes new lists, reads every list when that is due, and sends the reader's changes.
 func (a *app) syncLists(ctx context.Context, service string, s shelf, read *time.Time) error {
 	created, err := a.store.lists(ctx, "service = ? AND remote_id = ''", service)
-	if err == nil && (len(created) > 0 || time.Since(*read) >= listsEvery) {
+	if err == nil && (len(created) > 0 || time.Since(*read) >= readEvery[service]) {
 		if err = a.readLists(ctx, service, s); err == nil {
 			*read = time.Now()
 		}
@@ -557,6 +555,9 @@ func (a *app) readLists(ctx context.Context, service string, s shelf) error {
 	local, err := a.store.lists(ctx, "service = ?", service)
 	if err != nil {
 		return err
+	}
+	if len(remote) == 0 && slices.ContainsFunc(local, func(l list) bool { return l.Remote != "" }) {
+		return fmt.Errorf("kept the lists here, as %s gave none", service)
 	}
 	for _, r := range remote {
 		n := slices.IndexFunc(local, func(l list) bool { return l.Remote == r.Remote })
@@ -619,6 +620,9 @@ func (a *app) readLists(ctx context.Context, service string, s shelf) error {
 			continue
 		}
 		entries, err := s.entries(ctx, l.Remote)
+		if err == nil && len(entries) == 0 && remote[n].Size > 0 {
+			err = fmt.Errorf("kept the entries of %s here, as %s gave none", l.Title, service)
+		}
 		if err == nil {
 			err = a.store.fill(ctx, l.ID, remote[n].Size, entries)
 		}

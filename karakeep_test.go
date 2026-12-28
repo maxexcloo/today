@@ -16,6 +16,7 @@ import (
 type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
+	empty     bool                // Whether it gives no bookmarks by mistake.
 	lists     map[string][]string // The bookmarks in each.
 	refuses   string              // A list that takes no more.
 	titles    []string            // Those sent with new bookmarks.
@@ -37,6 +38,16 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarkId": held})
+	case r.URL.Path == "/api/v1/bookmarks" && r.Method == http.MethodGet:
+		bookmarks := []any{}
+		if !k.empty {
+			for id, link := range k.bookmarks {
+				bookmarks = append(bookmarks, map[string]any{"id": id, "title": id, "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": link}})
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
+	case r.Method == http.MethodGet && k.bookmarks[id] != "":
+		json.NewEncoder(w).Encode(map[string]any{"id": id})
 	case inList:
 		k.serveList(w, r, strings.Split(list, "/"))
 	case strings.HasSuffix(id, "/lists") && k.bookmarks[strings.TrimSuffix(id, "/lists")] != "":

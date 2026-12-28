@@ -802,14 +802,11 @@ func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 		}
 		_, err = a.store.item(r.Context(), id)
 		if err == nil {
-			err = a.store.exec(r.Context(), `UPDATE items SET `+column+` = ? WHERE id = ?`, value, id)
+			err = a.press(r.Context(), id, column, value)
 		}
 		if err != nil {
 			fail(w, err)
 			return
-		}
-		if column == "watch" && a.youtube != nil {
-			a.youtube.sync()
 		}
 		changed(w, r, id)
 	}

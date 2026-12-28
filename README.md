@@ -22,8 +22,8 @@ person to host themselves.
   this one's. A thread that isn't held here links to the original.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
-  and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not
-  Karakeep's bookmarks in no list. Sort it, or any Karakeep list, by newest or oldest added, or by title.
+  and none of your lists hold it. Everything there includes every link in Karakeep, so one Today didn't add
+  stays until you delete it in Karakeep. Sort it, or any Karakeep list, by newest or oldest added, or by title.
 - **Save Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
@@ -91,7 +91,14 @@ last day that you haven't touched and will probably like.
 ### Karakeep
 
 An API key with limited scopes needs to read and write both bookmarks and lists. Changes made in
-Karakeep show up within half an hour.
+Karakeep, including deleted bookmarks, show up within five minutes.
+
+### Miniflux
+
+What you read or star in Miniflux shows here within five minutes, and what you do here is sent
+straight away. A starred entry is bookmarked, and a starred video is kept for Later. Reading there
+says nothing about what you like. Taking a star away there leaves a bookmark that is already in Karakeep. Sending
+stars needs Miniflux 2.3.2 or later.
 
 ### YouTube
 
@@ -104,11 +111,13 @@ Karakeep show up within half an hour.
 4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
 
-Changes to playlists are sent straight away, each costing 50 of the 10,000 units Google allows a
-day, and retried if they fail. Changes made on YouTube show up within half an hour, or a day when
-a playlist still has as many videos. Later's own playlist isn't among the others.
+Changes to playlists, Later, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
+allows a day, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
+a playlist still has as many videos. Dislikes there show within an hour, for videos of the last two days or rated
+before. Looking for changes takes about 700 units a day. Later's own playlist isn't among the others, and
+YouTube shows apps nothing in its own Watch Later.
 
-Subscriptions are kept in a Miniflux category called YouTube Subscriptions. Channels
+Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
 you unsubscribe from are removed from it.
 
 ## Development

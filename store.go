@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (
   bookmark_id TEXT NOT NULL DEFAULT '',
   created INTEGER NOT NULL DEFAULT 0
 ) STRICT;
+CREATE INDEX IF NOT EXISTS bookmarks_remote ON bookmarks (bookmark_id);
 CREATE TABLE IF NOT EXISTS changes (
   list_id INTEGER NOT NULL,
   url TEXT NOT NULL,
@@ -55,6 +56,14 @@ CREATE TABLE IF NOT EXISTS entries (
   at INTEGER NOT NULL,
   position INTEGER NOT NULL,
   PRIMARY KEY (list_id, key)
+) STRICT;
+-- Every link in Karakeep, in a list or not.
+CREATE TABLE IF NOT EXISTS kept (
+  key TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  title TEXT NOT NULL,
+  section TEXT NOT NULL,
+  at INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS lists (
@@ -92,6 +101,21 @@ CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NO
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
+-- What a service last said of an item, or was last sent and when. The kind is later, like, read or star.
+CREATE TABLE IF NOT EXISTS synced (
+  item_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  sent INTEGER NOT NULL,
+  PRIMARY KEY (item_id, kind)
+) STRICT, WITHOUT ROWID;
+-- Presses a service is still to be sent, of the same kinds or bookmark.
+CREATE TABLE IF NOT EXISTS unsent (
+  number INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  UNIQUE (item_id, kind)
+) STRICT;
 `
 
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
@@ -260,8 +284,18 @@ func (s *store) item(ctx context.Context, id int64) (item, error) {
 
 // bookmark keeps the reader's choice to bookmark an item, for syncBookmarks to carry out.
 func (s *store) bookmark(ctx context.Context, id int64) error {
-	return s.exec(ctx, `INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
-		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`, id, time.Now().UnixMilli())
+	return s.together(ctx, func(exec func(string, ...any) (int64, error)) error {
+		marked, err := exec(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
+			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at WHERE wanted = 0`, id, time.Now().UnixMilli())
+		if err != nil || marked == 0 {
+			return err
+		}
+		if _, err := exec(queue("star", "source = 'feed'"), id); err != nil {
+			return err
+		}
+		_, err = exec(queue("bookmark", "TRUE"), id)
+		return err
+	})
 }
 
 func (s *store) exec(ctx context.Context, query string, args ...any) error {

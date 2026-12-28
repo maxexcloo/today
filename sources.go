@@ -356,8 +356,45 @@ func (m *miniflux) call(ctx context.Context, method, path string, body, into any
 	return json.Unmarshal(content, into)
 }
 
-// updateFeeds saves Miniflux's entries added since the last one held.
+// feedEntry is a Miniflux entry.
+type feedEntry struct {
+	ID          int64
+	ChangedAt   string    `json:"changed_at"`
+	CommentsURL string    `json:"comments_url"`
+	PublishedAt time.Time `json:"published_at"`
+	Starred     bool
+	Status      string
+	Title, URL  string
+	Feed        struct{ Title string }
+}
+
+func (m *miniflux) entries(ctx context.Context, query string) ([]feedEntry, error) {
+	var page struct {
+		Entries []feedEntry
+		Total   int
+	}
+	err := m.call(ctx, http.MethodGet, "/entries?"+query, nil, &page)
+	if err == nil && len(page.Entries) == 0 && page.Total > 0 {
+		err = fmt.Errorf("Miniflux left out %d entries", page.Total)
+	}
+	return page.Entries, err
+}
+
+// updateFeeds sends Miniflux what it doesn't have yet, saves its new entries, and takes in what was
+// read or starred there.
 func (a *app) updateFeeds(ctx context.Context) error {
+	a.reading.Lock()
+	defer a.reading.Unlock()
+	failed := a.tellMiniflux(ctx)
+	err := a.readEntries(ctx)
+	if err == nil {
+		err = a.readChanges(ctx)
+	}
+	return errors.Join(failed, err)
+}
+
+// readEntries saves the entries added since the last one held.
+func (a *app) readEntries(ctx context.Context) error {
 	for {
 		last, err := a.store.setting(ctx, "miniflux-entry")
 		if err != nil {
@@ -366,24 +403,13 @@ func (a *app) updateFeeds(ctx context.Context) error {
 		if last == "" {
 			last = "0"
 		}
-		var page struct {
-			Entries []struct {
-				ID          int64
-				CommentsURL string    `json:"comments_url"`
-				PublishedAt time.Time `json:"published_at"`
-				Title, URL  string
-				Feed        struct{ Title string }
-			}
-		}
-		if err := a.miniflux.call(ctx, http.MethodGet, "/entries?order=id&direction=asc&limit=200&after_entry_id="+last, nil, &page); err != nil {
+		entries, err := a.miniflux.entries(ctx, "order=id&direction=asc&limit=200&after_entry_id="+last)
+		if err != nil || len(entries) == 0 {
 			return err
 		}
-		if len(page.Entries) == 0 {
-			return nil
-		}
 		var items []item
-		for _, e := range page.Entries {
-			last = strconv.FormatInt(e.ID, 10)
+		for _, e := range entries {
+			last = itoa(e.ID)
 			if strings.Contains(e.URL, "youtube.com/shorts/") {
 				continue
 			}
@@ -391,18 +417,117 @@ func (a *app) updateFeeds(ctx context.Context) error {
 				Source: "feed", ExternalID: last, Title: e.Title, URL: e.URL,
 				DiscussionURL: e.CommentsURL, Section: e.Feed.Title, At: e.PublishedAt,
 			}
-			if i.Video() != "" {
+			if video := i.Video(); video != "" {
 				i.Source = "youtube"
+				// One that Later's playlist held first becomes the entry.
+				if err := a.store.exec(ctx, `UPDATE OR IGNORE items SET external_id = ? WHERE source = 'youtube' AND external_id = ?`, last, playlistVideo+video); err != nil {
+					return err
+				}
 			}
 			items = append(items, i)
 		}
 		if err := a.store.save(ctx, items...); err != nil {
 			return err
 		}
+		if err := a.hearMiniflux(ctx, entries); err != nil {
+			return err
+		}
 		if err := a.store.setSetting(ctx, "miniflux-entry", last); err != nil {
 			return err
 		}
 	}
+}
+
+// readChanges takes in what was read or starred in Miniflux since the last change there, or
+// everything that is the first time.
+func (a *app) readChanges(ctx context.Context) error {
+	seen, err := a.store.setting(ctx, "miniflux-changed")
+	if err != nil {
+		return err
+	}
+	newest, err := a.miniflux.entries(ctx, "order=changed_at&direction=desc&limit=1")
+	if err != nil || len(newest) == 0 || newest[0].ChangedAt == seen {
+		return err
+	}
+	queries := []string{"status=read", "starred=true"}
+	if seen != "" {
+		at, err := time.Parse(time.RFC3339, seen)
+		if err != nil {
+			return err
+		}
+		// A slow change can appear after one that started later.
+		queries = []string{"changed_after=" + itoa(at.Add(-time.Minute).Unix())}
+	}
+	var changed []feedEntry
+	for _, query := range queries {
+		for last := int64(0); ; {
+			entries, err := a.miniflux.entries(ctx, query+"&order=id&direction=asc&limit=200&after_entry_id="+itoa(last))
+			if err != nil {
+				return err
+			}
+			if len(entries) == 0 {
+				break
+			}
+			for _, e := range entries {
+				changed, last = append(changed, feedEntry{ID: e.ID, Starred: e.Starred, Status: e.Status}), e.ID
+			}
+		}
+	}
+	if err := a.hearMiniflux(ctx, changed); err != nil {
+		return err
+	}
+	return a.store.setSetting(ctx, "miniflux-changed", newest[0].ChangedAt)
+}
+
+// hearMiniflux takes in whether entries held here are read and starred.
+func (a *app) hearMiniflux(ctx context.Context, entries []feedEntry) error {
+	byID := map[string]feedEntry{}
+	var ids []string
+	for _, e := range entries {
+		byID[itoa(e.ID)] = e
+		ids = append(ids, itoa(e.ID))
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT id, external_id FROM items WHERE `+isEntry+` AND external_id IN (SELECT value FROM json_each(?))`, string(encoded))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	read, starred := map[int64]int{}, map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var external string
+		if err := rows.Scan(&id, &external); err != nil {
+			return err
+		}
+		starred[id] = 0
+		if byID[external].Starred {
+			starred[id] = 1
+		}
+		switch byID[external].Status {
+		case "read":
+			read[id] = 1
+		case "unread":
+			read[id] = 0
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := a.store.hear(ctx, "read", 0, read); err != nil {
+		return err
+	}
+	changed, err := a.store.hear(ctx, "star", 0, starred)
+	if changed && a.karakeep != nil {
+		a.karakeep.sync()
+	}
+	if changed && a.youtube != nil {
+		a.youtube.sync()
+	}
+	return err
 }
 
 // Large is whether the item's picture or video is shown large.

@@ -192,12 +192,12 @@ func TestSubscriptionsRetryOnlyChannelsThatFailed(t *testing.T) {
 	}
 	sync(1, "busy", "gone", "works")
 	sync(1) // Pressing Later syncs at once, which is too soon.
-	s.tried = s.tried.Add(-listsEvery)
+	s.tried = s.tried.Add(-retryEvery)
 	sync(1, "busy")
 	busy = false
-	s.tried = s.tried.Add(-listsEvery)
+	s.tried = s.tried.Add(-retryEvery)
 	sync(1, "busy")
-	s.tried = s.tried.Add(-listsEvery)
+	s.tried = s.tried.Add(-retryEvery)
 	sync(1)
 	s.read = s.read.Add(-7 * time.Hour)
 	sync(2, "busy", "gone", "works")
