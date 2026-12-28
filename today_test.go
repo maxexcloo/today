@@ -309,15 +309,16 @@ func TestSidebarListsEveryFollowedSubreddit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		last := places[len(places)-1]
 		var labels []string
-		for _, p := range places[1].Places {
+		for _, p := range last.Places {
 			label := fmt.Sprint(p.Label, " ", p.Count)
 			if p.Current {
 				label += " current"
 			}
 			labels = append(labels, label)
 		}
-		return places[1], labels
+		return last, labels
 	}
 
 	if _, got := reddit("", ""); !slices.Equal(got, []string{"r/alpha 1", "r/Beta 2", "r/stray 1"}) {

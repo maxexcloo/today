@@ -40,7 +40,9 @@ async function file(button) {
   button.name = adding ? "remove" : "add";
   button.setAttribute("aria-pressed", adding);
   const article = menu.closest("article");
-  article.querySelector(".lists").classList.toggle("on", menu.querySelector("[name=remove]"));
+  article
+    .querySelector(".lists")
+    .setAttribute("aria-pressed", !!menu.querySelector("[name=remove]"));
   // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too.
   const bookmark = article.querySelector('[action$="/bookmark"] button');
   if (adding && bookmark && !article.querySelector('[action$="/watch"]')) {
@@ -83,16 +85,26 @@ for (const details of document.querySelectorAll("[data-fold]")) {
   });
 }
 
-// Show the current subreddit in the middle of its list, once the list is showing.
+// Show the current subreddit in the middle of the sidebar, or on a phone of the page once the menu is
+// opened. Opening a page never moves it.
+const side = document.querySelector(".side");
+
 function showPlace() {
-  for (const place of document.querySelectorAll(".side details [aria-current]")) {
-    const list = place.parentElement;
-    list.scrollTop = place.offsetTop - (list.clientHeight - place.offsetHeight) / 2;
-  }
+  const place = side.querySelector("details [aria-current]");
+  if (!place?.checkVisibility({ contentVisibilityAuto: true })) return;
+  const box = place.getBoundingClientRect();
+  if (getComputedStyle(side).position === "sticky")
+    side.scrollTop +=
+      box.top - side.getBoundingClientRect().top - (side.clientHeight - box.height) / 2;
+  else scrollBy(0, box.top - (innerHeight - box.height) / 2);
 }
 
-for (const details of document.querySelectorAll(".side, .side details"))
-  details.addEventListener("toggle", showPlace);
+for (const details of [side, ...side.querySelectorAll("details")])
+  details.addEventListener("toggle", () => {
+    if (details.open) showPlace();
+    // Closed from far down its list, a source would be left out of sight above.
+    else details.closest(".source")?.scrollIntoView({ block: "nearest" });
+  });
 showPlace();
 
 // Only one video plays at a time. YouTube's player gives way to its still when another starts.
