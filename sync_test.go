@@ -17,12 +17,15 @@ type testMiniflux struct {
 	sync.Mutex
 	down, empty bool
 	entries     map[int64]*testEntry
+	feeds       []object
+	asked       int // How many times for entries.
 	changes     int
 	clock       time.Time
 }
 
 type testEntry struct {
 	url, status string
+	feed        object
 	starred     bool
 	changed     time.Time
 }
@@ -67,6 +70,11 @@ func (m *testMiniflux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if r.URL.Path == "/v1/feeds" {
+		json.NewEncoder(w).Encode(append([]object{}, m.feeds...))
+		return
+	}
+	m.asked++
 	query := r.URL.Query()
 	after, _ := strconv.ParseInt(query.Get("after_entry_id"), 10, 64)
 	changedAfter, _ := strconv.ParseInt(query.Get("changed_after"), 10, 64)
@@ -84,7 +92,11 @@ func (m *testMiniflux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	entries := []any{}
 	for _, id := range ids[:min(limit, len(ids))] {
 		if e := m.entries[id]; !m.empty || query.Get("order") == "changed_at" {
-			entries = append(entries, object{"id": id, "title": "Entry", "url": e.url, "status": e.status, "starred": e.starred, "changed_at": e.changed, "published_at": time.Now(), "feed": object{"title": "A feed"}})
+			feed := e.feed
+			if feed == nil {
+				feed = object{"title": "A feed"}
+			}
+			entries = append(entries, object{"id": id, "title": "Entry", "url": e.url, "status": e.status, "starred": e.starred, "changed_at": e.changed, "published_at": time.Now(), "feed": feed})
 		}
 	}
 	json.NewEncoder(w).Encode(object{"entries": entries, "total": len(ids)})

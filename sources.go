@@ -366,7 +366,10 @@ type feedEntry struct {
 	Starred     bool
 	Status      string
 	Title, URL  string
-	Feed        struct{ Title string }
+	Feed        struct {
+		FeedURL string `json:"feed_url"`
+		Title   string
+	}
 }
 
 func (m *miniflux) entries(ctx context.Context, query string) ([]feedEntry, error) {
@@ -384,9 +387,10 @@ func (m *miniflux) entries(ctx context.Context, query string) ([]feedEntry, erro
 // updateFeeds sends Miniflux what it doesn't have yet, saves its new entries, and takes in what was
 // read or starred there.
 func (a *app) updateFeeds(ctx context.Context) error {
+	failed := a.readChannels(ctx) // Before the lock, as presses wait for that.
 	a.reading.Lock()
 	defer a.reading.Unlock()
-	failed := a.tellMiniflux(ctx)
+	failed = errors.Join(failed, a.tellMiniflux(ctx))
 	err := a.readEntries(ctx)
 	if err == nil {
 		err = a.readChanges(ctx)
@@ -409,6 +413,7 @@ func (a *app) readEntries(ctx context.Context) error {
 			return err
 		}
 		var items []item
+		channels := map[string]string{}
 		for _, e := range entries {
 			last = itoa(e.ID)
 			if strings.Contains(e.URL, "youtube.com/shorts/") {
@@ -420,6 +425,9 @@ func (a *app) readEntries(ctx context.Context) error {
 			}
 			if video := i.Video(); video != "" {
 				i.Source = "youtube"
+				if channel := e.channel(); channel != "" {
+					channels[i.URL] = channel
+				}
 				// One that the Today playlist held first becomes the entry.
 				if err := a.store.exec(ctx, `UPDATE OR IGNORE items SET external_id = ? WHERE source = 'youtube' AND external_id = ?`, last, playlistVideo+video); err != nil {
 					return err
@@ -427,7 +435,7 @@ func (a *app) readEntries(ctx context.Context) error {
 			}
 			items = append(items, i)
 		}
-		if err := a.store.save(ctx, items...); err != nil {
+		if err := cmp.Or(a.store.save(ctx, items...), a.store.setChannels(ctx, channels)); err != nil {
 			return err
 		}
 		if err := a.hearMiniflux(ctx, entries); err != nil {

@@ -438,6 +438,10 @@ func TestFeedsLeaveOutShorts(t *testing.T) {
 	}
 	defer store.db.Close()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/feeds" {
+			fmt.Fprint(w, `[]`)
+			return
+		}
 		if r.FormValue("after_entry_id") != "0" {
 			fmt.Fprint(w, `{"entries":[]}`)
 			return

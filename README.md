@@ -3,7 +3,7 @@
 A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and YouTube and Podcasts are under Media, so videos
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and Podcasts and YouTube are under Media, so videos
   and episodes don't mix with stories. The sidebar lists one or the other, and both on Saved and Search.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
@@ -32,10 +32,14 @@ person to host themselves.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. Those whose page or posts you opened most come first, going by visits and posts of the last 90 days, and
   the rest are from A to Z. They fold away there, remembered on each device.
-- **More from Here:** a story's subreddit links to its page, and its site, channel or feed to a search for it.
+- **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
+  too, and they are listed under YouTube and Podcasts in the same way, but closed at first on Saved and Search. More there skips the
+  days without anything.
+- **More from Here:** a story's subreddit, channel or show links to its page, and its site or feed to a search for it. So
+  does a channel or show Today can't identify.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
-  one, such as `/item?id=1`, `/r/name/top?t=week` and `/playlist?list=ID`, so you can swap the site's name for
+  one, such as `/item?id=1`, `/r/name/top?t=week`, `/channel/ID` and `/playlist?list=ID`, so you can swap the site's name for
   this one's. A thread that isn't held here links to the original.
 - **Saved:** stories, videos and feed entries you save are bookmarked in
   [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
@@ -147,7 +151,8 @@ before. Looking for changes takes about 700 units a day. The Today playlist come
 YouTube shows apps nothing in its own Watch Later.
 
 Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
-you unsubscribe from are removed from it.
+you unsubscribe from are removed from it. The sidebar lists them, and any other channel whose YouTube feed is in
+Miniflux, which is read every five minutes.
 
 ### Pocket Casts
 
@@ -156,7 +161,7 @@ Today never sees your password, and keeps only what it needs to stay signed in. 
 Casts has no public API for this, so Today uses the one its own apps use, which could change or stop working at any
 time. When that happens, everything already here stays.
 
-New episodes and stars are read every 30 minutes, and Up Next, playlists and what you listened to every ten. What you
+New episodes, the shows you follow and stars are read every 30 minutes, and Up Next, playlists and what you listened to every ten. What you
 press here is sent straight away:
 
 - **Queue** adds the episode to the end of Up Next, or takes it out. Nothing else in Up Next is moved or removed.

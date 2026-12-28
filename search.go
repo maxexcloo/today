@@ -25,13 +25,14 @@ func fold(text string) string {
 	return strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`).Replace(strings.ToLower(text))
 }
 
-// Origin is a search here for more from the item's site, channel or feed, or its subreddit's page. It
-// is "" when there is none, as for a Hacker News story that isn't stored.
+// Origin is the page of the item's subreddit, channel or show, or a search here for more from its site or
+// feed, or from a channel or show whose ID isn't known. It is "" when there is none, as for a Hacker News story that isn't stored.
 func (i item) Origin() string {
 	name, in := i.Section, i.Source
+	page := map[string]string{"podcast": i.Show, "reddit": name, "youtube": i.Channel}[in]
 	switch {
-	case i.Source == "reddit" && name != "":
-		return view{Source: "reddit", Sub: name}.address()
+	case page != "":
+		return view{Source: in, Sub: page}.address()
 	case i.Source == "hn" && i.ID != 0:
 		name = domain(i.URL)
 	case i.Source == "link" || i.Source == "feed" && i.ID == 0:

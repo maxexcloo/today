@@ -29,12 +29,14 @@ func (a *app) handler() http.Handler {
 	a.pages = template.Must(pages.Clone()).Funcs(template.FuncMap{"karakeep": func() bool { return a.karakeep != nil }})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.today(view{Source: "hn"}))
+	mux.HandleFunc("GET /channel/{sub}", a.today(view{Source: "youtube"}))
 	mux.HandleFunc("GET /feeds", a.today(view{Source: "feed"}))
 	mux.HandleFunc("GET /front", a.today(view{Source: "hn"}))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item", a.discussion)
 	mux.HandleFunc("GET /item/{id}", a.discussion)
 	mux.HandleFunc("GET /podcasts", a.today(view{Source: "podcast"}))
+	mux.HandleFunc("GET /podcasts/{sub}", a.today(view{Source: "podcast"}))
 	if a.podcasts != nil {
 		mux.HandleFunc("GET /podcasts/connect", a.pairPage)
 		mux.HandleFunc("POST /podcasts/connect", a.podcasts.connect)
@@ -106,13 +108,14 @@ func fail(w http.ResponseWriter, err error) {
 
 type view struct {
 	Day    string // The newest day shown, or today when empty.
+	Name   string // The title of the channel or show shown.
 	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
 	Queued string // The only service shown in Queue, or "" for every one.
 	Ranked bool   // Whether a model scores stories, so that For You can be offered.
 	Sort   string // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string // A source, saved, queue, own for the Today playlist behind Queue, upnext for Up Next, or list
-	Sub    string // The only subreddit shown, or "" for all.
+	Sub    string // The only subreddit, or ID of the only channel or show, shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
 }
@@ -180,6 +183,10 @@ func (v view) address() string {
 		path = "/queue/" + v.Queued
 	case v.Source == "hn" && v.Day != "":
 		path = "/front"
+	case v.Sub != "" && v.Source == "podcast":
+		path = "/podcasts/" + url.PathEscape(v.Sub)
+	case v.Sub != "" && v.Source == "youtube":
+		path = "/channel/" + url.PathEscape(v.Sub)
 	case v.Sub != "" && v.Sort == "new":
 		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/new", ""
 	case v.Sub != "" && (v.Sort == "top" || v.Period != "" && !v.forYou()):
@@ -219,8 +226,8 @@ func (v view) With(name, value string) string {
 	case "source":
 		v.List, v.Queued, v.Source, v.Sub = nil, "", value, ""
 		return v.address()
-	case "sub":
-		v.List, v.Queued, v.Source, v.Sub = nil, "", "reddit", value
+	case "podcast", "reddit", "youtube": // One of its subreddits, channels or shows.
+		v.List, v.Queued, v.Source, v.Sub = nil, "", name, value
 		return v.address()
 	}
 	v.Day = ""
@@ -266,8 +273,8 @@ type option struct {
 	Current    bool
 }
 
-// place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, and a
-// service's in Queue its playlists.
+// place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
+// channels, Podcasts' its shows, and a service's in Queue its playlists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -293,11 +300,11 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// sources are what the sidebar lists, in its order, each on the pages of its section. Reddit is
-// last as its list runs on, which would push what followed out of sight.
+// sources are what the sidebar lists, in its order, each on the pages of its section. Those whose lists
+// run on the longest are last, as they push what follows out of sight.
 var sources = []struct{ Label, Name, Section string }{
-	{"YouTube", "youtube", "Media"},
 	{"Podcasts", "podcast", "Media"},
+	{"YouTube", "youtube", "Media"},
 	{"Hacker News", "hn", "News"},
 	{"Feeds", "feed", "News"},
 	{"Reddit", "reddit", "News"},
@@ -325,36 +332,13 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 	if err != nil {
 		return nil, err
 	}
-	followed, err := a.store.setting(r.Context(), "subreddits")
-	if err != nil {
-		return nil, err
-	}
-	names := strings.Fields(followed)
-	unread, waiting := map[string]int{}, map[string]int{}
+	unread := map[string]int{}
 	for _, t := range tallies {
 		unread[t.Source] += t.Unread
-		if t.Source == "reddit" {
-			waiting[strings.ToLower(t.Section)] = t.Unread
-			if followed == "" {
-				names = append(names, t.Section)
-			}
-		}
-	}
-	current := func(name string) bool { return strings.EqualFold(name, v.Sub) }
-	if v.Sub != "" && !slices.ContainsFunc(names, current) {
-		names = append(names, v.Sub)
 	}
 	visited, err := a.store.visited(r.Context())
 	if err != nil {
 		return nil, err
-	}
-	slices.SortStableFunc(names, func(x, y string) int {
-		x, y = strings.ToLower(x), strings.ToLower(y)
-		return cmp.Or(cmp.Compare(visited[y], visited[x]), cmp.Compare(x, y))
-	})
-	var subreddits []place
-	for _, name := range names {
-		subreddits = append(subreddits, place{option: option{"r/" + name, v.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
 	}
 	var sections []sideSection
 	for _, s := range sources {
@@ -362,8 +346,16 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 			continue
 		}
 		p := place{option: option{s.Label, v.With("source", s.Name), s.Name == v.Source && v.Sub == ""}, Count: unread[s.Name], Source: s.Name}
-		if s.Name == "reddit" {
-			p.Kind, p.Places, p.Fold, p.Folded = "Subreddits", subreddits, s.Name, folded(r, s.Name)
+		if kind := map[string]string{"podcast": "Shows", "reddit": "Subreddits", "youtube": "Channels"}[s.Name]; kind != "" {
+			p.Kind, p.Fold, p.Folded = kind, s.Name, folded(r, s.Name)
+			if only == "" && s.Section == "Media" { // Closed until opened there, as hundreds of channels would hide the news below.
+				p.Fold = "all-" + s.Name
+				cookie, err := r.Cookie(p.Fold)
+				p.Folded = err != nil || cookie.Value != "open"
+			}
+			if p.Places, err = a.followed(r.Context(), v, s.Name, tallies, visited); err != nil {
+				return nil, err
+			}
 		}
 		if n := len(sections); n == 0 || sections[n-1].Label != s.Section {
 			sections = append(sections, sideSection{Label: s.Section})
@@ -372,6 +364,37 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 		under.Places = append(under.Places, p)
 	}
 	return sections, nil
+}
+
+// followed are links to a source's subreddits, channels or shows, and to the one shown if it isn't among
+// them, with the most visited first.
+func (a *app) followed(ctx context.Context, v view, source string, tallies []tally, visited map[string]int) ([]place, error) {
+	follows, err := a.store.follows(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	none, waiting := len(follows) == 0, map[string]int{}
+	for _, t := range tallies {
+		if t.Source == source {
+			waiting[strings.ToLower(t.Origin)] = t.Unread
+			if none && source == "reddit" { // Redlib hasn't been read yet.
+				follows = append(follows, follow{t.Origin, "r/" + t.Origin})
+			}
+		}
+	}
+	current := func(f follow) bool { return source == v.Source && strings.EqualFold(f.ID, v.Sub) }
+	if source == v.Source && v.Sub != "" && !slices.ContainsFunc(follows, current) {
+		follows = append(follows, follow{v.Sub, cmp.Or(v.Name, "r/"+v.Sub)})
+	}
+	visits := func(f follow) int { return visited[strings.ToLower(visitName(source, f.ID))] }
+	slices.SortStableFunc(follows, func(x, y follow) int {
+		return cmp.Or(cmp.Compare(visits(y), visits(x)), cmp.Compare(strings.ToLower(x.Title), strings.ToLower(y.Title)), cmp.Compare(x.ID, y.ID))
+	})
+	var places []place
+	for _, f := range follows {
+		places = append(places, place{option: option{f.Title, v.With(source, f.ID), current(f)}, Count: waiting[strings.ToLower(f.ID)]})
+	}
+	return places, nil
 }
 
 // listPlaces are links to a service's lists, in the view's order, except nested ones, which their
@@ -506,8 +529,15 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	if v.Source == "reddit" {
 		v.Period = query.Get("t")
 	}
-	if v.Sub == "" {
+	if v.Sub == "" || v.Source != "reddit" { // A subreddit's is in its path.
 		v.Sort = query.Get("sort")
+	}
+	if v.Sub != "" && v.Source != "reddit" {
+		var err error
+		if v.Name, err = a.store.originName(r.Context(), v.Source, v.Sub); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	title := ""
 	periods := []string{"Day", ""}
@@ -574,7 +604,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		v.Sort = ""
 	}
 	service := v.service()
-	a.visit(r, v.Sub)
+	a.visit(r, v)
 	var places []sideSection
 	if v.inQueue() {
 		places, err = a.queuePlaces(r, v, lists)
@@ -628,7 +658,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		groups = append(groups, group{day: "Saved", Cards: cards(v.arrange(items), 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
-			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ? COLLATE NOCASE) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
+			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR "+itsOrigin+" = ? COLLATE NOCASE) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
 			if err != nil {
 				return err
 			}
@@ -643,7 +673,13 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 				start := last.AddDate(0, 0, -n)
 				err = cmp.Or(err, add(start.Format("Monday, 2 January"), "at >= ? AND at < ?", start.Unix(), start.AddDate(0, 0, 1).Unix()))
 			}
-			older = v.With("day", last.AddDate(0, 0, -2).Format(time.DateOnly))
+			next, any := last.AddDate(0, 0, -2), true
+			if v.Name != "" && err == nil { // A channel or show can be quiet for weeks.
+				next, any, err = a.store.before(r.Context(), v.Source, v.Sub, next.AddDate(0, 0, 1))
+			}
+			if any {
+				older = v.With("day", next.Format(time.DateOnly))
+			}
 		}
 		if err != nil {
 			fail(w, err)
@@ -757,7 +793,7 @@ func (v view) title() string {
 	} else if v.Queued != "" {
 		name = queueLabel(v.Queued) + " Queue"
 	} else if v.Sub != "" {
-		name = "r/" + v.Sub
+		name = cmp.Or(v.Name, "r/"+v.Sub)
 	}
 	return name + " · Today"
 }
