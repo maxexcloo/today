@@ -334,7 +334,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "?" + query.Encode()
 	}
-	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()))
+	places, err := a.places(r, view{Source: "search"}, "", midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return

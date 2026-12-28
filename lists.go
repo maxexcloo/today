@@ -680,7 +680,7 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	if done {
 		return
 	}
-	places, err := a.places(r, view{}, midnight(time.Now()))
+	places, err := a.places(r, view{}, "", midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return

@@ -296,7 +296,7 @@ svg {
 @media (pointer: coarse), (max-width: 800px) {
   /* Narrower where they wouldn't all fit. */
   header {
-    --button: clamp(36px, (100vw - 104px) / 6, 44px);
+    --button: clamp(30px, (100vw - 104px) / 7, 44px);
   }
 
   .pill a,
@@ -350,6 +350,17 @@ svg {
 
 .side nav {
   padding: 8px;
+}
+
+.side h2 {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.source + h2 {
+  margin-top: 8px;
 }
 
 .side [aria-current] {

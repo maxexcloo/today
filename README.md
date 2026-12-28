@@ -3,6 +3,8 @@
 A daily reading page for Hacker News, Reddit, YouTube and any other feed, for one
 person to host themselves.
 
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and YouTube is under Media, so videos don't mix
+  with stories. The sidebar lists one or the other, and both on Bookmarked, Later and Search.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
@@ -61,7 +63,7 @@ person to host themselves.
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
-  stories you will probably like most, from every source, each linked to its story. It folds away.
+  stories you will probably like most, from every news source, each linked to its story. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -105,7 +107,7 @@ part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this
 
 The briefing is one request, made three times a day: within an hour of 5 am, 11 am and 5 pm. A failed
 one is tried again hourly, keeping the last briefing until then. It sends the titles, sources, sections,
-points, comment counts and scores of up to 12 stories from each source, and needs five from the
+points, comment counts and scores of up to 12 stories from each news source, and needs five from the
 last day that you haven't touched and will probably like.
 
 ### Karakeep

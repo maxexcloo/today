@@ -290,11 +290,12 @@ func TestSidebarListsEveryFollowedSubreddit(t *testing.T) {
 	reddit := func(sub, cookie string) (place, []string) {
 		request := httptest.NewRequest(http.MethodGet, "/", nil)
 		request.Header.Set("Cookie", cookie)
-		places, err := a.places(request, view{Source: "reddit", Sub: sub}, today)
+		sections, err := a.places(request, view{Source: "reddit", Sub: sub}, "News", today)
 		if err != nil {
 			t.Fatal(err)
 		}
-		last := places[len(places)-1]
+		news := sections[0].Places
+		last := news[len(news)-1]
 		var labels []string
 		for _, p := range last.Places {
 			label := fmt.Sprint(p.Label, " ", p.Count)

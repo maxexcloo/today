@@ -95,7 +95,7 @@ func (a *app) briefing(ctx context.Context) (b briefing, err error) {
 	return b, json.Unmarshal([]byte(value), &b)
 }
 
-// candidates are the last day's untouched stories that the reader will probably like, best first.
+// candidates are the last day's untouched news that the reader will probably like, best first.
 // Each source has its own limit, so a busy one can't crowd out the rest.
 func (a *app) candidates(ctx context.Context) ([]candidate, error) {
 	rows, err := a.store.db.QueryContext(ctx, `SELECT id, title, source, section, points, comments, score FROM (
@@ -113,7 +113,9 @@ func (a *app) candidates(ctx context.Context) ([]candidate, error) {
 		if err := rows.Scan(&c.ID, &c.Title, &c.Source, &c.Section, &c.Points, &c.Comments, &c.Score); err != nil {
 			return nil, err
 		}
-		stories = append(stories, c)
+		if sectionOf(c.Source) == "News" {
+			stories = append(stories, c)
+		}
 	}
 	return stories, rows.Err()
 }

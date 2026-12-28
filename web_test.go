@@ -222,6 +222,56 @@ func shownView(page string) string {
 	return name
 }
 
+var (
+	pill    = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
+	marked  = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
+	sidebar = regexp.MustCompile(`(?s)<nav aria-label="Sources">.*?</nav>`)
+	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|reddit|youtube)"`)
+)
+
+func TestNewsAndMediaArePagesApart(t *testing.T) {
+	l, _ := testAddresses(t)
+	l.app.miniflux = &miniflux{}
+	saved := item{Source: "link", ExternalID: "saved", Title: "A saved thread", URL: "https://news.ycombinator.com/item?id=7", At: time.Now()}
+	if err := l.app.store.save(t.Context(), saved); err != nil {
+		t.Fatal(err)
+	}
+	handler := l.app.handler()
+	const news, media, both = "hn feed reddit", "youtube", "News hn feed reddit Media youtube"
+	for path, want := range map[string][2]string{
+		"/":                                {"News", news},
+		"/front?day=2026-01-31":            {"News", news},
+		"/feeds":                           {"News", news},
+		"/reddit?t=week":                   {"News", news},
+		"/r/example":                       {"News", news},
+		"/item?id=1":                       {"News", news},
+		"/item?id=5":                       {"News", news}, // Not Found
+		"/item?id=7":                       {"News", news}, // A Saved Link
+		"/r/Example/comments/abc1/a_post/": {"News", news},
+		"/youtube":                         {"Media", media},
+		"/bookmarked":                      {"Bookmarked", both},
+		"/later":                           {"Later", both},
+		"/later/playlist":                  {"Later", both},
+		"/playlist?list=mine":              {"Later", both},
+		"/lists/90/rename":                 {"Later", both},
+		"/search?q=story":                  {"", both},
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		page := response.Body.String()
+		var on, names []string
+		for _, match := range marked.FindAllStringSubmatch(pill.FindString(page), -1) {
+			on = append(on, match[1])
+		}
+		for _, match := range listed.FindAllStringSubmatch(sidebar.FindString(page), -1) {
+			names = append(names, match[1]+match[2])
+		}
+		if got := [2]string{strings.Join(on, " "), strings.Join(names, " ")}; got != want {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 	karakeepList, open := testViews(t)
 	for path, want := range map[string]string{
