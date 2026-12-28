@@ -19,6 +19,12 @@ type Router interface {
 // Connector is an integration the reader signs in to from its pages.
 type Connector interface{ Prompt() Prompt }
 
+// Disconnector is an integration the reader can sign out of again. Only the sign-in is forgotten: everything
+// stored from the service stays.
+type Disconnector interface {
+	Disconnect(ctx context.Context) error
+}
+
 // Prompt offers to connect a service.
 type Prompt struct {
 	Address string // Where the button posts to.

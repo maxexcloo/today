@@ -12,7 +12,7 @@ import (
 
 // pairPage shows a sign-in's code, and how it went.
 func (s *server) pairPage(w http.ResponseWriter, r *http.Request) {
-	look, done := chooseLook(w, r, view{Source: "podcast"}, "thumbnails", "zoom")
+	look, done := s.chooseLook(w, r, view{Source: "podcast"}, "thumbnails", "zoom")
 	if done {
 		return
 	}

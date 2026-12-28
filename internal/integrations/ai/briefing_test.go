@@ -106,8 +106,62 @@ func TestBriefingIsDueThreeTimesADay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := ai.BriefingDue(at).Format("02 15:04"); got != want {
+		if got := ai.BriefingDue(at, []int{5, 11, 17}).Format("02 15:04"); got != want {
 			t.Errorf("%s: got %s, want %s", now, got, want)
 		}
+	}
+}
+
+func TestBriefingFollowsThePreferences(t *testing.T) {
+	l := apptest.New(t)
+	for n := range 6 {
+		if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: fmt.Sprint(n), Title: "A story", URL: "https://example.com/story", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.Do(`INSERT INTO scores SELECT id, 90 FROM items`)
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": `{"points":[{"id":1,"text":"A sentence."}]}`}}}})
+	}))
+	defer server.Close()
+	l.SetModel(server.URL)
+	now := time.Now()
+	for _, test := range []struct {
+		name  string
+		on    bool
+		hour  int // The only one.
+		made  time.Duration
+		calls int
+	}{
+		{"off", false, now.Hour(), -time.Minute, 0},
+		{"made since it was due", true, now.Hour(), time.Minute, 0},
+		{"made since yesterday's hour", true, (now.Hour() + 1) % 24, time.Minute, 0},
+		{"due", true, now.Hour(), -time.Minute, 1},
+	} {
+		calls = 0
+		p, err := l.Store.Preferences(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Briefing, p.BriefingHours = test.on, []int{test.hour}
+		if err := l.Store.SavePreferences(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		old, _ := json.Marshal(integration.Briefing{At: ai.BriefingDue(now, p.BriefingHours).Add(test.made), Points: []integration.Point{{ID: 2, Text: "An old one."}}})
+		if err := l.Store.SetSetting(t.Context(), "briefing", string(old)); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.App.AI.UpdateBriefing(t.Context()); err != nil || calls != test.calls {
+			t.Errorf("%s: got %v after %d calls", test.name, err, calls)
+		}
+		// One already made isn't shown while it is off.
+		if page := l.Page("/"); !test.on && strings.Contains(page, `class="briefing"`) {
+			t.Errorf("%s: the briefing is shown", test.name)
+		}
+	}
+	if !strings.Contains(l.Page("/"), "A sentence.") {
+		t.Error("the new briefing isn't shown")
 	}
 }

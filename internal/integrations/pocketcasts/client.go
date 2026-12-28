@@ -43,9 +43,10 @@ const (
 )
 
 var (
-	errConnect    = errors.New("Pocket Casts refused the sign-in, so connect it again")
-	errPaused     = errors.New("waiting, as Pocket Casts asked for fewer requests")
-	errUnsendable = errors.New("too little is known of the episode to send it")
+	errConnect      = errors.New("Pocket Casts refused the sign-in, so connect it again")
+	errDisconnected = errors.New("Pocket Casts isn't connected")
+	errPaused       = errors.New("waiting, as Pocket Casts asked for fewer requests")
+	errUnsendable   = errors.New("too little is known of the episode to send it")
 )
 
 var (
@@ -113,6 +114,19 @@ func (p *Service) Routes() map[string]http.HandlerFunc {
 func (p *Service) Connected(ctx context.Context) bool {
 	token, err := p.store.Setting(ctx, podcastToken)
 	return err == nil && token != ""
+}
+
+// Disconnect forgets the sign-in. Episodes, shows, playlists and what waits to be sent stay for the next one.
+func (p *Service) Disconnect(ctx context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.store.SetSetting(ctx, podcastToken, ""); err != nil {
+		return err
+	}
+	p.access, p.expires, p.pairing = "", time.Time{}, nil
+	p.Rest()
+	p.SyncNow() // Everything is read again once it is connected.
+	return nil
 }
 
 // loose is a whole number that may come as text, or not at all.
@@ -206,7 +220,7 @@ func (p *Service) token(ctx context.Context, rejected string) (string, error) {
 		return "", err
 	}
 	if saved == "" {
-		return "", errConnect
+		return "", errDisconnected
 	}
 	if valid {
 		return access, nil
@@ -223,7 +237,9 @@ func (p *Service) token(ctx context.Context, rejected string) (string, error) {
 	} else if answer.AccessToken == "" {
 		return "", errors.New("/user/token: no access token in the answer")
 	}
-	// The reader may have signed in again since. The old token may no longer work, so this must be kept.
+	// The reader may have signed in again or out since. The old token may no longer work, so this must be kept.
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	kept, err := p.store.SwapSetting(context.WithoutCancel(ctx), podcastToken, saved, next)
 	if err != nil || !kept {
 		return "", cmp.Or(err, errors.New("/user/token: the sign-in changed meanwhile"))
@@ -231,8 +247,6 @@ func (p *Service) token(ctx context.Context, rejected string) (string, error) {
 	if refused {
 		return "", errConnect
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.hold(answer)
 	return p.access, nil
 }
@@ -255,5 +269,5 @@ func (p *Service) call(ctx context.Context, path string, body, into any) error {
 // isDown is whether Pocket Casts can't be asked anything for now.
 func isDown(err error) bool {
 	var unreached *url.Error
-	return errors.As(err, &unreached) || errors.Is(err, errConnect) || errors.Is(err, errPaused) || integration.IsStatus(err, http.StatusTooManyRequests)
+	return errors.As(err, &unreached) || errors.Is(err, errConnect) || errors.Is(err, errDisconnected) || errors.Is(err, errPaused) || integration.IsStatus(err, http.StatusTooManyRequests)
 }

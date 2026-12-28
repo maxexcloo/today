@@ -157,3 +157,28 @@ func (t *Test) Do(query string, args ...any) {
 		t.Fatal(err)
 	}
 }
+
+// Stored is how many rows each table has, but for the settings.
+func (t *Test) Stored() map[string]int {
+	t.Helper()
+	rows, err := t.DB.QueryContext(t.Context(), `SELECT name FROM sqlite_master WHERE type = 'table' AND name != 'settings'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	counts := map[string]int{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		counts[name] = 0
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for name := range counts {
+		counts[name] = t.Count(`SELECT count(*) FROM ` + name)
+	}
+	return counts
+}

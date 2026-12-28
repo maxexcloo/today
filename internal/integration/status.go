@@ -44,6 +44,13 @@ func (t *Tracker) Note(every time.Duration, err error) {
 	}
 }
 
+// Rest forgets a failure and when the next sync is, as none follows until the service is connected again.
+func (t *Tracker) Rest() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.status.Failed, t.status.LastError, t.status.Next = false, "", time.Time{}
+}
+
 // Status is the last one noted.
 func (t *Tracker) Status() Status {
 	t.mu.Lock()

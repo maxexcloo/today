@@ -23,3 +23,6 @@ func (p *Service) Slowed() (time.Duration, time.Time) { return p.pause, p.resume
 
 // DropAccess has the access token asked for again.
 func (p *Service) DropAccess() { p.access = "" }
+
+// HasAccess is whether an access token is held.
+func (p *Service) HasAccess() bool { return p.access != "" }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func New(conf config.OpenAI, st *store.Store, section func(source string) string
 
 // Meta describes it.
 func (s *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.AI, Name: "AI", Configured: s.conf.URL != ""}
+	return integration.Meta{ID: integration.AI, Name: "AI", Configured: s.conf.URL != "", Env: []string{"OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL"}}
 }
 
 // Connected is whether it is set up, as its key is its sign-in.
@@ -57,12 +58,23 @@ func (s *Service) SyncNow() {
 
 // Status is that of both together.
 func (s *Service) Status() integration.Status {
-	return integration.Together(integration.AI, "AI", s.Reports()...)
+	return integration.Together(integration.AI, "AI", s.briefings.Status(), s.scores.Status())
 }
 
-// Reports are the statuses of each for the footer.
+// Reports are the statuses for the footer of each that is on.
 func (s *Service) Reports() []integration.Status {
-	return []integration.Status{s.briefings.Status(), s.scores.Status()}
+	p, err := s.store.Preferences(context.Background())
+	if err != nil {
+		log.Printf("Preferences: %v", err)
+	}
+	var on []integration.Status
+	if p.Briefing {
+		on = append(on, s.briefings.Status())
+	}
+	if p.Ranking {
+		on = append(on, s.scores.Status())
+	}
+	return on
 }
 
 func (s *Service) ask(ctx context.Context, prompt string, input any) (string, error) {

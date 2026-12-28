@@ -26,13 +26,14 @@ const (
 // Meta describes an integration. It never changes while the app runs.
 type Meta struct {
 	ID          string
-	Name        string // The service's own name.
-	Section     string // The sidebar's section its items are in, or "" when it brings none.
-	Source      string // The source its items are stored under, or "".
-	Label       string // What its items are called in the sidebar.
-	Follows     string // What the reader follows there, in the plural, or "" when the sidebar lists none.
-	Configured  bool   // Whether it is set up. One that isn't is never started.
-	Connectable bool   // Whether the reader signs in from a page here.
+	Name        string   // The service's own name.
+	Section     string   // The sidebar's section its items are in, or "" when it brings none.
+	Source      string   // The source its items are stored under, or "".
+	Label       string   // What its items are called in the sidebar.
+	Follows     string   // What the reader follows there, in the plural, or "" when the sidebar lists none.
+	Configured  bool     // Whether it is set up. One that isn't is never started.
+	Connectable bool     // Whether the reader signs in from a page here.
+	Env         []string // The names of the environment variables that set it up, or none when it needs none.
 }
 
 // Integration is a connected service.

@@ -200,7 +200,7 @@ func TestEveryIconIsDrawn(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/", "/reddit", "/youtube", "/podcasts", "/feeds", "/saved", "/queue", "/queue/youtube", "/queue/podcast", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
+	for _, path := range []string{"/", "/reddit", "/youtube", "/podcasts", "/feeds", "/saved", "/queue", "/queue/youtube", "/queue/podcast", "/playlist?list=mine", "/item?id=1", "/search?q=a", "/settings"} {
 		_, _, page := get(path)
 		for _, used := range regexp.MustCompile(`<use href="#([^"]*)"`).FindAllStringSubmatch(page, -1) {
 			if !strings.Contains(page, `<symbol id="`+used[1]+`"`) {

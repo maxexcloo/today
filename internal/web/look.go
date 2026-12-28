@@ -52,8 +52,14 @@ func (l look) Accent() string {
 
 // chooseLook is how to show the view's page, as chosen on this device or else as its source's own
 // site does, and the menu to change it. Without names the settings and values that would do nothing
-// there. A choice in the address is remembered, then done is true as it goes back to the same page.
-func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...string) (l look, done bool) {
+// there. A choice in the address is remembered, then done is true as it goes back to the same page. It is
+// also true once a failure was answered.
+func (s *server) chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...string) (l look, done bool) {
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil {
+		fail(w, err)
+		return l, true
+	}
 	l.Chosen = map[string]string{}
 	asked, query := r.URL.Query(), r.URL.Query()
 	for _, s := range settings {
@@ -71,6 +77,9 @@ func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...strin
 		}
 		if own := map[string]string{"view-hn": "list", "view-podcast": "thumbnails", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
 			l.Chosen[s.Name] = own
+		}
+		if s.Side {
+			l.Chosen[s.Name] = preferences.FollowsOrder
 		}
 		if cookie, err := r.Cookie(name); err == nil && slices.Contains(s.Values, cookie.Value) {
 			l.Chosen[s.Name] = cookie.Value

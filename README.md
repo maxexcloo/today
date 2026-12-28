@@ -24,6 +24,9 @@ person to host themselves.
   play videos in place. YouTube's player loads only when you press play.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
+- **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
+  it or disconnect it, which deletes nothing. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
+  on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   save it, or left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
@@ -120,7 +123,8 @@ subreddit, channel, feed or show. A request holds up to 50 new stories in at mos
 minutes, with every source taking turns. Each story is scored once, and counts as 50 of 100 until then. Summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
 
-The briefing is one request, made three times a day: within an hour of 5 am, 11 am and 5 pm. A failed
+The briefing is one request, made within an hour of each time chosen in Settings: 5 am, 11 am and 5 pm at first. It
+picks from ranked stories, so it stops soon after AI Ranking is turned off. A failed
 one is tried again hourly, keeping the last briefing until then. It sends the titles, sources, sections,
 points, comment counts and scores of up to 12 stories from each news source, and needs five from the
 last day that you haven't touched and will probably like.
