@@ -70,11 +70,15 @@ func getJSON(ctx context.Context, client *http.Client, address string, into any)
 	return json.Unmarshal(content, into)
 }
 
+const (
+	hackerNewsAPI    = "https://hacker-news.firebaseio.com/v0"
+	hackerNewsThread = "https://news.ycombinator.com/item?id="
+)
+
 // updateHackerNews saves the front page and refreshes the last two days' stories.
 func (a *app) updateHackerNews(ctx context.Context) error {
-	const api = "https://hacker-news.firebaseio.com/v0"
 	var front []int64
-	if err := getJSON(ctx, a.client, api+"/topstories.json", &front); err != nil {
+	if err := getJSON(ctx, a.client, hackerNewsAPI+"/topstories.json", &front); err != nil {
 		return err
 	}
 	ids := map[string]bool{}
@@ -94,29 +98,36 @@ func (a *app) updateHackerNews(ctx context.Context) error {
 	group.SetLimit(6)
 	for id := range ids {
 		group.Go(func() error {
-			var story struct {
-				Deleted, Dead bool
-				Descendants   int
-				Score         int
-				Title, URL    string
-			}
-			if err := getJSON(ctx, a.client, api+"/item/"+id+".json", &story); err != nil {
+			story, err := a.hackerNewsStory(ctx, id)
+			if err != nil || story.Title == "" {
 				return err
 			}
-			if story.Deleted || story.Dead || story.Title == "" {
-				return nil
-			}
-			discussion := "https://news.ycombinator.com/item?id=" + id
-			if story.URL == "" {
-				story.URL = discussion
-			}
-			return a.store.save(ctx, item{
-				Source: "hn", ExternalID: id, Title: story.Title, URL: story.URL, DiscussionURL: discussion,
-				Points: story.Score, Comments: story.Descendants, At: time.Now(),
-			})
+			story.At = time.Now()
+			return a.store.save(ctx, story)
 		})
 	}
 	return group.Wait()
+}
+
+// hackerNewsStory is a story dated when it was posted, or an empty item if the ID isn't one's.
+func (a *app) hackerNewsStory(ctx context.Context, id string) (item, error) {
+	var story struct {
+		Deleted, Dead bool
+		Descendants   int
+		Score         int
+		Time          int64
+		Title, URL    string
+	}
+	if err := getJSON(ctx, a.client, hackerNewsAPI+"/item/"+id+".json", &story); err != nil {
+		return item{}, err
+	}
+	if story.Deleted || story.Dead || story.Title == "" {
+		return item{}, nil
+	}
+	return item{
+		Source: "hn", ExternalID: id, Title: story.Title, URL: cmp.Or(story.URL, hackerNewsThread+id), DiscussionURL: hackerNewsThread + id,
+		Points: story.Score, Comments: story.Descendants, At: time.Unix(story.Time, 0),
+	}, nil
 }
 
 type redlib struct {

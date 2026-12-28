@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -14,7 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-const maxQuery = 200
+const (
+	allHackerNews = "hn-all" // The place to search that isn't held here.
+	maxQuery      = 200
+)
 
 // fold is text as searches compare it. Phones type curly quotes, and stories have either.
 func fold(text string) string {
@@ -176,7 +180,53 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 	return found, filed, nil
 }
 
-// searchPage shows what matches q, in everything or only in a source, Bookmarked or a list.
+// searchHackerNews finds a page of stories on all of Hacker News, and whether more follow. They
+// aren't stored, so ones that aren't items here have no ID.
+func (a *app) searchHackerNews(ctx context.Context, q string, from int) ([]item, bool, error) {
+	var found struct {
+		Hits []struct {
+			CreatedAt   time.Time `json:"created_at"`
+			NumComments int       `json:"num_comments"`
+			ObjectID    string
+			Points      int
+			Title, URL  string
+		}
+		NbPages int
+	}
+	number := from / pageSize
+	query := url.Values{"hitsPerPage": {strconv.Itoa(pageSize)}, "page": {strconv.Itoa(number)}, "query": {q}, "tags": {"story"}}
+	if err := getJSON(ctx, a.client, "https://hn.algolia.com/api/v1/search?"+query.Encode(), &found); err != nil {
+		return nil, false, err
+	}
+	var ids []string
+	for _, hit := range found.Hits {
+		ids = append(ids, hit.ObjectID)
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, false, err
+	}
+	stored, err := a.store.items(ctx, "source = 'hn' AND external_id IN (SELECT value FROM json_each(?))", string(encoded))
+	if err != nil {
+		return nil, false, err
+	}
+	var items []item
+	for _, hit := range found.Hits {
+		if n := slices.IndexFunc(stored, func(i item) bool { return i.ExternalID == hit.ObjectID }); n >= 0 {
+			items = append(items, stored[n])
+			continue
+		}
+		thread := hackerNewsThread + hit.ObjectID
+		items = append(items, item{
+			Source: "hn", ExternalID: hit.ObjectID, Title: hit.Title, URL: cmp.Or(hit.URL, thread), DiscussionURL: thread,
+			Points: hit.Points, Comments: hit.NumComments, At: hit.CreatedAt,
+		})
+	}
+	return items, number+1 < found.NbPages, nil
+}
+
+// searchPage shows what matches q, in everything or only in a source, Bookmarked or a list. Only
+// choosing all of Hacker News sends q anywhere.
 func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	if chooseLayout(w, r) {
 		return
@@ -200,7 +250,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var shown []item
-	known := false
+	known := in == allHackerNews
 	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
 	scope := func(places []place, label, path, name string, holds func(item) bool) []place {
 		matches := slices.DeleteFunc(slices.Clone(found), func(i item) bool { return !holds(i) })
@@ -250,6 +300,13 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
 	groups, further := page([]group{{Cards: results}}, from)
+	if in == allHackerNews && q != "" {
+		if shown, further, err = a.searchHackerNews(r.Context(), q, from); err != nil {
+			fail(w, err)
+			return
+		}
+		groups, _ = page([]group{{Cards: cards(shown, from+1)}}, 0)
+	}
 	if err := a.file(r.Context(), groups); err != nil {
 		fail(w, err)
 		return
@@ -274,7 +331,8 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		title += ": " + q
 	}
 	a.render(w, "search.gohtml", map[string]any{
-		"Groups": groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
+		"Everywhere": option{"All of Hacker News", "/search?" + url.Values{"in": {allHackerNews}, "q": {q}}.Encode(), in == allHackerNews},
+		"Groups":     groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
 		"Places": places, "Query": q, "Search": true, "Skim": skim, "Sources": sources, "Title": title,
 	})
 }

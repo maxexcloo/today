@@ -17,11 +17,13 @@
             <form method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form>
           </details>
         {{end}}
+        {{if and .Editable (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
       {{else}}
         <details>
           <summary>New {{if .Bookmarked}}List{{else}}Playlist{{end}}</summary>
           <form method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form>
         </details>
+        {{if .Bookmarked}}{{template "save" 0}}{{end}}
       {{end}}
     </div>
   {{end}}
@@ -60,7 +62,7 @@
     <div class="under">{{template "meta" .}}{{if .ID}}{{template "above" .}}{{end}}</div>
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
+  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{end}}</div>
   {{if .ID}}{{template "menu" .}}{{end}}
 </article>
 {{end}}
@@ -72,7 +74,7 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     <small>({{template "origin" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .ID}}{{template "menu" .}}{{end}}
 </article>
@@ -83,5 +85,19 @@
 {{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 
 {{define "remove"}}{{if .List}}<form method="post" action="/lists/{{.List}}"><button name="remove" value="{{.URL}}">Remove</button></form>{{end}}{{end}}
+
+{{define "hit"}}
+{{with .DiscussionURL}}
+  <a class="comments" href="{{.}}" target="_blank" rel="noopener noreferrer">{{if $.Comments}}{{plural $.Comments "Comment"}}{{else}}Comments{{end}}</a>
+  {{if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}">Bookmark</button></form>{{end}}
+{{end}}
+{{end}}
+
+{{define "save"}}
+<details>
+  <summary>Save Link</summary>
+  <form method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required /><button>Save</button></form>
+</details>
+{{end}}
 
 {{define "comments"}}{{if .Discussed}}<a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}

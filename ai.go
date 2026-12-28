@@ -106,13 +106,13 @@ func (a *app) examples(ctx context.Context) (examples []example, total int, err 
 }
 
 // updateScores scores the last two days' untouched items against what the reader did with others.
-// Each is scored once.
+// Each is scored once. Links the reader saved are no suggestions.
 func (a *app) updateScores(ctx context.Context) error {
 	examples, total, err := a.examples(ctx)
 	if err != nil || total < minExamples {
 		return err
 	}
-	unscored, err := a.store.items(ctx, "at > ? AND rating = 0 AND watch = '' AND read = 0 AND NOT "+isBookmarked+" AND NOT "+isListed+" AND id NOT IN (SELECT item_id FROM scores)", time.Now().Add(-48*time.Hour).Unix())
+	unscored, err := a.store.items(ctx, "at > ? AND source != 'link' AND rating = 0 AND watch = '' AND read = 0 AND NOT "+isBookmarked+" AND NOT "+isListed+" AND id NOT IN (SELECT item_id FROM scores)", time.Now().Add(-48*time.Hour).Unix())
 	if err != nil {
 		return err
 	}

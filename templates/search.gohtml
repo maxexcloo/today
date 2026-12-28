@@ -7,7 +7,7 @@
   </form>
   {{if .Query}}
     <nav class="tools" aria-label="Search In">
-      <div class="choices">{{range .Sources}}{{template "place" .}}{{end}}</div>
+      <div class="choices">{{range .Sources}}{{template "place" .}}{{end}}{{with .Everywhere}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
       {{with .Holders}}<div class="choices">{{range .}}{{template "place" .}}{{end}}</div>{{end}}
     </nav>
     <div class="results">

@@ -37,6 +37,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /unskip", a.unskip)
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
+		mux.HandleFunc("POST /save", a.save)
 	}
 	if a.karakeep != nil || a.youtube != nil {
 		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
@@ -435,11 +436,11 @@ func (a *app) empty(v view, l *list, connect bool, status []sourceStatus) empty 
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
 	case l != nil && l.Editable:
-		return empty{Title: "This List Is Empty", Line: "Use Lists on any story to add it here."}
+		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Save Link, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "bookmarked":
-		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story to keep it here and in Karakeep."}
+		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story, or use Save Link, to keep it here and in Karakeep."}
 	case v.Source == "later" && connect:
 		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here, and connect YouTube to keep it in a playlist too."}
 	case v.Source == "later":

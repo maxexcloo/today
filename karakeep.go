@@ -147,7 +147,11 @@ func (a *app) addBookmark(ctx context.Context, i item) error {
 			ID            string
 			AlreadyExists bool
 		}
-		if err := a.karakeep.call(ctx, http.MethodPost, "/bookmarks", map[string]string{"type": "link", "title": i.Title, "url": i.URL}, &added); err != nil {
+		body := map[string]string{"type": "link", "title": i.Title, "url": i.URL}
+		if i.Title == i.URL {
+			delete(body, "title") // Karakeep finds one itself.
+		}
+		if err := a.karakeep.call(ctx, http.MethodPost, "/bookmarks", body, &added); err != nil {
 			return err
 		}
 		if !added.AlreadyExists {

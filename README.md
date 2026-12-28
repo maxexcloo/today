@@ -21,6 +21,8 @@ person to host themselves.
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
   and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not
   Karakeep's bookmarks in no list.
+- **Save Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
+  lists adds it to that too. A Hacker News thread's link saves its story, with its comments.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
@@ -30,7 +32,8 @@ person to host themselves.
   its parent's when another shares it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
-  ranking.
+  ranking. All of Hacker News searches every story there, and only choosing it sends
+  your words to [Algolia](https://hn.algolia.com).
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
   keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.

@@ -93,16 +93,16 @@ const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
 type item struct {
 	ID            int64
-	Source        string // feed, hn, reddit or youtube
+	Source        string // feed, hn, link, reddit or youtube
 	ExternalID    string
 	Title         string
 	URL           string
 	DiscussionURL string
-	Section       string // The subreddit, channel or feed.
+	Section       string // The subreddit, channel, feed or a saved link's site.
 	Points        int
 	Comments      int
 	Picture       string    // A Reddit post's picture on Redlib.
-	At            time.Time // When it reached the front page, or was published elsewhere.
+	At            time.Time // When it reached the front page, was published elsewhere or was saved.
 	Rating        int       // -1, 0 or 1
 	Read          bool
 	Watch         string // "", later or watched
