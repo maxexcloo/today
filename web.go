@@ -778,9 +778,9 @@ func (a *app) connect(ctx context.Context, v view) connection {
 	switch {
 	case v.List != nil:
 	case service == "podcast" && a.podcasts != nil && !a.podcasts.connected(ctx):
-		return connection{"/podcasts/connect", "Pocket Casts", "to add the shows you follow, Up Next and your playlists"}
+		return connection{"/podcasts/connect", "Pocket Casts", "Add the shows you follow, Up Next and your playlists."}
 	case service == "youtube" && a.youtube != nil && !a.youtube.connected(ctx):
-		return connection{"/youtube/connect", "YouTube", "to add your subscriptions and playlists, and keep Queue in one"}
+		return connection{"/youtube/connect", "YouTube", "Add your subscriptions and playlists, and keep Queue in one."}
 	}
 	return connection{}
 }

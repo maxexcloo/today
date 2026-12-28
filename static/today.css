@@ -717,17 +717,95 @@ main > h2:first-child {
   font-size: 16px;
 }
 
-.empty .code {
-  color: var(--text);
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  margin: 6px 0;
-  overflow-wrap: anywhere;
-}
-
 .empty p:not(.error) {
   color: var(--muted);
+}
+
+/* Connecting a service, on a page of its own or offered on one, has more room than a story. */
+.card.connect {
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 14px;
+  padding: 20px 24px;
+}
+
+.connect h2 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.connect p {
+  margin: 0;
+}
+
+.connect .buttons {
+  gap: 10px;
+  margin: 0;
+}
+
+.connect .buttons a,
+.connect .buttons button {
+  align-content: center;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 16px;
+}
+
+.connect ol {
+  display: grid;
+  gap: 20px;
+  padding-left: 22px;
+}
+
+.connect li::marker {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.connect li .buttons {
+  margin-top: 10px;
+}
+
+/* One press or click selects all of it. */
+.connect .code {
+  background: var(--high);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font:
+    600 26px/1.3 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  padding: 8px 16px;
+  user-select: all;
+}
+
+.connect [data-copy] {
+  min-width: 110px;
+}
+
+.connect .waiting {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 16px;
+}
+
+.waiting b {
+  color: var(--text);
+}
+
+.waiting b::before {
+  background: var(--accent);
+  border-radius: 99px;
+  content: "";
+  display: inline-block;
+  height: 8px;
+  margin-right: 8px;
+  width: 8px;
 }
 
 .briefing {
@@ -1629,6 +1707,26 @@ pre {
     min-height: 44px;
     min-width: 44px;
     padding: 0 12px;
+  }
+
+  .card.connect {
+    padding: 16px;
+  }
+
+  /* An offer's button goes below its words. */
+  form.connect {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .connect .buttons a,
+  .connect .buttons button {
+    min-height: 44px;
+  }
+
+  /* Leaves room for Copy Code beside it. */
+  .connect .code {
+    font-size: 22px;
+    padding: 8px 12px;
   }
 
   .briefing summary {

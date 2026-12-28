@@ -235,6 +235,26 @@ async function watchSignIn(box) {
 const signIn = document.querySelector("[data-waiting]");
 if (signIn) watchSignIn(signIn);
 
+// Browsers only let a page copy at a secure address, so the button shows only there.
+const copy = document.querySelector("[data-copy]");
+if (copy && navigator.clipboard) {
+  const code = copy.previousElementSibling;
+  const label = copy.textContent;
+  let back;
+  copy.hidden = false;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+    } catch {
+      getSelection().selectAllChildren(code); // Ready to copy by hand.
+      return;
+    }
+    copy.textContent = "Copied";
+    clearTimeout(back);
+    back = setTimeout(() => (copy.textContent = label), 2000);
+  });
+}
+
 // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
 for (const filter of document.querySelectorAll(
   ".tools .choices :not(:first-child)[aria-current]",
