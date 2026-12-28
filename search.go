@@ -137,7 +137,10 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 		services[l.ID], above[l.ID] = l.Service, l.Above
 	}
 	filed := map[filing]bool{}
-	rows, err := a.store.db.QueryContext(ctx, `SELECT list_id, url FROM `+held)
+	if a.karakeep != nil {
+		services[0], above[0] = "karakeep", []int64{0} // All of Karakeep's bookmarks.
+	}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT list_id, url FROM `+held+` UNION ALL SELECT 0, url FROM `+stillKept)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,7 +159,8 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 	}
 
 	// Joining these to the ones above would take seconds, as entries have no index by address.
-	entries, err := a.store.db.QueryContext(ctx, `SELECT list_id, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id
+	entries, err := a.store.db.QueryContext(ctx, `SELECT list_id, url, title, section, at FROM (SELECT list_id, url, entries.title, section, at, service FROM entries JOIN lists ON lists.id = list_id
+		UNION ALL SELECT 0, url, title, section, at, 'karakeep' FROM `+stillKept+`)
 		WHERE CASE service WHEN 'youtube' THEN url NOT IN (SELECT url FROM items WHERE source = 'youtube') ELSE url NOT IN (SELECT url FROM items WHERE source != 'youtube') END`)
 	if err != nil {
 		return nil, nil, err
@@ -293,7 +297,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.karakeep != nil {
 		sources = scope(sources, "Bookmarked", "", "bookmarked", func(i item) bool {
-			return i.Bookmarked != 0 || slices.ContainsFunc(lists, func(l list) bool {
+			return i.Bookmarked != 0 || i.Shelf() == "karakeep" && filed[filing{0, i.URL}] || slices.ContainsFunc(lists, func(l list) bool {
 				return l.Service == "karakeep" && l.Service == i.Shelf() && filed[filing{l.ID, i.URL}]
 			})
 		})

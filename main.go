@@ -28,7 +28,7 @@ type app struct {
 	store    *store
 	youtube  *youtube
 
-	reading sync.Mutex // Held while telling Miniflux what is read.
+	reading sync.Mutex // Held while Miniflux is told or read, so an answer can't undo what it is being sent.
 
 	mu     sync.Mutex
 	status map[string]sourceStatus

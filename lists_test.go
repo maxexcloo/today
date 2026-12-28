@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -69,8 +70,11 @@ type testYouTube struct {
 	refuses map[string]string // The reasons for not adding videos.
 	full    bool
 	spent   bool
+	empty   bool // Whether it gives no entries or ratings by mistake.
 	entries map[string]string
-	added   func() // Runs before an addition is answered.
+	likes   []string          // The playlist of liked videos.
+	ratings map[string]string // By video.
+	added   func()            // Runs before an addition is answered.
 }
 
 func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +89,20 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case y.spent:
 		refuse(w, http.StatusForbidden, "quotaExceeded")
 		return
+	case r.URL.Path == "/channels":
+		items = append(items, object{"contentDetails": object{"relatedPlaylists": object{"likes": "likes"}}})
+	case r.URL.Path == "/videos/rate":
+		y.ratings[r.FormValue("id")] = r.FormValue("rating")
+		return
+	case y.empty && r.URL.Path != "/playlists":
+	case r.URL.Path == "/videos/getRating":
+		for _, id := range strings.Split(r.FormValue("id"), ",") {
+			items = append(items, object{"videoId": id, "rating": cmp.Or(y.ratings[id], "none")})
+		}
+	case r.FormValue("playlistId") == "likes":
+		for _, id := range y.likes {
+			items = append(items, object{"id": id, "contentDetails": object{"videoId": id}})
+		}
 	case r.Method == http.MethodPost:
 		var added struct {
 			Snippet struct{ ResourceID struct{ VideoID string } }
@@ -117,8 +135,8 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		for id, video := range y.entries {
-			if want := r.FormValue("videoId"); want == "" || want == video {
-				items = append(items, map[string]any{"id": id, "snippet": map[string]string{"title": video}, "contentDetails": map[string]string{"videoId": video}})
+			if want := r.FormValue("videoId"); (want == "" || want == video) && (r.FormValue("id") == "" || slices.Contains(strings.Split(r.FormValue("id"), ","), id)) {
+				items = append(items, map[string]any{"id": id, "snippet": map[string]string{"title": video, "videoOwnerChannelTitle": "A channel"}, "contentDetails": map[string]string{"videoId": video}})
 			}
 		}
 	}
@@ -151,7 +169,7 @@ func testLists(t *testing.T) listsTest {
 		t.Fatal(err)
 	}
 	k := &testKarakeep{bookmarks: map[string]string{}, lists: map[string][]string{"mine": nil, "nested": nil, "shared": nil, "smart": nil}}
-	y := &testYouTube{entries: map[string]string{}}
+	y := &testYouTube{entries: map[string]string{}, ratings: map[string]string{}}
 	karakeepServer, youtubeServer := httptest.NewServer(k), httptest.NewServer(y)
 	t.Cleanup(karakeepServer.Close)
 	t.Cleanup(youtubeServer.Close)

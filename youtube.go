@@ -20,7 +20,10 @@ import (
 
 const (
 	channelFeed      = "https://www.youtube.com/feeds/videos.xml?channel_id="
+	likesPages       = 10 // Of 50 likes, the first time.
 	playlistTitle    = "Today"
+	playlistVideo    = "video:" // Starts the ID of an item that came from Later's playlist.
+	retryEvery       = 30 * time.Minute
 	subscriptionsCat = "YouTube Subscriptions"
 )
 
@@ -31,7 +34,15 @@ type object map[string]any
 type youtube struct {
 	config *oauth2.Config
 	kick   chan struct{}
+	later  laterPlaylist
 	store  *store
+}
+
+// laterPlaylist is what is known of the playlist behind Later.
+type laterPlaylist struct {
+	listed     bool // Whether it was among the playlists last time.
+	size, read int  // How many videos it has, and had when last read.
+	at         time.Time
 }
 
 func newYouTube(id, secret, public string, s *store) *youtube {
@@ -92,10 +103,11 @@ func (y *youtube) callback(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) syncYouTube(ctx context.Context) {
 	var read time.Time
+	var rated ratings
 	var subscribed subscriptions
 	for {
 		if a.youtube.connected(ctx) {
-			err := errors.Join(a.syncPlaylist(ctx), a.syncLists(ctx, "youtube", playlists{a}, &read))
+			err := errors.Join(a.syncLists(ctx, "youtube", playlists{a}, &read), a.readLater(ctx), a.syncPlaylist(ctx), a.readLikes(ctx, &rated), a.sendLikes(ctx))
 			if a.miniflux != nil {
 				err = errors.Join(err, a.syncSubscriptions(ctx, &subscribed))
 			}
@@ -111,7 +123,7 @@ func (a *app) syncYouTube(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-a.youtube.kick:
-		case <-time.After(30 * time.Minute):
+		case <-time.After(until(read, readEvery["youtube"])):
 		}
 	}
 }
@@ -165,6 +177,10 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	latest, err := a.store.latest(ctx)
+	if err != nil {
+		return err
+	}
 	var created struct{ ID string }
 	if playlist == "" {
 		if err := a.youtube.call(ctx, http.MethodPost, "/playlists?part=snippet,status", object{
@@ -189,17 +205,155 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 				continue
 			}
 		} else {
-			err = a.youtube.removeEntry(ctx, i.PlaylistItem)
+			err = (playlists{a}).remove(ctx, playlist, i.URL, []string{i.PlaylistItem})
 		}
 		if err != nil {
 			return err
 		}
-		if err := a.store.exec(ctx, `UPDATE items SET playlist_item_id = ? WHERE id = ?`, entry, i.ID); err != nil {
+		if err := a.store.together(ctx, func(exec func(string, ...any) (int64, error)) error {
+			if _, err := exec(`UPDATE items SET playlist_item_id = ? WHERE id = ?`, entry, i.ID); err != nil {
+				return err
+			}
+			if _, err := exec(`INSERT OR REPLACE INTO synced (item_id, kind, value, sent) VALUES (?, 'later', ?, ?)`, i.ID, entry != "", time.Now().Unix()); err != nil {
+				return err
+			}
+			_, err := exec(`DELETE FROM unsent WHERE item_id = ? AND kind = 'later' AND number <= ?`, i.ID, latest)
+			return err
+		}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
+// readLater takes in what was added to Later's playlist or removed from it on YouTube, when its size
+// has changed or a day has passed. An item with no entry there was never sent, or was removed
+// from here, so only one whose entry has gone was removed on YouTube.
+func (a *app) readLater(ctx context.Context) error {
+	later := &a.youtube.later
+	playlist, err := a.store.setting(ctx, "youtube-playlist")
+	if err != nil || playlist == "" || !later.listed {
+		return err
+	}
+	// Later was pressed again on a video that may have been removed there before that.
+	var again bool
+	if err := a.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unsent JOIN items ON id = item_id WHERE kind = 'later' AND watch = 'later' AND playlist_item_id != '')`).Scan(&again); err != nil {
+		return err
+	}
+	if !again && later.size == later.read && time.Since(later.at) < 24*time.Hour {
+		return nil
+	}
+	done, err := a.store.setting(ctx, "youtube-later-read")
+	if err != nil {
+		return err
+	}
+	latest, err := a.store.latest(ctx)
+	if err != nil {
+		return err
+	}
+	size := later.size
+	entries, err := playlists{a}.entries(ctx, playlist)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 && size > 0 {
+		return errors.New("kept Later as it is, as YouTube gave none of its playlist")
+	}
+	there, byURL, urls := map[string]bool{}, map[string]entry{}, []string{}
+	for _, e := range entries {
+		there[e.Key] = true
+		if _, ok := byURL[e.URL]; !ok {
+			byURL[e.URL] = e
+			urls = append(urls, e.URL)
+		}
+	}
+	encoded, err := json.Marshal(urls)
+	if err != nil {
+		return err
+	}
+	items, err := a.store.items(ctx, `playlist_item_id != '' OR watch = 'later' OR source = 'youtube' AND url IN (SELECT value FROM json_each(?))`, string(encoded))
+	if err != nil {
+		return err
+	}
+	var missing []string
+	joined := map[string]bool{}
+	for _, i := range items {
+		link := videoURL(i.Video())
+		if i.PlaylistItem != "" && !there[i.PlaylistItem] {
+			missing = append(missing, i.PlaylistItem)
+		}
+		joined[link] = joined[link] || i.PlaylistItem != "" || i.Watch == "later"
+	}
+	for ids := range slices.Chunk(missing, 50) {
+		still, err := playlists{a}.read(ctx, "/playlistItems?part=contentDetails&id="+url.QueryEscape(strings.Join(ids, ",")), 1)
+		if err != nil {
+			return err
+		}
+		if len(still) > 0 {
+			return errors.New("kept Later as it is, as YouTube gave only part of its playlist")
+		}
+	}
+	held := map[string]bool{}
+	for _, i := range items {
+		held[videoURL(i.Video())] = true
+	}
+	for _, link := range urls {
+		if e := byURL[link]; !held[link] && e.Section != "" { // A private or deleted video has no channel.
+			i, err := a.keep(ctx, item{Source: "youtube", ExternalID: playlistVideo + item{URL: link}.Video(), Title: e.Title, URL: link, Section: e.Section, At: e.At})
+			if err != nil {
+				return err
+			}
+			items = append(items, i)
+		}
+	}
+
+	settled := time.Now().Add(-settles).Unix()
+	waiting := false
+	for _, i := range items {
+		link := videoURL(i.Video())
+		key := byURL[link].Key
+		if there[i.PlaylistItem] || i.PlaylistItem == "" && key == "" {
+			continue
+		}
+		var recent, pressed bool
+		if err := a.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM synced WHERE item_id = ?1 AND kind = 'later' AND sent > ?2), EXISTS (SELECT 1 FROM unsent WHERE item_id = ?1 AND kind = 'later')`,
+			i.ID, settled).Scan(&recent, &pressed); err != nil {
+			return err
+		}
+		watch := i.Watch
+		switch {
+		case recent:
+			waiting = true
+			continue
+		case pressed || i.PlaylistItem == "" && i.Watch == "later":
+			// syncPlaylist carries out what the reader wants.
+		case key == "" && i.Watch == "later":
+			watch = ""
+		case i.PlaylistItem == "" && joined[link]:
+			continue
+		case i.PlaylistItem == "":
+			watch, joined[link] = "later", true
+		}
+		if err := a.store.together(ctx, func(exec func(string, ...any) (int64, error)) error {
+			moved, err := exec(`UPDATE items SET watch = ?, playlist_item_id = ? WHERE id = ? AND watch = ?`, watch, key, i.ID, i.Watch)
+			// Those there the first time aren't all starred at once.
+			if err != nil || moved == 0 || watch == i.Watch || watch == "later" && done == "" {
+				return err
+			}
+			_, err = exec(queue("star", isUnlikeStar), i.ID)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if waiting {
+		return nil // Read it again next time.
+	}
+	later.read, later.at = size, time.Now()
+	return errors.Join(a.store.exec(ctx, `DELETE FROM unsent WHERE kind = 'later' AND number <= ?`, latest), a.store.setSetting(ctx, "youtube-later-read", "1"))
+}
+
+func videoURL(id string) string { return "https://www.youtube.com/watch?v=" + id }
 
 // playlists are the reader's YouTube playlists, except the one behind Later. An entry's key is its
 // ID in the playlist, which can hold a video twice.
@@ -210,6 +364,7 @@ func (p playlists) lists(ctx context.Context) ([]list, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.youtube.later.listed = false
 	var lists []list
 	for page := ""; ; {
 		var found struct {
@@ -224,7 +379,9 @@ func (p playlists) lists(ctx context.Context) ([]list, error) {
 			return nil, err
 		}
 		for _, i := range found.Items {
-			if i.ID != later {
+			if i.ID == later {
+				p.youtube.later.listed, p.youtube.later.size = true, i.ContentDetails.ItemCount
+			} else {
 				lists = append(lists, list{Remote: i.ID, Title: i.Snippet.Title, Size: i.ContentDetails.ItemCount, Editable: true, Owned: true})
 			}
 		}
@@ -235,12 +392,13 @@ func (p playlists) lists(ctx context.Context) ([]list, error) {
 }
 
 func (p playlists) entries(ctx context.Context, remote string) ([]entry, error) {
-	return p.read(ctx, "/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote))
+	return p.read(ctx, "/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote), 0)
 }
 
-func (p playlists) read(ctx context.Context, path string) ([]entry, error) {
+// read gives the entries on the first pages, or on all of them for 0.
+func (p playlists) read(ctx context.Context, path string, pages int) ([]entry, error) {
 	var entries []entry
-	for page := ""; ; {
+	for n, page := 1, ""; ; n++ {
 		var found struct {
 			Items []struct {
 				ID             string
@@ -264,10 +422,10 @@ func (p playlists) read(ctx context.Context, path string) ([]entry, error) {
 				at = i.Snippet.PublishedAt
 			}
 			entries = append(entries, entry{
-				Key: i.ID, URL: "https://www.youtube.com/watch?v=" + i.ContentDetails.VideoID, Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at,
+				Key: i.ID, URL: videoURL(i.ContentDetails.VideoID), Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at,
 			})
 		}
-		if page = found.NextPageToken; page == "" {
+		if page = found.NextPageToken; page == "" || n == pages {
 			return entries, nil
 		}
 	}
@@ -312,8 +470,8 @@ func (p playlists) find(ctx context.Context, remote string, i item) (string, err
 }
 
 func (p playlists) video(ctx context.Context, remote, video string) ([]entry, error) {
-	entries, err := p.read(ctx, "/playlistItems?part=contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote)+"&videoId="+url.QueryEscape(video))
-	if reason(err) == "videoNotFound" {
+	entries, err := p.read(ctx, "/playlistItems?part=contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote)+"&videoId="+url.QueryEscape(video), 0)
+	if why := reason(err); why == "videoNotFound" || why == "playlistNotFound" {
 		err = nil
 	}
 	return entries, err
@@ -376,13 +534,13 @@ type subscriptions struct {
 // syncSubscriptions keeps a Miniflux category matching the account's subscriptions. Between
 // readings it tries only the channels that failed.
 func (a *app) syncSubscriptions(ctx context.Context, s *subscriptions) error {
-	if time.Since(s.read) > 6*time.Hour {
+	if time.Since(s.read) > 59*time.Minute { // Hourly, as this is asked every ten minutes.
 		category, channels, err := a.readSubscriptions(ctx)
 		if err != nil {
 			return err
 		}
 		*s = subscriptions{read: time.Now(), category: category, channels: channels}
-	} else if time.Since(s.tried) < listsEvery {
+	} else if time.Since(s.tried) < retryEvery {
 		return nil
 	}
 	s.tried = time.Now()
@@ -428,6 +586,10 @@ func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 		if page = list.NextPageToken; page == "" {
 			break
 		}
+	}
+
+	if len(channels) == 0 {
+		return 0, nil, errors.New("kept the channels in Miniflux, as YouTube gave no subscriptions")
 	}
 
 	type category struct {
