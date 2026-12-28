@@ -307,14 +307,14 @@ func TestSidebarListsEveryFollowedSubreddit(t *testing.T) {
 		return last, labels
 	}
 
-	if _, got := reddit("", ""); !slices.Equal(got, []string{"r/alpha 1", "r/Beta 2", "r/stray 1"}) {
+	if _, got := reddit("", ""); !slices.Equal(got, []string{"r/Beta 2", "r/alpha 1", "r/stray 1"}) {
 		t.Errorf("got %q before Redlib is read", got)
 	}
 	a.updateReddit(t.Context()) // Fails as there are no posts, after keeping the list.
-	if got, labels := reddit("BETA", ""); got.Count != 4 || got.Current || got.Folded || !slices.Equal(labels, []string{"r/Alpha 1", "r/beta 2 current", "r/quiet 0"}) {
+	if got, labels := reddit("BETA", ""); got.Count != 4 || got.Current || got.Folded || !slices.Equal(labels, []string{"r/beta 2 current", "r/Alpha 1", "r/quiet 0"}) {
 		t.Errorf("got %+v", got)
 	}
-	if got, labels := reddit("other", "reddit=folded"); !got.Folded || !slices.Equal(labels, []string{"r/Alpha 1", "r/beta 2", "r/other 0 current", "r/quiet 0"}) {
+	if got, labels := reddit("other", "reddit=folded"); !got.Folded || !slices.Equal(labels, []string{"r/beta 2", "r/Alpha 1", "r/other 0 current", "r/quiet 0"}) {
 		t.Errorf("got %+v", got)
 	}
 }

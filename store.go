@@ -121,6 +121,13 @@ CREATE TABLE IF NOT EXISTS unsent (
   kind TEXT NOT NULL,
   UNIQUE (item_id, kind)
 ) STRICT;
+-- How often each subreddit's page was opened on a day, such as 2026-01-31.
+CREATE TABLE IF NOT EXISTS visits (
+  sub TEXT NOT NULL COLLATE NOCASE,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (sub, day)
+) STRICT, WITHOUT ROWID;
 `
 
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
