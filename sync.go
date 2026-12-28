@@ -68,7 +68,7 @@ func (s *store) each(ctx context.Context, id int64, statements ...string) error 
 
 // press sets a column of an item to what the reader chose, for the services to be sent.
 func (a *app) press(ctx context.Context, id int64, column string, value any) error {
-	queued := []string{queue("later", "TRUE"), queue("star", "source = 'youtube'")}
+	queued := []string{queue("later", "TRUE"), queue("star", "source = 'youtube'"), `DELETE FROM moves WHERE list_id = 0 AND url IN (SELECT url FROM items WHERE id = ?1)`}
 	if column == "rating" {
 		queued = nil
 		if a.youtube != nil {

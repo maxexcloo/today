@@ -17,6 +17,7 @@ var sanitiser = bluemonday.UGCPolicy().AddTargetBlankToFullyQualifiedLinks(true)
 
 type thread struct {
 	Body    template.HTML // The post's own text.
+	Link    string        // What a saved Hacker News thread is about, if that is elsewhere.
 	Replies []comment
 }
 
@@ -29,12 +30,12 @@ type comment struct {
 }
 
 func (a *app) thread(ctx context.Context, i item) (thread, error) {
-	if i.Source == "hn" {
+	if id := i.Thread(); id != "" {
 		var story hnComment
-		if err := getJSON(ctx, a.client, "https://hn.algolia.com/api/v1/items/"+i.ExternalID, &story); err != nil {
+		if err := getJSON(ctx, a.client, "https://hn.algolia.com/api/v1/items/"+id, &story); err != nil {
 			return thread{}, err
 		}
-		return thread{clean(story.Text), story.replies()}, nil
+		return thread{Body: clean(story.Text), Link: story.URL, Replies: story.replies()}, nil
 	}
 	link, err := url.Parse(i.DiscussionURL)
 	if err != nil {
@@ -52,6 +53,7 @@ type hnComment struct {
 	Children  []hnComment
 	CreatedAt time.Time `json:"created_at"`
 	Text      string
+	URL       string // A story's.
 }
 
 func (c hnComment) replies() []comment {
@@ -65,7 +67,7 @@ func (c hnComment) replies() []comment {
 }
 
 func (r redlib) thread(page *html.Node) thread {
-	return thread{r.body(find(page, class("post_body"))), r.comments(find(page, func(n *html.Node) bool { return attribute(n, "id") == "comments" }))}
+	return thread{Body: r.body(find(page, class("post_body"))), Replies: r.comments(find(page, func(n *html.Node) bool { return attribute(n, "id") == "comments" }))}
 }
 
 func (r redlib) comments(n *html.Node) []comment {

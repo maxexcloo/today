@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 )
 
@@ -32,17 +31,16 @@ func (s *store) unskip(ctx context.Context, id int64) error {
 // mark changes whether an item is read, then tells Miniflux.
 func (a *app) mark(change func(context.Context, int64) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		_, err := a.store.item(r.Context(), id)
+		i, err := a.posted(r)
 		if err == nil {
-			err = change(r.Context(), id)
+			err = change(r.Context(), i.ID)
 		}
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		go a.sendPresses()
-		changed(w, r, id)
+		changed(w, r, i.ID)
 	}
 }
 

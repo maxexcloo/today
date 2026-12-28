@@ -68,6 +68,9 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/feeds":                           "Feeds · Today",
 		"/bookmarked":                      "Bookmarked · Today",
 		"/later":                           "Later · Today",
+		"/later/playlist":                  "Later · Today",
+		"/lists/90/delete":                 "Delete Unsent · Today",
+		"/lists/90/rename":                 "Rename Unsent · Today",
 		"/lists/" + karakeep + "?sort=old": "mine · Today",
 		"/search?q=story":                  "Search: story · Today",
 	} {
@@ -78,8 +81,9 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]string{
-		"/r/Example/comments/abc1": "/r/Example/comments/abc1/",
-		"/lists/" + youtube:        "/playlist?list=mine",
+		"/r/Example/comments/abc1":    "/r/Example/comments/abc1/",
+		"/lists/" + youtube:           "/playlist?list=mine",
+		"/playlist?list=behind-later": "/later/playlist",
 	} {
 		if code, location, _ := get(path); code < 300 || code >= 400 || location != want {
 			t.Errorf("%s: got %d to %q", path, code, location)
@@ -118,7 +122,7 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 		{view{Source: "reddit", Sub: "one", Sort: "new", Period: "week"}.With("sort", ""), "/r/one/top?t=week"},
 		{view{Source: "reddit", Sub: "one", Sort: "new", Period: "week"}.With("source", "hn"), "/"},
 		{view{Source: "list", List: playlist}.With("source", "reddit"), "/reddit"},
-		{view{List: playlist, Sort: "old"}.address(), "/playlist?list=PL_1"},
+		{view{List: playlist, Sort: "old"}.address(), "/playlist?list=PL_1&sort=old"},
 		{view{List: &list{ID: 7, Service: "youtube"}}.address(), "/lists/7"},
 		{view{List: &list{ID: 8, Service: "karakeep"}, Sort: "old"}.address(), "/lists/8?sort=old"},
 	} {

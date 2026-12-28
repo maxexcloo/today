@@ -267,10 +267,6 @@ svg {
   scrollbar-width: thin;
 }
 
-[data-fold="youtube"] .places {
-  max-height: 25vh;
-}
-
 .places a {
   padding-left: 24px;
 }

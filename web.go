@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
@@ -33,6 +34,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /item", a.discussion)
 	mux.HandleFunc("GET /item/{id}", a.discussion)
 	mux.HandleFunc("GET /later", a.today(view{Source: "later"}))
+	mux.HandleFunc("GET /later/playlist", a.today(view{Source: "own"}))
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", a.discussion)
 	mux.HandleFunc("GET /reddit", a.today(view{Source: "reddit"}))
 	mux.HandleFunc("GET /youtube", a.today(view{Source: "youtube"}))
@@ -56,7 +58,10 @@ func (a *app) handler() http.Handler {
 		mux.HandleFunc("GET /lists/{id}", a.today(view{Source: "list"}))
 		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
 		mux.HandleFunc("POST /lists", a.createList)
-		mux.HandleFunc("POST /lists/{id}", a.editList)
+		mux.HandleFunc("GET /lists/{id}/delete", a.manageList(true))
+		mux.HandleFunc("GET /lists/{id}/rename", a.manageList(false))
+		mux.HandleFunc("POST /lists/{id}/delete", a.deleteList)
+		mux.HandleFunc("POST /lists/{id}/rename", a.renameList)
 	}
 	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
 	mux.HandleFunc("GET /search", a.searchPage)
@@ -94,7 +99,7 @@ type view struct {
 	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
 	Sort   string // "" for the source's default, top, new on Reddit, or old or title for what is saved
-	Source string // A source, bookmarked, later or list
+	Source string // A source, bookmarked, later, own for Later's own playlist, or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
@@ -102,10 +107,18 @@ type view struct {
 
 const pageSize = 100
 
+// service is the one whose lists the page is among, or "".
+func (v view) service() string {
+	if v.List != nil {
+		return v.List.Service
+	}
+	return map[string]string{"bookmarked": "karakeep", "later": "youtube", "own": "youtube"}[v.Source]
+}
+
 // sorts are the orders the view's page offers, each with its label, starting with the default.
 func (v view) sorts() []string {
 	switch {
-	case v.Source == "bookmarked" || v.List != nil && v.List.Service == "karakeep":
+	case v.service() != "":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
 	case v.Source == "hn":
 		return []string{"Newest", "", "Most Points", "top"}
@@ -123,10 +136,10 @@ func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	path := map[string]string{"bookmarked": "/bookmarked", "feed": "/feeds", "hn": "/", "later": "/later", "reddit": "/reddit", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"bookmarked": "/bookmarked", "feed": "/feeds", "hn": "/", "later": "/later", "own": "/later/playlist", "reddit": "/reddit", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
-		path = v.List.address()
+		path = v.List.Address()
 	case v.Source == "hn" && v.Day != "":
 		path = "/front"
 	case v.Sub != "" && v.Sort == "new":
@@ -155,6 +168,9 @@ func (v view) address() string {
 	}
 	if len(query) == 0 {
 		return path
+	}
+	if strings.Contains(path, "?") { // As a playlist's does.
+		return path + "&" + query.Encode()
 	}
 	return path + "?" + query.Encode()
 }
@@ -188,15 +204,15 @@ func (v view) With(name, value string) string {
 // card is an item in a list, numbered within its day.
 type card struct {
 	item
-	List   int64 // The list shown, when this is an entry there that isn't an item here.
 	Lists  []choice
-	From   int64    // The Karakeep list shown, when the card can move from it.
+	From   int64    // The list shown, when the card can move from it.
 	Moves  []choice // The lists it can move to.
 	Number int
 }
 
-// Entry is whether this is a Karakeep list's entry that isn't an item here.
-func (c card) Entry() bool { return c.ID == 0 && c.Source == "feed" }
+// Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
+// one once a button is pressed. Others are all of Hacker News's.
+func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" }
 
 // group is a run of a day's cards, a longer period's, Bookmarked's, Later's or a list's, under a heading when it is the first there.
 type group struct {
@@ -210,8 +226,7 @@ type option struct {
 	Current    bool
 }
 
-// place is a sidebar link with how many stories wait there. Reddit's holds its subreddits, and
-// YouTube's its playlists with how many videos they hold.
+// place is a link with how many stories wait or are kept there. Reddit's holds its subreddits.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -237,7 +252,7 @@ func (v view) options(name, current string, choices ...string) []option {
 }
 
 // places are the sidebar's sources, with unread counts for the two days up to last.
-func (a *app) places(r *http.Request, v view, last time.Time, lists []place) ([]place, error) {
+func (a *app) places(r *http.Request, v view, last time.Time) ([]place, error) {
 	tallies, err := a.store.tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
 		return nil, err
@@ -273,8 +288,6 @@ func (a *app) places(r *http.Request, v view, last time.Time, lists []place) ([]
 		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]], Source: source[1], Folded: folded(r, source[1])}
 		if source[1] == "reddit" {
 			p.Kind, p.Places = "Subreddits", subreddits
-		} else if source[1] == "youtube" {
-			p.Kind, p.Places = "Playlists", lists
 		}
 		slices.SortStableFunc(p.Places, func(x, y place) int { return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label)) })
 		places = append(places, p)
@@ -374,6 +387,17 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		fail(w, err)
 		return
 	}
+	if id := query.Get("list"); r.URL.Path == "/playlist" && id != "" {
+		own, err := a.store.setting(r.Context(), "youtube-playlist")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if id == own {
+			http.Redirect(w, r, view{Source: "own"}.address(), http.StatusSeeOther)
+			return
+		}
+	}
 	if v.Source == "list" {
 		n := slices.IndexFunc(lists, func(l list) bool {
 			if id := r.PathValue("id"); id != "" {
@@ -395,14 +419,20 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	service := map[string]string{"bookmarked": "karakeep", "youtube": "youtube"}[v.Source]
-	if v.List != nil {
-		service = v.List.Service
-	}
-	places, err := a.places(r, v, last, listPlaces(lists, "youtube", v))
+	service := v.service()
+	places, err := a.places(r, v, last)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	tabs := listPlaces(lists, service, v)
+	var own []item
+	if service == "youtube" && len(tabs) > 0 || v.Source == "own" {
+		if own, err = a.ownLater(r.Context()); err != nil {
+			fail(w, err)
+			return
+		}
+		tabs = slices.Insert(tabs, 0, place{option: option{"Later", view{Source: "own", Sort: v.Sort}.address(), v.Source == "own"}, Count: len(own)})
 	}
 	var groups []group
 	older := ""
@@ -412,20 +442,16 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 			fail(w, err)
 			return
 		}
-		shownCards := cards(v.arrange(items), 1)
-		for n := range shownCards {
-			if shownCards[n].ID == 0 {
-				shownCards[n].List = v.List.ID
-			}
-		}
-		groups = append(groups, group{Cards: shownCards})
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "later" {
-		items, err := a.store.items(r.Context(), "watch = 'later'")
+		items, err := a.watching(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Later", Cards: cards(items, 1)})
+		groups = append(groups, group{day: "Later", Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "own" {
+		groups = append(groups, group{Cards: cards(v.arrange(own), 1)})
 	} else if v.Source == "bookmarked" {
 		items, err := a.bookmarked(r.Context())
 		if err != nil {
@@ -464,11 +490,13 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
 	groups, further := page(groups, from)
-	moving := int64(0)
-	if v.List != nil && service == "karakeep" {
-		moving = v.List.ID
+	shown := noList
+	if v.List != nil {
+		shown = v.List.ID
+	} else if v.Source == "own" {
+		shown = laterOwn
 	}
-	if err := a.file(r.Context(), groups, moving); err != nil {
+	if err := a.file(r.Context(), groups, shown); err != nil {
 		fail(w, err)
 		return
 	}
@@ -479,12 +507,8 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 
 	var refused []string
-	if v.Source == "later" || v.List != nil {
-		held := int64(0) // Later's own playlist.
-		if v.List != nil {
-			held = v.List.ID
-		}
-		if refused, err = a.store.refused(r.Context(), held); err != nil {
+	if service == "youtube" {
+		if refused, err = a.store.refused(r.Context(), max(shown, laterOwn)); err != nil {
 			fail(w, err)
 			return
 		}
@@ -502,18 +526,27 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
-	connect := (v.Source == "youtube" || v.Source == "later") && a.youtube != nil && !a.youtube.connected(r.Context())
+	connected := a.youtube != nil && a.youtube.connected(r.Context())
+	connect := (v.Source == "youtube" || v.Source == "later" || v.Source == "own") && a.youtube != nil && !connected
+	var managed []list
+	for _, l := range lists {
+		if l.Service == service {
+			managed = append(managed, l)
+		}
+	}
+	slices.SortStableFunc(managed, func(x, y list) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
 	a.render(w, "today.gohtml", map[string]any{
 		"Bookmarked": service == "karakeep",
 		"Briefing":   briefing,
 		"Connect":    connect,
 		"Empty":      a.empty(v, connect, status),
-		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && a.youtube != nil && a.youtube.connected(r.Context()),
+		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && connected,
+		"Everything": view{Source: map[string]string{"karakeep": "bookmarked", "youtube": "later"}[service], Sort: v.Sort}.address(),
 		"Groups":     groups,
 		"Layout":     layout(r),
-		"Later":      v.Source == "later",
+		"Later":      service == "youtube",
 		"List":       v.List,
-		"Lists":      listPlaces(lists, "karakeep", v),
+		"Managed":    managed,
 		"More":       more,
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
@@ -522,6 +555,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Service":    service,
 		"Sorts":      v.options("sort", v.Sort, v.sorts()...),
 		"Status":     status,
+		"Tabs":       tabs,
 		"Title":      v.title(),
 		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":       v,
@@ -530,7 +564,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"bookmarked": "Bookmarked", "feed": "Feeds", "hn": "Hacker News", "later": "Later", "reddit": "Reddit", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"bookmarked": "Bookmarked", "feed": "Feeds", "hn": "Hacker News", "later": "Later", "own": "Later", "reddit": "Reddit", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Sub != "" {
@@ -553,19 +587,19 @@ func (a *app) empty(v view, connect bool, status []sourceStatus) empty {
 	case l != nil && l.Nests:
 		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
 	case l != nil && l.Editable:
-		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Save Link, to add to it."}
+		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Add Link, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "bookmarked":
-		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story, or use Save Link, to keep it here and in Karakeep."}
-	case v.Source == "later" && connect:
+		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story, or use Add Link, to keep it here and in Karakeep."}
+	case (v.Source == "later" || v.Source == "own") && connect:
 		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here, and connect YouTube to keep it in a playlist too."}
-	case v.Source == "later":
+	case v.Source == "later" || v.Source == "own":
 		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here until you watch it."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "youtube" && connect:
-		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions and playlists."}
+		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions."}
 	case v.Source == "youtube" && a.miniflux != nil:
 		return empty{Title: "No New Videos", Line: "Videos from your subscriptions show here."}
 	case v.Source == "youtube":
@@ -691,12 +725,49 @@ func (a *app) discussed(r *http.Request) (i item, original string, err error) {
 		if id = threadID(hackerNewsThread + r.FormValue("id")); id != "" {
 			original = hackerNewsThread + id
 			items, err = a.store.items(r.Context(), "source = 'hn' AND external_id = ?", id)
+			if err == nil && len(items) == 0 {
+				i, err = a.savedThread(r.Context(), id)
+				return i, original, err
+			}
 		}
 	}
 	if err == nil && len(items) == 0 {
 		err = sql.ErrNoRows
 	}
 	return append(items, item{})[0], original, err
+}
+
+// savedThread is the item for a Hacker News thread that is held only by its own address, such as a
+// bookmark in Karakeep. It is stored now that it is opened if it wasn't yet.
+func (a *app) savedThread(ctx context.Context, id string) (item, error) {
+	like := "%news.ycombinator.com/item?%id=" + id + "%"
+	from := `SELECT url FROM items WHERE source IN ('feed', 'link') AND url LIKE ?1`
+	if a.karakeep != nil {
+		from = `SELECT url FROM (` + from + ` UNION SELECT url FROM ` + inKarakeep + ` WHERE url LIKE ?1)`
+	}
+	rows, err := a.store.db.QueryContext(ctx, from+` ORDER BY url`, like)
+	if err != nil {
+		return item{}, err
+	}
+	defer rows.Close()
+	held := ""
+	for rows.Next() {
+		var address string
+		if err := rows.Scan(&address); err != nil {
+			return item{}, err
+		}
+		if threadID(address) == id {
+			held = address
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return item{}, err
+	}
+	rows.Close()
+	if held == "" {
+		return item{}, sql.ErrNoRows
+	}
+	return a.entryItem(ctx, held, false)
 }
 
 // discussion shows an item's comments with any summary held, making one first when asked to.
@@ -737,35 +808,25 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 	}
 	summaryFailed := err != nil
 	query.Set("summary", "1")
-	lists, err := a.lists(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
 	shown := []group{{Cards: cards([]item{i}, 1)}}
-	if err := a.file(r.Context(), shown, 0); err != nil {
+	if err := a.file(r.Context(), shown, noList); err != nil {
 		fail(w, err)
 		return
 	}
-	places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
+	places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	a.render(w, "item.gohtml", map[string]any{
 		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
-		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
+		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Headline(),
 	})
 }
 
 // missing is the page for a thread that isn't held here.
 func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
-	lists, err := a.lists(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	places, err := a.places(r, view{}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
+	places, err := a.places(r, view{}, midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -778,8 +839,8 @@ func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
 // Page is where the item's comments are shown here, at Hacker News's or Reddit's own address where
 // they have one. It is "" when they can't be.
 func (i item) Page() string {
-	if i.Source == "hn" {
-		return "/item?id=" + url.QueryEscape(i.ExternalID)
+	if id := i.Thread(); id != "" {
+		return "/item?id=" + url.QueryEscape(id)
 	} else if i.Source != "reddit" {
 		return ""
 	}
@@ -791,24 +852,42 @@ func (i item) Page() string {
 	return "/item/" + itoa(i.ID) // Posts on a profile, for one.
 }
 
+// Thread is the ID of the Hacker News thread that a story has, or that a saved link is, or "".
+func (i item) Thread() string {
+	switch i.Source {
+	case "hn":
+		return i.ExternalID
+	case "feed", "link":
+		return threadID(i.URL)
+	}
+	return ""
+}
+
+// Headline is the item's title as shown here, without the site's name after a saved thread's.
+func (i item) Headline() string {
+	if i.Source != "hn" && i.Thread() != "" {
+		return cmp.Or(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(i.Title), "| Hacker News")), i.Title)
+	}
+	return i.Title
+}
+
 // change sets one of an item's columns to the posted value.
 func (a *app) change(column string, values map[string]any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		value, ok := values[r.FormValue("value")]
-		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if !ok || err != nil {
+		if !ok {
 			http.Error(w, "Bad request", http.StatusBadRequest)
 			return
 		}
-		_, err = a.store.item(r.Context(), id)
+		i, err := a.posted(r)
 		if err == nil {
-			err = a.press(r.Context(), id, column, value)
+			err = a.press(r.Context(), i.ID, column, value)
 		}
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		changed(w, r, id)
+		changed(w, r, i.ID)
 	}
 }
 

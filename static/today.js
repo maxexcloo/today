@@ -10,7 +10,7 @@ document.addEventListener("submit", async (event) => {
   if (!button.dataset.on) return;
   event.preventDefault();
   const response = await fetch(event.target.action, {
-    body: new URLSearchParams({ value: button.value }),
+    body: new URLSearchParams(new FormData(event.target, button)),
     method: "POST",
   }).catch(() => null);
   if (!response?.ok) {
@@ -83,7 +83,7 @@ for (const details of document.querySelectorAll("[data-fold]")) {
   });
 }
 
-// Show the current subreddit or playlist in the middle of its list, once the list is showing.
+// Show the current subreddit in the middle of its list, once the list is showing.
 function showPlace() {
   for (const place of document.querySelectorAll(".side details [aria-current]")) {
     const list = place.parentElement;

@@ -460,6 +460,14 @@ func (p playlists) rename(ctx context.Context, remote, title string) error {
 	return p.youtube.call(ctx, http.MethodPut, "/playlists?part="+parts, playlist, nil)
 }
 
+func (p playlists) delete(ctx context.Context, remote string) error {
+	err := p.youtube.call(ctx, http.MethodDelete, "/playlists?id="+url.QueryEscape(remote), nil, nil)
+	if reason(err) == "playlistNotFound" {
+		err = nil // Already deleted on YouTube.
+	}
+	return err
+}
+
 // find asks YouTube, as looking costs 1 unit of its daily allowance and adding costs 50.
 func (p playlists) find(ctx context.Context, remote string, i item) (string, error) {
 	entries, err := p.video(ctx, remote, i.Video())

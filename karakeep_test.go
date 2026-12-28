@@ -16,9 +16,10 @@ import (
 type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
+	deleted   []string            // Lists, whose IDs aren't used again.
 	empty     bool                // Whether it gives no bookmarks by mistake.
 	lists     map[string][]string // The bookmarks in each.
-	refuses   string              // A list that takes no more.
+	refuses   string              // A list that takes no more and can't be deleted.
 	titles    []string            // Those sent with new bookmarks.
 }
 

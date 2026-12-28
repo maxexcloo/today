@@ -162,3 +162,28 @@ func TestSavedIsSorted(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedThreadShowsItsComments(t *testing.T) {
+	l := testSave(t)
+	const thread = "https://news.ycombinator.com/item?id=70"
+	l.app.client.Transport.(testWeb)["https://hn.algolia.com/api/v1/items/70"] = `{"url":"https://example.com/old","children":[{"author":"someone","text":"A made-up reply"}]}`
+	l.karakeep.bookmarks["thread"], l.karakeep.lists["mine"] = thread, []string{"thread"}
+	l.sync(false)
+	l.do(`UPDATE entries SET title = 'An old story | Hacker News'`)
+	if page := l.page("/bookmarked"); !strings.Contains(page, `href="/item?id=70"`) || !strings.Contains(page, ">An old story</a>") {
+		t.Errorf("got %s", page)
+	}
+	if n := l.count(`SELECT COUNT(*) FROM items`); n != 2 {
+		t.Errorf("listing it made %d items", n)
+	}
+	page := l.page("/item?id=70")
+	if !strings.Contains(page, "A made-up reply") || !strings.Contains(page, `<a href="https://example.com/old" target="_blank" rel="noopener noreferrer">An old story</a>`) || strings.Contains(page, "| Hacker News") {
+		t.Errorf("got %s", page)
+	}
+	if i := l.item(3); i.URL != thread || i.Title != "An old story | Hacker News" || !i.Read {
+		t.Errorf("got %+v", i)
+	}
+	if page := l.page("/item?id=7"); !strings.Contains(page, "Not Found") {
+		t.Errorf("got %s", page)
+	}
+}

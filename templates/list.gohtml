@@ -1,0 +1,33 @@
+{{template "head" .}}
+<main>
+  <section class="card empty">
+    {{with .Failed}}<p class="on" role="alert">{{.}}</p>{{end}}
+    {{with .List}}
+      {{if $.Deleting}}
+        {{template "deletion" .}}
+        <div class="buttons">
+          <form method="post" action="/lists/{{.ID}}/delete"><button class="on">Delete</button></form>
+          <a href="{{.Address}}">Cancel</a>
+        </div>
+      {{else}}
+        <h2>Rename {{.Name}}</h2>
+        {{template "rename" .}}
+        <div class="buttons"><a href="{{.Address}}">Cancel</a></div>
+      {{end}}
+    {{end}}
+  </section>
+</main>
+{{template "foot"}}
+
+{{define "title"}}<input name="title" value="{{.}}" aria-label="Title" placeholder="Title" maxlength="100" pattern="[^<>]+" title="No &lt; or &gt;" required autofocus />{{end}}
+
+{{define "rename"}}<form class="field" method="post" action="/lists/{{.ID}}/rename">{{template "title" .Title}}<button>Rename</button></form>{{end}}
+
+{{define "deletion"}}
+<h2>Delete {{.Name}}?</h2>
+{{if eq .Service "youtube"}}
+  <p>The playlist will be gone from YouTube for good. Its videos will not be deleted.</p>
+{{else}}
+  <p>The list will be gone from Karakeep for good. Its bookmarks will stay in Karakeep.{{if .Nests}} The lists nested in it will stay too, no longer nested in it.{{end}}</p>
+{{end}}
+{{end}}

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -42,16 +41,15 @@ func (k *karakeep) call(ctx context.Context, method, path string, body, into any
 // bookmark keeps the reader's choice, for syncKarakeep to carry out.
 func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	value := r.FormValue("value")
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if value != "0" && value != "1" || err != nil {
+	if value != "0" && value != "1" {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
-	_, err = a.store.item(r.Context(), id)
+	i, err := a.posted(r)
 	if err == nil && value == "1" {
-		err = a.store.bookmark(r.Context(), id)
+		err = a.store.bookmark(r.Context(), i.ID)
 	} else if err == nil {
-		err = a.store.each(r.Context(), id, `UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1`, queue("star", "source = 'feed'"))
+		err = a.store.each(r.Context(), i.ID, `UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1`, queue("star", "source = 'feed'"))
 	}
 	if err != nil {
 		fail(w, err)
@@ -59,7 +57,7 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	}
 	a.karakeep.sync()
 	go a.sendPresses()
-	changed(w, r, id)
+	changed(w, r, i.ID)
 }
 
 const (
@@ -388,6 +386,23 @@ func (k karakeepLists) create(ctx context.Context, title string) (string, error)
 
 func (k karakeepLists) rename(ctx context.Context, remote, title string) error {
 	return k.karakeep.call(ctx, http.MethodPatch, "/lists/"+url.PathEscape(remote), map[string]string{"name": title}, nil)
+}
+
+// delete leaves the list's bookmarks in Karakeep, and puts the lists nested in it at the top.
+func (k karakeepLists) delete(ctx context.Context, remote string) error {
+	err := k.karakeep.call(ctx, http.MethodDelete, "/lists/"+url.PathEscape(remote), nil, nil)
+	if !isStatus(err, http.StatusNotFound) {
+		return err
+	}
+	// It is already gone, unless a proxy answered for Karakeep.
+	lists, unread := k.lists(ctx)
+	if unread != nil {
+		return unread
+	}
+	if slices.ContainsFunc(lists, func(l list) bool { return l.Remote == remote }) {
+		return err
+	}
+	return nil
 }
 
 // find bookmarks the item first if needed.

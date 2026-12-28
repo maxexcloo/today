@@ -125,7 +125,7 @@ func TestFullPlaylistIsNotRetried(t *testing.T) {
 	send(false, 1)
 	send(false, 1)
 	const line = "playlist is full, so these were not added: A video<"
-	path := lists[0].address()
+	path := lists[0].Address()
 	if page := l.page(path); !strings.Contains(page, line) || strings.Contains(page, "<article") {
 		t.Errorf("got %s", page)
 	}
