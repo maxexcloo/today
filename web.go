@@ -42,7 +42,7 @@ func (a *app) handler() http.Handler {
 	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
 		mux.HandleFunc("GET /r/{sub}"+end, a.today(view{Source: "reddit"}))
 		mux.HandleFunc("GET /r/{sub}/new"+end, a.today(view{Source: "reddit", Sort: "new"}))
-		mux.HandleFunc("GET /r/{sub}/top"+end, a.today(view{Source: "reddit"}))
+		mux.HandleFunc("GET /r/{sub}/top"+end, a.today(view{Source: "reddit", Sort: "top"}))
 	}
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
 	mux.HandleFunc("POST /item/{id}/read", a.mark(a.store.open))
@@ -99,7 +99,8 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
-	Sort   string // "" for the source's default, top, new on Reddit or in a playlist, or old or title for what is saved
+	Ranked bool   // Whether a model scores stories, so that For You can be offered.
+	Sort   string // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string // A source, bookmarked, later, own for Later's own playlist, or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
@@ -116,21 +117,36 @@ func (v view) service() string {
 	return map[string]string{"bookmarked": "karakeep", "later": "youtube", "own": "youtube"}[v.Source]
 }
 
+// forYou is whether the view's page offers For You, which is then its default. Posts are scored only
+// while new, so a period longer than a week holds too few that are for it to help.
+func (v view) forYou() bool {
+	return v.Ranked && (v.Period == "" || v.Period == "week") && slices.Contains([]string{"feed", "hn", "reddit", "youtube"}, v.Source)
+}
+
 // sorts are the orders the view's page offers, each with its label, starting with the default.
 func (v view) sorts() []string {
+	var sorts []string
 	switch {
 	case v.List != nil && v.List.Service == "youtube":
 		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
 	case v.service() != "":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
 	case v.Source == "hn":
-		return []string{"Newest", "", "Most Points", "top"}
+		sorts = []string{"Newest", "new", "Most Points", "top"}
 	case v.Source == "reddit" && v.Sub != "":
-		return []string{"Most Points", "", "Newest", "new"}
+		sorts = []string{"Most Points", "top", "Newest", "new"}
 	case v.Source == "reddit":
-		return []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
+		sorts = []string{"Balanced", "balanced", "Most Points", "top", "Newest", "new"}
+	case v.forYou():
+		sorts = []string{"Newest", "new"}
+	default:
+		return nil
 	}
-	return nil
+	if v.forYou() {
+		return append([]string{"For You", ""}, sorts...)
+	}
+	sorts[1] = ""
+	return sorts
 }
 
 // address is the view's page, at its source's own address where that has one. It leaves out the
@@ -147,8 +163,8 @@ func (v view) address() string {
 		path = "/front"
 	case v.Sub != "" && v.Sort == "new":
 		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/new", ""
-	case v.Sub != "" && v.Period != "":
-		path = "/r/" + url.PathEscape(v.Sub) + "/top"
+	case v.Sub != "" && (v.Sort == "top" || v.Period != "" && !v.forYou()):
+		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/top", ""
 	case v.Sub != "":
 		path = "/r/" + url.PathEscape(v.Sub)
 	}
@@ -424,6 +440,7 @@ func (a *app) today(v view) http.HandlerFunc {
 
 func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	query := r.URL.Query()
+	v.Ranked = a.ai != nil
 	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
 	if r.URL.Path != "/" {
 		v.Day = query.Get("day")
@@ -544,11 +561,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 			if err != nil {
 				return err
 			}
-			likely, unlikely := v.choose(items), []item(nil)
-			if a.ai != nil {
-				likely, unlikely = sink(likely)
-				likely, unlikely = v.order(likely), v.order(unlikely)
-			}
+			likely, unlikely := v.choose(items)
 			groups = append(groups, group{day: heading, Cards: cards(likely, 1)}, group{day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
 			return nil
 		}
@@ -732,16 +745,24 @@ func page(groups []group, first int) (shown []group, further bool) {
 // Scored is whether the source's items have points to filter and sort by.
 func (v view) Scored() bool { return v.Source == "hn" || v.Source == "reddit" }
 
-// order sorts items given newest first. Balanced, Reddit's default, takes each subreddit's best
-// post, then each second-best and so on, with the most points first in each round.
+// order sorts items given newest first. For You sorts them by score in bands of ten, each in the
+// order that is the default without it. Balanced takes each subreddit's best post, then each
+// second-best and so on, with the most points first in each round.
 func (v view) order(items []item) []item {
+	if v.Sort == "" && v.forYou() {
+		v.Ranked = false
+		ranked := v.order(items)
+		band := func(i item) int { return min(i.Score, 99) / 10 }
+		slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(band(y), band(x)) })
+		return ranked
+	}
 	ranked := slices.Clone(items)
 	if v.Sort == "new" || v.Sort == "" && v.Source != "reddit" {
 		slices.SortFunc(ranked, func(x, y item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
 		return ranked
 	}
 	slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(y.Points, x.Points) })
-	if v.Sort == "" && v.Sub == "" {
+	if v.Sort == "balanced" || v.Sort == "" && v.Sub == "" {
 		placed, rounds := map[string]int{}, map[int64]int{}
 		for _, i := range ranked {
 			rounds[i.ID] = placed[i.Section]
@@ -766,10 +787,12 @@ func (v view) arrange(items []item) []item {
 	return items
 }
 
-// choose filters and sorts items from one source, given newest first. The top is the first of the
-// chosen order on Reddit, and always the most points on Hacker News.
-func (v view) choose(items []item) []item {
+// choose filters and sorts items from one source, given newest first, with the unlikely ones apart.
+// The top is the first of the chosen order on Reddit, or of Balanced or Most Points for For You, and
+// always the most points on Hacker News.
+func (v view) choose(items []item) (likely, unlikely []item) {
 	by := v
+	by.Ranked = false
 	if v.Source == "hn" {
 		by.Sort = "top"
 	}
@@ -787,7 +810,28 @@ func (v view) choose(items []item) []item {
 		}
 		ranked = ranked[:min(limit, len(ranked))]
 	}
-	return v.order(slices.DeleteFunc(ranked, func(i item) bool { return v.Unread && i.Read }))
+	unread := func(items []item) []item {
+		return slices.DeleteFunc(items, func(i item) bool { return v.Unread && i.Read })
+	}
+	if v.Sort != "" || !v.forYou() {
+		return v.split(unread(ranked))
+	}
+	// Reading one must not move the rest, as it would if they were balanced without it.
+	likely, unlikely = v.split(ranked)
+	return unread(likely), unread(unlikely)
+}
+
+// split sorts items with the unlikely ones apart. It goes by the score alone, so that no press moves
+// a story.
+func (v view) split(items []item) (likely, unlikely []item) {
+	for _, i := range items {
+		if v.Ranked && i.Score < 30 {
+			unlikely = append(unlikely, i)
+		} else {
+			likely = append(likely, i)
+		}
+	}
+	return v.order(likely), v.order(unlikely)
 }
 
 // discussed is the item whose comments an address is for, with the original thread's address when
