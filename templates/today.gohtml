@@ -1,28 +1,28 @@
 {{template "head" .}}
 <main {{if eq .View.Source "hn"}}class="hn"{{end}}>
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
-  {{if and .Service .Tabs}}
+  {{if .Tabs}}
     <div class="tools">
-      <nav class="choices" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}"><a href="{{.Everything}}" {{if or (eq .View.Source "bookmarked") (eq .View.Source "later")}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
+      <nav class="choices" aria-label="Lists"><a href="{{.Everything}}" {{if eq .View.Source "saved"}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
     </div>
   {{end}}
-  {{if and .Service (or .Creates .Groups .Tabs)}}
+  {{if and .Service (or .Creates .Groups .Tabs (eq .View.Source "own"))}}
     <div class="tools row">
-      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Later</h1>{{end}}{{end}}
+      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{end}}{{end}}
       {{if .Groups}}{{template "choices" .Sorts}}{{end}}
       {{if .Creates}}
         <div class="manage">
           {{with .List}}{{if not .Editable}}<small>Read Only</small>{{end}}{{end}}
-          <button type="button" popovertarget="add-list" title="Add {{if .Bookmarked}}List{{else}}Playlist{{end}}">{{template "icon" "plus"}}<span>Add {{if .Bookmarked}}List{{else}}Playlist{{end}}</span></button>
+          <button type="button" popovertarget="add-list" title="Add {{if .Saved}}List{{else}}Playlist{{end}}">{{template "icon" "plus"}}<span>Add {{if .Saved}}List{{else}}Playlist{{end}}</span></button>
           <div popover id="add-list" class="popup">
             <form class="field" method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Add</button></form>
             {{if .Managed}}
-              <ul class="managed" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}">
+              <ul class="managed" aria-label="{{if .Saved}}Lists{{else}}Playlists{{end}}">
                 {{range .Managed}}<li><a href="{{.Address}}">{{.Name}}</a>{{if .Owned}}<a href="/lists/{{.ID}}/rename" aria-label="Rename {{.Name}}" title="Rename">{{template "icon" "pencil"}}</a><a href="/lists/{{.ID}}/delete" aria-label="Delete {{.Name}}" title="Delete">{{template "icon" "bin"}}</a>{{else}}<small>Shared</small>{{end}}</li>{{end}}
               </ul>
             {{end}}
           </div>
-          {{if and .Bookmarked (or (not .List) (and .List.Editable (not .List.Nests)))}}
+          {{if and .Saved (or (not .List) (and .List.Editable (not .List.Nests)))}}
             <button type="button" popovertarget="add-link" title="Add Link">{{template "icon" "link"}}<span>Add Link</span></button>
             <div popover id="add-link" class="popup"><form class="field" method="post" action="/save">{{with .List}}<input type="hidden" name="list" value="{{.ID}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Add</button></form></div>
           {{end}}
@@ -44,7 +44,7 @@
     </div>
   {{end}}
   {{if and .Connect .Groups}}
-    <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Later as one</form>
+    <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Queue in one</form>
   {{end}}
   {{range .Refused}}<p>{{.}}</p>{{end}}
   {{with .Briefing}}{{template "briefing" .}}{{end}}
@@ -111,7 +111,7 @@
 </article>
 {{end}}
 
-{{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
+{{define "actions"}}{{template "comments" .}}{{template "save" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 
 {{define "move"}}{{if .Moves}}<button type="button" popovertarget="move-{{template "key" .}}" title="Move">{{template "icon" "move"}}<span>Move</span></button>{{end}}{{end}}
 
@@ -128,7 +128,7 @@
 {{define "hit"}}
 {{with .DiscussionURL}}
   <a class="comments" href="{{.}}" target="_blank" rel="noopener noreferrer" title="Comments">{{template "count" $}}</a>
-  {{if $.Kept}}{{template "bookmark" $}}{{else if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}" title="Bookmark">{{template "icon" "bookmark"}}<span>Bookmark</span></button></form>{{end}}
+  {{if $.Kept}}{{template "save" $}}{{else if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}" title="Save">{{template "icon" "save"}}<span>Save</span></button></form>{{end}}
 {{end}}
 {{end}}
 

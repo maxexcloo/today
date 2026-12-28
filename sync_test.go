@@ -200,7 +200,7 @@ func TestMinifluxBothWays(t *testing.T) {
 	}
 
 	l.tell("/item/3/read", "")
-	l.tell("/item/3/bookmark", "1")
+	l.tell("/item/3/save", "1")
 	l.tell("/item/2/watch", "later")
 	if e := m.entries[3]; e.status != "read" || !e.starred || !m.entries[2].starred {
 		t.Errorf("got %+v and %+v", e, m.entries[2])
@@ -209,13 +209,13 @@ func TestMinifluxBothWays(t *testing.T) {
 	if !l.opened(3) {
 		t.Error("hearing its own change back counts as skipping")
 	}
-	l.tell("/item/3/bookmark", "0")
+	l.tell("/item/3/save", "0")
 	l.tell("/item/2/watch", "watched")
 	if m.entries[3].starred || m.entries[2].starred {
 		t.Errorf("got %+v and %+v", m.entries[3], m.entries[2])
 	}
 
-	// Taking a star away is pressing Bookmark off, so Karakeep loses only what was added from here.
+	// Taking a star away is pressing Save off, so Karakeep loses only what was added from here.
 	star := func(starred bool, kept int) {
 		t.Helper()
 		m.change(3, func(e *testEntry) { e.starred = starred })
@@ -237,7 +237,7 @@ func TestWaitingPressBeatsMiniflux(t *testing.T) {
 	l.feeds(false)
 	l.tell("/item/3/read", "")
 	m.down = true
-	l.tell("/item/3/bookmark", "1")
+	l.tell("/item/3/save", "1")
 	l.feeds(true)
 	if i := l.item(3); !i.Read || i.Bookmarked == 0 {
 		t.Errorf("got %+v", i)
@@ -247,7 +247,7 @@ func TestWaitingPressBeatsMiniflux(t *testing.T) {
 	m.down = false
 	m.change(3, func(e *testEntry) { e.status = "unread" })
 	l.app.reading.Lock() // As updateFeeds does.
-	l.do(queue("read", "TRUE"), 3)
+	l.do(unsent("read", "TRUE"), 3)
 	err := l.app.readChanges(t.Context())
 	l.app.reading.Unlock()
 	if err != nil {
@@ -274,7 +274,7 @@ func TestWaitingPressBeatsMiniflux(t *testing.T) {
 func TestLikesBothWays(t *testing.T) {
 	l := testLists(t)
 	l.do(`UPDATE items SET rating = 1 WHERE id = 2`) // Liked before, so never sent or cleared.
-	l.later("1", "")
+	l.watch("1", "")
 	read := func(wantError bool) {
 		t.Helper()
 		l.do(`UPDATE synced SET sent = 0`) // YouTube has had time to show it.
@@ -338,16 +338,16 @@ func TestLikesBothWays(t *testing.T) {
 	expect(0)
 }
 
-func TestLaterBothWays(t *testing.T) {
-	l := testLater(t)
+func TestQueueBothWays(t *testing.T) {
+	l := testQueue(t)
 	read := func(wantError bool) {
 		t.Helper()
 		l.do(`UPDATE synced SET sent = 0`)
 		if _, err := (playlists{l.app}).lists(t.Context()); err != nil && !wantError {
 			t.Fatal(err)
 		}
-		l.app.youtube.later.at = time.Time{}
-		if err := l.app.readLater(t.Context()); (err != nil) != wantError {
+		l.app.youtube.queue.at = time.Time{}
+		if err := l.app.readQueue(t.Context()); (err != nil) != wantError {
 			t.Fatalf("got %v", err)
 		}
 	}
@@ -357,7 +357,7 @@ func TestLaterBothWays(t *testing.T) {
 			t.Errorf("item %d: got %q, want %q", id, got, want)
 		}
 	}
-	l.later("3", "later") // Never sent, so its absence there means nothing.
+	l.watch("3", "later") // Never sent, so its absence there means nothing.
 	l.youtube.entries["added"], l.youtube.entries["other"] = "video", "unknown"
 	read(false)
 	watching(2, "later")
@@ -366,7 +366,7 @@ func TestLaterBothWays(t *testing.T) {
 	if err != nil || len(found) != 1 || found[0].Section != "A channel" {
 		t.Errorf("got %+v, %v", found, err)
 	}
-	l.syncLater(false, 1)
+	l.syncQueue(false, 1)
 
 	l.youtube.empty = true
 	read(true)
@@ -377,7 +377,7 @@ func TestLaterBothWays(t *testing.T) {
 	read(false)
 	watching(2, "")
 	watching(3, "later")
-	l.syncLater(false, 1)
+	l.syncQueue(false, 1)
 
 	// Pressed again after it was removed there, before that was heard of here.
 	for id, video := range l.youtube.entries {
@@ -385,11 +385,11 @@ func TestLaterBothWays(t *testing.T) {
 			delete(l.youtube.entries, id)
 		}
 	}
-	l.later("3", "")
-	l.later("3", "later")
+	l.watch("3", "")
+	l.watch("3", "later")
 	read(false)
 	watching(3, "later")
-	l.syncLater(false, 2)
+	l.syncQueue(false, 2)
 	if len(l.youtube.entries) != 2 {
 		t.Errorf("got %v", l.youtube.entries)
 	}
@@ -415,17 +415,17 @@ func TestKarakeepBookmarksInNoList(t *testing.T) {
 	}
 	shown := func(want int) {
 		t.Helper()
-		if items, err := l.app.bookmarked(t.Context()); err != nil || len(items) != want {
+		if items, err := l.app.saved(t.Context()); err != nil || len(items) != want {
 			t.Errorf("got %+v, %v", items, err)
 		}
 	}
 	read(false)
 	shown(1)
-	if got := l.find("away", "bookmarked"); len(got) != 1 {
+	if got := l.find("away", "saved"); len(got) != 1 {
 		t.Errorf("search found %q", got)
 	}
 
-	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/1/save", url.Values{"value": {"1"}})
 	l.sync(false)
 	shown(2)
 	l.karakeep.empty = true
@@ -448,16 +448,16 @@ func TestKarakeepBookmarksInNoList(t *testing.T) {
 	}
 
 	// Pressing again after it was deleted there adds it again, and removing it here deletes only that.
-	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/1/save", url.Values{"value": {"1"}})
 	l.sync(false)
 	read(false)
 	delete(l.karakeep.bookmarks, "new")
-	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
-	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/1/save", url.Values{"value": {"0"}})
+	l.post("/item/1/save", url.Values{"value": {"1"}})
 	read(false)
 	l.sync(false)
 	shown(2)
-	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
+	l.post("/item/1/save", url.Values{"value": {"0"}})
 	shown(1)
 	l.sync(false)
 	shown(1)

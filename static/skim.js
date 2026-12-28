@@ -261,8 +261,8 @@ const shortcuts = {
   c: ["Open Comments", press(".comments")],
   l: ["Like", press('.votes [data-on="1"]')],
   d: ["Dislike", press('.votes [data-on="-1"]')],
-  b: ["Bookmark", press('[action$="/bookmark"] button, [action="/save"] button')],
-  w: ["Later", press('[data-on="later"]')],
+  b: ["Save", press('[action$="/save"] button')],
+  w: ["Queue", press('[data-on="later"]')],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],
@@ -308,7 +308,7 @@ document.addEventListener("keydown", (event) => {
   shortcuts[key][1]();
 });
 
-// Swiping right bookmarks a story, and left marks it as read. The page still scrolls up and down,
+// Swiping right saves a story, and left marks it as read. The page still scrolls up and down,
 // as the styles leave only sideways movement to this, and the screen's edges are for going back.
 const edge = 32;
 const enough = 80;
@@ -319,31 +319,31 @@ document.addEventListener("pointerdown", (event) => {
   const article = event.target.closest(".card[id], .line[id], .tile[id]");
   if (!article || event.target.closest("video, iframe, .youtube, .menu")) return;
   if (event.clientX < edge || event.clientX > innerWidth - edge) return;
-  const bookmark = article.querySelector('[action$="/bookmark"] [aria-pressed="false"]');
-  swipe = { article, bookmark, by: 0, id: event.pointerId, x: event.clientX, y: event.clientY };
+  const save = article.querySelector('[action$="/save"] [aria-pressed="false"]');
+  swipe = { article, save, by: 0, id: event.pointerId, x: event.clientX, y: event.clientY };
 });
 
 document.addEventListener("pointermove", (event) => {
   if (event.pointerId !== swipe?.id) return;
-  const { article, bookmark } = swipe;
+  const { article, save } = swipe;
   const by = event.clientX - swipe.x;
   const sideways = Math.abs(by) > 12 && Math.abs(by) > 2 * Math.abs(event.clientY - swipe.y);
   if (!swipe.by && !sideways) return;
-  const allowed = by > 0 ? bookmark : !article.classList.contains("read");
+  const allowed = by > 0 ? save : !article.classList.contains("read");
   swipe.by = allowed ? by : 0;
-  article.dataset.swipe = swipe.by ? (by > 0 ? "Bookmark" : "Mark as Read") : "";
+  article.dataset.swipe = swipe.by ? (by > 0 ? "Save" : "Mark as Read") : "";
   article.classList.toggle("ready", Math.abs(swipe.by) >= enough);
   article.style.setProperty("--by", `${Math.max(-120, Math.min(120, swipe.by))}px`);
 });
 
 function endSwipe(event) {
   if (event.pointerId !== swipe?.id) return;
-  const { article, bookmark, by } = swipe;
+  const { article, save, by } = swipe;
   swipe = null;
   delete article.dataset.swipe;
   article.classList.remove("ready");
   if (event.type === "pointercancel" || Math.abs(by) < enough) return;
-  if (by > 0) bookmark.click();
+  if (by > 0) save.click();
   else skip(article);
 }
 

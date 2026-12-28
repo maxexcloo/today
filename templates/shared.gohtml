@@ -13,19 +13,19 @@
 {{template "icons"}}
 <header>
   <a class="home" href="/">Today.</a>
-  {{/* A page of news or media has only that section. The rest have both. */}}
+  {{/* A page of news, media or Queue has only that section. The rest have both news and media. */}}
   {{$section := ""}}{{if eq (len .Places) 1}}{{$section = (index .Places 0).Label}}{{end}}
   <nav class="pill" aria-label="Pages">
     <a href="/" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}</a>
     <a href="/youtube" aria-label="Media" title="Media" {{if eq $section "Media"}}aria-current="page"{{end}}>{{template "icon" "media"}}</a>
-    {{if karakeep}}<a href="/bookmarked" aria-label="Bookmarked" title="Bookmarked" {{if .Bookmarked}}aria-current="page"{{end}}>{{template "icon" "bookmark"}}</a>{{end}}
-    <a href="/later" aria-label="Later" title="Later" {{if .Later}}aria-current="page"{{end}}>{{template "icon" "later"}}</a>
+    {{if karakeep}}<a href="/saved" aria-label="Saved" title="Saved" {{if .Saved}}aria-current="page"{{end}}>{{template "icon" "save"}}</a>{{end}}
+    <a href="/queue" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}</a>
   </nav>
   <div class="round">
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
     <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" "settings"}}</button>
     {{template "views" .Look}}
-    {{if and .View (not (or .Bookmarked .Later .List))}}
+    {{if and .View (not (or .Saved .Queue .List))}}
       {{if .View.Unread}}
         <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read">{{template "icon" "eye"}}</a>
       {{else}}
@@ -38,14 +38,14 @@
 <details class="side">
   {{$current := "Sources"}}{{$source := ""}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
-  <nav aria-label="Sources">
+  <nav aria-label="{{if .Queue}}Queue{{else}}Sources{{end}}">
     {{range .Places}}
       {{if not $section}}<h2>{{.Label}}</h2>{{end}}
       {{range .Places}}
         <div class="source">
           {{template "place" .}}
           {{if .Places}}
-            <details data-fold="{{.Source}}" {{if not .Folded}}open{{end}}>
+            <details data-fold="{{.Fold}}" {{if not .Folded}}open{{end}}>
               <summary aria-label="{{.Kind}}" title="{{.Kind}}">{{template "icon" "chevron"}}</summary>
               <div class="places">{{range .Places}}{{template "place" .}}{{end}}</div>
             </details>
@@ -95,11 +95,11 @@
 </form>
 {{end}}
 
-{{define "bookmark"}}
+{{define "save"}}
 {{if karakeep}}
-  <form method="post" action="/item/{{.ID}}/bookmark">
+  <form method="post" action="/item/{{.ID}}/save">
     {{template "entry" .}}
-    <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Bookmarked, as a Karakeep List Holds It" aria-label="Bookmarked, as a Karakeep List Holds It" disabled{{else}}title="Bookmark"{{end}}>{{template "icon" "bookmark"}}<span>Bookmark<span class="ed">ed</span></span></button>
+    <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled{{else}}title="Save"{{end}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
   </form>
 {{end}}
 {{end}}
@@ -108,7 +108,7 @@
 {{if .Video}}
   <form method="post" action="/item/{{.ID}}/watch">
     {{template "entry" .}}
-    <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Later">{{template "icon" "later"}}<span>Later</span></button>
+    <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span>Queue</span></button>
     <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}" title="Watched">{{template "icon" "watched"}}<span>Watched</span></button>
   </form>
 {{end}}

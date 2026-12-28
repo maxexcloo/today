@@ -42,7 +42,7 @@ func (t listsTest) likes(want int) {
 
 func TestSavingLikes(t *testing.T) {
 	for name, save := range map[string]func(l listsTest){
-		"Bookmark": func(l listsTest) { l.mark("1") },
+		"Save":     func(l listsTest) { l.mark("1") },
 		"Add Link": func(l listsTest) { l.presses("/save", url.Values{"url": {"https://example.com/story"}}) },
 		"Add Link to a list": func(l listsTest) {
 			l.presses("/save", url.Values{"url": {"https://example.com/story"}, "list": {itoa(l.listOf("karakeep", "mine").ID)}})
@@ -82,7 +82,7 @@ func TestBookmarkedVideoIsLikedOnYouTube(t *testing.T) {
 	l.sync(false)
 	bookmark := func(value string) {
 		t.Helper()
-		l.presses("/item/2/bookmark", url.Values{"value": {value}})
+		l.presses("/item/2/save", url.Values{"value": {value}})
 	}
 	l.presses("/item/2/rating", url.Values{"value": {"-1"}})
 	l.likes(1)
@@ -109,9 +109,9 @@ func TestBookmarkingAgainDoesNotLike(t *testing.T) {
 	l, _ := testKept(t)
 	l.mark("1")
 	l.rated(1, 0)
-	l.presses("/item/2/bookmark", url.Values{"value": {"1"}})
+	l.presses("/item/2/save", url.Values{"value": {"1"}})
 	l.presses("/item/2/rating", url.Values{"value": {"-1"}})
-	l.presses("/item/2/bookmark", url.Values{"value": {"1"}})
+	l.presses("/item/2/save", url.Values{"value": {"1"}})
 	l.rated(2, -1)
 }
 
@@ -130,11 +130,11 @@ func TestWhatDoesNotLike(t *testing.T) {
 	l := testLists(t)
 	l.karakeep.bookmarks["one"], l.karakeep.lists["mine"] = "https://example.com/story", []string{"one"}
 	l.sync(false)
-	l.later("2", "later")
+	l.watch("2", "later")
 	l.presses("/item/2/move", url.Values{"from": {"0"}, "to": {itoa(l.listOf("youtube", "mine").ID)}})
 	l.presses("/item/1/move", url.Values{"from": {itoa(l.listOf("karakeep", "mine").ID)}, "to": {itoa(l.listOf("karakeep", "nested").ID)}})
 	l.sync(false)
-	l.later("2", "watched")
+	l.watch("2", "watched")
 	if l.item(1).Bookmarked == 0 || len(l.karakeep.lists["nested"]) != 1 {
 		t.Errorf("got %+v and %v", l.item(1), l.karakeep.lists)
 	}
@@ -165,7 +165,7 @@ func TestWhatServicesSayDoesNotLike(t *testing.T) {
 
 	// Nor does sending a save again after its like was taken back.
 	l.karakeep.down = true
-	l.presses("/item/2/bookmark", url.Values{"value": {"1"}})
+	l.presses("/item/2/save", url.Values{"value": {"1"}})
 	l.presses("/item/2/rating", url.Values{"value": {"0"}})
 	l.syncAll(true)
 	l.karakeep.down = false
@@ -180,7 +180,7 @@ func TestSavingAndLikingHappenTogether(t *testing.T) {
 		l.do(`CREATE TRIGGER refused BEFORE ` + refused + ` BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 		forms := map[string]url.Values{"/item/1/lists": {"add": {mine}}, "/save": {"list": {mine}, "url": {"https://example.com/story"}}}
 		if strings.Contains(refused, "rating") {
-			forms["/item/1/bookmark"] = url.Values{"value": {"1"}}
+			forms["/item/1/save"] = url.Values{"value": {"1"}}
 		}
 		for path, form := range forms {
 			if code := l.post(path, form); code != http.StatusInternalServerError {

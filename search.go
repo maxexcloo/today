@@ -35,7 +35,7 @@ func (i item) Origin() string {
 	case i.Source == "hn" && i.ID != 0:
 		name = domain(i.URL)
 	case i.Source == "link" || i.Source == "feed" && i.ID == 0:
-		in = "bookmarked"
+		in = "saved"
 	}
 	if name == "" {
 		return ""
@@ -250,7 +250,7 @@ func (a *app) searchHackerNews(ctx context.Context, q string, from int) ([]item,
 	return items, number+1 < found.NbPages, nil
 }
 
-// searchPage shows what matches q, in everything or only in a source, Bookmarked or a list. Only
+// searchPage shows what matches q, in everything or only in a source, Saved or a list. Only
 // choosing all of Hacker News sends q anywhere.
 func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	look, done := chooseLook(w, r, view{Source: "search"})
@@ -297,7 +297,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		sources = scope(sources, s[0], "", s[1], func(i item) bool { return i.Source == s[1] && (i.ID != 0 || s[1] != "feed") })
 	}
 	if a.karakeep != nil {
-		sources = scope(sources, "Bookmarked", "", "bookmarked", func(i item) bool {
+		sources = scope(sources, "Saved", "", "saved", func(i item) bool {
 			return i.Bookmarked != 0 || i.Shelf() == "karakeep" && filed[filing{0, i.URL}] || slices.ContainsFunc(lists, func(l list) bool {
 				return l.Service == "karakeep" && l.Service == i.Shelf() && filed[filing{l.ID, i.URL}]
 			})

@@ -34,8 +34,11 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item", a.discussion)
 	mux.HandleFunc("GET /item/{id}", a.discussion)
-	mux.HandleFunc("GET /later", a.today(view{Source: "later"}))
-	mux.HandleFunc("GET /later/playlist", a.today(view{Source: "own"}))
+	mux.HandleFunc("GET /queue", a.today(view{Source: "queue"}))
+	mux.HandleFunc("GET /queue/playlist", a.today(view{Source: "own"}))
+	for _, s := range queueServices {
+		mux.HandleFunc("GET /queue/"+s.Name, a.today(view{Source: "queue", Queued: s.Name}))
+	}
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", a.discussion)
 	mux.HandleFunc("GET /reddit", a.today(view{Source: "reddit"}))
 	mux.HandleFunc("GET /youtube", a.today(view{Source: "youtube"}))
@@ -50,9 +53,9 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /item/{id}/unskip", a.mark(a.store.unskip))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
 	if a.karakeep != nil {
-		mux.HandleFunc("GET /bookmarked", a.today(view{Source: "bookmarked"}))
-		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
+		mux.HandleFunc("GET /saved", a.today(view{Source: "saved"}))
 		mux.HandleFunc("POST /item/{id}/move", a.moveItem)
+		mux.HandleFunc("POST /item/{id}/save", a.saveItem)
 		mux.HandleFunc("POST /save", a.save)
 	}
 	if a.karakeep != nil || a.youtube != nil {
@@ -99,9 +102,10 @@ type view struct {
 	Day    string // The newest day shown, or today when empty.
 	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
+	Queued string // The only service shown in Queue, or "" for every one.
 	Ranked bool   // Whether a model scores stories, so that For You can be offered.
 	Sort   string // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
-	Source string // A source, bookmarked, later, own for Later's own playlist, or list
+	Source string // A source, saved, queue, own for the Today playlist behind Queue, or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
@@ -114,7 +118,7 @@ func (v view) service() string {
 	if v.List != nil {
 		return v.List.Service
 	}
-	return map[string]string{"bookmarked": "karakeep", "later": "youtube", "own": "youtube"}[v.Source]
+	return map[string]string{"own": "youtube", "queue": "youtube", "saved": "karakeep"}[v.Source]
 }
 
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
@@ -155,10 +159,12 @@ func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	path := map[string]string{"bookmarked": "/bookmarked", "feed": "/feeds", "hn": "/", "later": "/later", "own": "/later/playlist", "reddit": "/reddit", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"feed": "/feeds", "hn": "/", "own": "/queue/playlist", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
+	case v.Queued != "":
+		path = "/queue/" + v.Queued
 	case v.Source == "hn" && v.Day != "":
 		path = "/front"
 	case v.Sub != "" && v.Sort == "new":
@@ -198,10 +204,10 @@ func (v view) address() string {
 func (v view) With(name, value string) string {
 	switch name {
 	case "source":
-		v.List, v.Source, v.Sub = nil, value, ""
+		v.List, v.Queued, v.Source, v.Sub = nil, "", value, ""
 		return v.address()
 	case "sub":
-		v.List, v.Source, v.Sub = nil, "reddit", value
+		v.List, v.Queued, v.Source, v.Sub = nil, "", "reddit", value
 		return v.address()
 	}
 	v.Day = ""
@@ -225,8 +231,8 @@ type card struct {
 	item
 	Lists  []choice
 	From   int64    // The list shown, when the card can move from it.
-	Held   bool     // Whether a Karakeep list holds its link, so that it stays bookmarked.
-	Kept   bool     // Whether its link is bookmarked here or in Karakeep.
+	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
+	Kept   bool     // Whether its link is saved here or in Karakeep.
 	Moves  []choice // The lists it can move to.
 	Number int
 }
@@ -235,7 +241,7 @@ type card struct {
 // one once a button is pressed. Others are all of Hacker News's.
 func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" }
 
-// group is a run of a day's cards, a longer period's, Bookmarked's, Later's or a list's, under a heading when it is the first there.
+// group is a run of a day's cards, a longer period's, Saved's, Queue's or a list's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
 	Unlikely     bool
@@ -247,14 +253,16 @@ type option struct {
 	Current    bool
 }
 
-// place is a link with how many stories wait or are kept there. Reddit's holds its subreddits.
+// place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, and a
+// service's in Queue its playlists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
 	Count  int
-	Source string // A source that can hold places, which names its cookie.
+	Source string // The icon it has, or "" for none.
 	Kind   string // What it holds, in the plural.
 	Places []place
+	Fold   string // The cookie remembering whether those are folded away.
 	Folded bool
 }
 
@@ -281,7 +289,7 @@ var sources = []struct{ Label, Name, Section string }{
 	{"Reddit", "reddit", "News"},
 }
 
-// sectionOf is the section a source is in, or "" for pages that belong to neither, such as Bookmarked.
+// sectionOf is the section a source is in, or "" for pages that belong to neither, such as Saved.
 func sectionOf(source string) string {
 	for _, s := range sources {
 		if s.Name == source {
@@ -339,9 +347,9 @@ func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]si
 		if s.Name == "feed" && a.miniflux == nil || only != "" && s.Section != only {
 			continue
 		}
-		p := place{option: option{s.Label, v.With("source", s.Name), s.Name == v.Source && v.Sub == ""}, Count: unread[s.Name], Source: s.Name, Folded: folded(r, s.Name)}
+		p := place{option: option{s.Label, v.With("source", s.Name), s.Name == v.Source && v.Sub == ""}, Count: unread[s.Name], Source: s.Name}
 		if s.Name == "reddit" {
-			p.Kind, p.Places = "Subreddits", subreddits
+			p.Kind, p.Places, p.Fold, p.Folded = "Subreddits", subreddits, s.Name, folded(r, s.Name)
 		}
 		if n := len(sections); n == 0 || sections[n-1].Label != s.Section {
 			sections = append(sections, sideSection{Label: s.Section})
@@ -553,19 +561,19 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	service := v.service()
 	a.visit(r, v.Sub)
-	places, err := a.places(r, v, sectionOf(v.Source), last)
+	var places []sideSection
+	if service == "youtube" {
+		places, err = a.queuePlaces(r, v, lists)
+	} else {
+		places, err = a.places(r, v, sectionOf(v.Source), last)
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	tabs := listPlaces(lists, service, v)
-	var own []item
-	if service == "youtube" && len(tabs) > 0 || v.Source == "own" {
-		if own, err = a.ownLater(r.Context()); err != nil {
-			fail(w, err)
-			return
-		}
-		tabs = slices.Insert(tabs, 0, place{option: option{"Later", view{Source: "own", Sort: v.Sort}.address(), v.Source == "own"}, Count: len(own)})
+	var tabs []place
+	if service == "karakeep" {
+		tabs = listPlaces(lists, service, v)
 	}
 	var groups []group
 	older := ""
@@ -576,22 +584,27 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
-	} else if v.Source == "later" {
-		items, err := a.watching(r.Context())
+	} else if v.Source == "queue" {
+		items, heading, err := a.queue(r.Context(), v.Queued)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Later", Cards: cards(v.arrange(items), 1)})
+		groups = append(groups, group{day: heading, Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "own" {
-		groups = append(groups, group{Cards: cards(v.arrange(own), 1)})
-	} else if v.Source == "bookmarked" {
-		items, err := a.bookmarked(r.Context())
+		items, err := a.ownQueue(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Bookmarked", Cards: cards(v.arrange(items), 1)})
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "saved" {
+		items, err := a.saved(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{day: "Saved", Cards: cards(v.arrange(items), 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
 			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ? COLLATE NOCASE) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
@@ -623,7 +636,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	if v.List != nil {
 		shown = v.List.ID
 	} else if v.Source == "own" {
-		shown = laterOwn
+		shown = queueOwn
 	}
 	if err := a.file(r.Context(), groups, shown); err != nil {
 		fail(w, err)
@@ -637,7 +650,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 
 	var refused []string
 	if service == "youtube" {
-		if refused, err = a.store.refused(r.Context(), max(shown, laterOwn)); err != nil {
+		if refused, err = a.store.refused(r.Context(), max(shown, queueOwn)); err != nil {
 			fail(w, err)
 			return
 		}
@@ -656,7 +669,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	connected := a.youtube != nil && a.youtube.connected(r.Context())
-	connect := (v.Source == "youtube" || v.Source == "later" || v.Source == "own") && a.youtube != nil && !connected
+	connect := (v.Source == "youtube" || v.Source == "queue" || v.Source == "own") && a.youtube != nil && !connected
 	var managed []list
 	for _, l := range lists {
 		if l.Service == service {
@@ -665,21 +678,21 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	slices.SortStableFunc(managed, func(x, y list) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
 	a.render(w, "today.gohtml", map[string]any{
-		"Bookmarked": service == "karakeep",
 		"Briefing":   briefing,
 		"Connect":    connect,
 		"Empty":      a.empty(v, connect, status),
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && connected,
-		"Everything": view{Source: map[string]string{"karakeep": "bookmarked", "youtube": "later"}[service], Sort: v.Sort}.address(),
+		"Everything": view{Source: "saved", Sort: v.Sort}.address(),
 		"Groups":     groups,
-		"Later":      service == "youtube",
 		"List":       v.List,
 		"Look":       look,
 		"Managed":    managed,
 		"More":       more,
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
+		"Queue":      service == "youtube",
 		"Refused":    refused,
+		"Saved":      service == "karakeep",
 		"Service":    service,
 		"Sorts":      v.options("sort", v.Sort, v.sorts()...),
 		"Status":     status,
@@ -692,9 +705,11 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"bookmarked": "Bookmarked", "feed": "Feeds", "hn": "Hacker News", "later": "Later", "own": "Later", "reddit": "Reddit", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"feed": "Feeds", "hn": "Hacker News", "own": playlistTitle + " Playlist", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
+	} else if v.Queued != "" {
+		name = queueLabel(v.Queued) + " Queue"
 	} else if v.Sub != "" {
 		name = "r/" + v.Sub
 	}
@@ -718,12 +733,12 @@ func (a *app) empty(v view, connect bool, status []sourceStatus) empty {
 		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Add Link, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
-	case v.Source == "bookmarked":
-		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story, or use Add Link, to keep it here and in Karakeep."}
-	case (v.Source == "later" || v.Source == "own") && connect:
-		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here, and connect YouTube to keep it in a playlist too."}
-	case v.Source == "later" || v.Source == "own":
-		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here until you watch it."}
+	case v.Source == "saved":
+		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
+	case (v.Source == "queue" || v.Source == "own") && connect:
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
+	case v.Source == "queue" || v.Source == "own":
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here until you watch it."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "youtube" && connect:

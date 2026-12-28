@@ -61,7 +61,7 @@ func TestSaveLinks(t *testing.T) {
 				}
 				l.sync(false)
 			}
-			items, err := l.app.bookmarked(t.Context())
+			items, err := l.app.saved(t.Context())
 			if err != nil || len(items) != 1 {
 				t.Fatalf("got %+v, %v", items, err)
 			}
@@ -75,7 +75,7 @@ func TestSaveLinks(t *testing.T) {
 			if !slices.Equal(l.karakeep.titles, []string{test.sent}) || l.karakeep.bookmarks["new"] != test.want.URL {
 				t.Errorf("sent %q and %v", l.karakeep.titles, l.karakeep.bookmarks)
 			}
-			if found := l.find(domain(got.URL), "bookmarked"); len(found) != 1 {
+			if found := l.find(domain(got.URL), "saved"); len(found) != 1 {
 				t.Errorf("search found %q", found)
 			}
 		})
@@ -144,7 +144,7 @@ func TestSavedIsSorted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, place := range []string{"/bookmarked", "/lists/" + itoa(mine[0].ID)} {
+	for _, place := range []string{"/saved", "/lists/" + itoa(mine[0].ID)} {
 		for sort, want := range map[string][]string{
 			"":      {"apple", "Cherry", "banana"},
 			"old":   {"banana", "Cherry", "apple"},
@@ -170,7 +170,7 @@ func TestSavedThreadShowsItsComments(t *testing.T) {
 	l.karakeep.bookmarks["thread"], l.karakeep.lists["mine"] = thread, []string{"thread"}
 	l.sync(false)
 	l.do(`UPDATE entries SET title = 'An old story | Hacker News'`)
-	if page := l.page("/bookmarked"); !strings.Contains(page, `href="/item?id=70"`) || !strings.Contains(page, ">An old story</a>") {
+	if page := l.page("/saved"); !strings.Contains(page, `href="/item?id=70"`) || !strings.Contains(page, ">An old story</a>") {
 		t.Errorf("got %s", page)
 	}
 	if n := l.count(`SELECT COUNT(*) FROM items`); n != 2 {

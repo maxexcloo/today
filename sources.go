@@ -419,7 +419,7 @@ func (a *app) readEntries(ctx context.Context) error {
 			}
 			if video := i.Video(); video != "" {
 				i.Source = "youtube"
-				// One that Later's playlist held first becomes the entry.
+				// One that the Today playlist held first becomes the entry.
 				if err := a.store.exec(ctx, `UPDATE OR IGNORE items SET external_id = ? WHERE source = 'youtube' AND external_id = ?`, last, playlistVideo+video); err != nil {
 					return err
 				}
