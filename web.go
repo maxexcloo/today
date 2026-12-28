@@ -34,8 +34,14 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item", a.discussion)
 	mux.HandleFunc("GET /item/{id}", a.discussion)
+	mux.HandleFunc("GET /podcasts", a.today(view{Source: "podcast"}))
+	if a.podcasts != nil {
+		mux.HandleFunc("GET /podcasts/connect", a.pairPage)
+		mux.HandleFunc("POST /podcasts/connect", a.podcasts.connect)
+	}
 	mux.HandleFunc("GET /queue", a.today(view{Source: "queue"}))
 	mux.HandleFunc("GET /queue/playlist", a.today(view{Source: "own"}))
+	mux.HandleFunc("GET /queue/up-next", a.today(view{Source: "upnext"}))
 	for _, s := range queueServices {
 		mux.HandleFunc("GET /queue/"+s.Name, a.today(view{Source: "queue", Queued: s.Name}))
 	}
@@ -58,7 +64,7 @@ func (a *app) handler() http.Handler {
 		mux.HandleFunc("POST /item/{id}/save", a.saveItem)
 		mux.HandleFunc("POST /save", a.save)
 	}
-	if a.karakeep != nil || a.youtube != nil {
+	if a.karakeep != nil || a.podcasts != nil || a.youtube != nil {
 		mux.HandleFunc("GET /lists/{id}", a.today(view{Source: "list"}))
 		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
 		mux.HandleFunc("POST /lists", a.createList)
@@ -82,7 +88,7 @@ func (a *app) handler() http.Handler {
 	}
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com https://static.pocketcasts.com")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
@@ -105,7 +111,7 @@ type view struct {
 	Queued string // The only service shown in Queue, or "" for every one.
 	Ranked bool   // Whether a model scores stories, so that For You can be offered.
 	Sort   string // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
-	Source string // A source, saved, queue, own for the Today playlist behind Queue, or list
+	Source string // A source, saved, queue, own for the Today playlist behind Queue, upnext for Up Next, or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
 	Unread bool
@@ -113,25 +119,32 @@ type view struct {
 
 const pageSize = 100
 
-// service is the one whose lists the page is among, or "".
+// service is the one whose lists the page is among, or "". Queue's page of every service can add to
+// YouTube's.
 func (v view) service() string {
 	if v.List != nil {
 		return v.List.Service
 	}
-	return map[string]string{"own": "youtube", "queue": "youtube", "saved": "karakeep"}[v.Source]
+	if v.Queued != "" {
+		return v.Queued
+	}
+	return map[string]string{"own": "youtube", "queue": "youtube", "saved": "karakeep", "upnext": "podcast"}[v.Source]
 }
+
+// inQueue is whether the page is one of Queue's.
+func (v view) inQueue() bool { return v.service() == "podcast" || v.service() == "youtube" }
 
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
 // while new, so a period longer than a week holds too few that are for it to help.
 func (v view) forYou() bool {
-	return v.Ranked && (v.Period == "" || v.Period == "week") && slices.Contains([]string{"feed", "hn", "reddit", "youtube"}, v.Source)
+	return v.Ranked && (v.Period == "" || v.Period == "week") && slices.Contains([]string{"feed", "hn", "podcast", "reddit", "youtube"}, v.Source)
 }
 
 // sorts are the orders the view's page offers, each with its label, starting with the default.
 func (v view) sorts() []string {
 	var sorts []string
 	switch {
-	case v.List != nil && v.List.Service == "youtube":
+	case v.List != nil && v.List.Service != "karakeep":
 		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
 	case v.service() != "":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
@@ -159,7 +172,7 @@ func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	path := map[string]string{"feed": "/feeds", "hn": "/", "own": "/queue/playlist", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -284,6 +297,7 @@ func (v view) options(name, current string, choices ...string) []option {
 // last as its list runs on, which would push what followed out of sight.
 var sources = []struct{ Label, Name, Section string }{
 	{"YouTube", "youtube", "Media"},
+	{"Podcasts", "podcast", "Media"},
 	{"Hacker News", "hn", "News"},
 	{"Feeds", "feed", "News"},
 	{"Reddit", "reddit", "News"},
@@ -392,9 +406,9 @@ var settings = []setting{
 // group is the pages that share a view and zoom.
 func (v view) group() string {
 	switch {
-	case v.service() == "youtube":
+	case v.inQueue():
 		return "youtube"
-	case v.Source == "hn" || v.Source == "reddit" || v.Source == "youtube":
+	case v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "youtube":
 		return v.Source
 	}
 	return "saved"
@@ -442,7 +456,7 @@ func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...strin
 		if s.Each {
 			name += "-" + v.group()
 		}
-		if own := map[string]string{"view-hn": "list", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
+		if own := map[string]string{"view-hn": "list", "view-podcast": "thumbnails", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
 			l.Chosen[s.Name] = own
 		}
 		if cookie, err := r.Cookie(name); err == nil && slices.Contains(s.Values, cookie.Value) {
@@ -562,7 +576,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	service := v.service()
 	a.visit(r, v.Sub)
 	var places []sideSection
-	if service == "youtube" {
+	if v.inQueue() {
 		places, err = a.queuePlaces(r, v, lists)
 	} else {
 		places, err = a.places(r, v, sectionOf(v.Source), last)
@@ -593,6 +607,13 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		groups = append(groups, group{day: heading, Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "own" {
 		items, err := a.ownQueue(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "upnext" {
+		items, err := a.upNext(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
@@ -649,11 +670,16 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 
 	var refused []string
-	if service == "youtube" {
-		if refused, err = a.store.refused(r.Context(), max(shown, queueOwn)); err != nil {
+	for _, each := range []string{"youtube", "podcast"} {
+		if each != service && (v.Source != "queue" || v.Queued != "") {
+			continue
+		}
+		lines, err := a.store.refused(r.Context(), each, max(shown, queueOwn))
+		if err != nil {
 			fail(w, err)
 			return
 		}
+		refused = append(refused, lines...)
 	}
 	briefing, err := a.showBriefing(r, v, last)
 	if err != nil {
@@ -669,7 +695,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	a.mu.Unlock()
 	slices.SortFunc(status, func(x, y sourceStatus) int { return cmp.Compare(x.Name, y.Name) })
 	connected := a.youtube != nil && a.youtube.connected(r.Context())
-	connect := (v.Source == "youtube" || v.Source == "queue" || v.Source == "own") && a.youtube != nil && !connected
+	connect := a.connect(r.Context(), v)
 	var managed []list
 	for _, l := range lists {
 		if l.Service == service {
@@ -680,7 +706,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	a.render(w, "today.gohtml", map[string]any{
 		"Briefing":   briefing,
 		"Connect":    connect,
-		"Empty":      a.empty(v, connect, status),
+		"Empty":      a.empty(v, connect.Name != "", status),
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && connected,
 		"Everything": view{Source: "saved", Sort: v.Sort}.address(),
 		"Groups":     groups,
@@ -690,7 +716,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		"More":       more,
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
-		"Queue":      service == "youtube",
+		"Queue":      v.inQueue(),
 		"Refused":    refused,
 		"Saved":      service == "karakeep",
 		"Service":    service,
@@ -703,9 +729,29 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	})
 }
 
+// connection is a service the page offers to connect.
+type connection struct{ Address, Name, Use string }
+
+// connect is the service the view's page is for, if it isn't connected. Queue's page of every service
+// offers only YouTube, as its Queue button is on stories too.
+func (a *app) connect(ctx context.Context, v view) connection {
+	service := v.service()
+	if v.Source == "podcast" || v.Source == "youtube" {
+		service = v.Source
+	}
+	switch {
+	case v.List != nil:
+	case service == "podcast" && a.podcasts != nil && !a.podcasts.connected(ctx):
+		return connection{"/podcasts/connect", "Pocket Casts", "to add the shows you follow, Up Next and your playlists"}
+	case service == "youtube" && a.youtube != nil && !a.youtube.connected(ctx):
+		return connection{"/youtube/connect", "YouTube", "to add your subscriptions and playlists, and keep Queue in one"}
+	}
+	return connection{}
+}
+
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"feed": "Feeds", "hn": "Hacker News", "own": playlistTitle + " Playlist", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"feed": "Feeds", "hn": "Hacker News", "own": playlistTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {
@@ -727,6 +773,8 @@ func (a *app) empty(v view, connect bool, status []sourceStatus) empty {
 	switch {
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+	case l != nil && l.Service == "podcast":
+		return empty{Title: "This Playlist Is Empty", Line: "Episodes added to it in Pocket Casts show here."}
 	case l != nil && l.Nests:
 		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
 	case l != nil && l.Editable:
@@ -735,12 +783,20 @@ func (a *app) empty(v view, connect bool, status []sourceStatus) empty {
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "saved":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
+	case v.inQueue() && v.service() == "podcast" && connect:
+		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
+	case v.inQueue() && v.service() == "podcast":
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on an episode to add it to Up Next until you play it."}
 	case (v.Source == "queue" || v.Source == "own") && connect:
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
 	case v.Source == "queue" || v.Source == "own":
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here until you watch it."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
+	case v.Source == "podcast" && connect:
+		return empty{Title: "No Episodes Yet", Line: "Connect Pocket Casts to add new episodes of the shows you follow."}
+	case v.Source == "podcast":
+		return empty{Title: "No New Episodes", Line: "New episodes of the shows you follow in Pocket Casts show here."}
 	case v.Source == "youtube" && connect:
 		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions."}
 	case v.Source == "youtube" && a.miniflux != nil:
@@ -827,7 +883,7 @@ func (v view) order(items []item) []item {
 
 // arrange sorts what is saved, given with the newest first or in a playlist's own order.
 func (v view) arrange(items []item) []item {
-	if v.List != nil && v.List.Service == "youtube" && (v.Sort == "new" || v.Sort == "old") {
+	if v.List != nil && v.List.Service != "karakeep" && (v.Sort == "new" || v.Sort == "old") {
 		newest(items)
 	}
 	switch v.Sort {
@@ -942,7 +998,7 @@ func (a *app) savedThread(ctx context.Context, id string) (item, error) {
 	if held == "" {
 		return item{}, sql.ErrNoRows
 	}
-	return a.entryItem(ctx, held, false)
+	return a.entryItem(ctx, held, "karakeep")
 }
 
 // discussion shows an item's comments with any summary held, making one first when asked to.
@@ -1052,7 +1108,7 @@ func (i item) Thread() string {
 }
 
 // sourceNames are what the source icons are called.
-var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "reddit": "Reddit", "youtube": "YouTube"}
+var sourceNames = map[string]string{"feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "youtube": "YouTube"}
 
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
 // came from no feed, so it has its site's.
@@ -1065,6 +1121,8 @@ func (i item) Kind() string {
 		return "hn"
 	case i.Video() != "":
 		return "youtube"
+	case strings.HasPrefix(i.URL, episodeURL):
+		return "podcast"
 	case strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it"):
 		return "reddit"
 	}

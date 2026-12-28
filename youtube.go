@@ -167,7 +167,7 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 	if err := a.store.exec(ctx, `DELETE FROM refusals WHERE list_id = 0 AND url NOT IN (SELECT url FROM items WHERE watch = 'later')`); err != nil {
 		return err
 	}
-	items, err := a.store.items(ctx, "(watch = 'later') != (playlist_item_id != '') AND (watch != 'later' OR url NOT IN (SELECT url FROM refusals WHERE list_id = 0))")
+	items, err := a.store.items(ctx, "source != 'podcast' AND (watch = 'later') != (playlist_item_id != '') AND (watch != 'later' OR url NOT IN (SELECT url FROM refusals WHERE list_id = 0))")
 	if err != nil || len(items) == 0 {
 		return err
 	}
@@ -271,7 +271,7 @@ func (a *app) readQueue(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	items, err := a.store.items(ctx, `playlist_item_id != '' OR watch = 'later' OR source = 'youtube' AND url IN (SELECT value FROM json_each(?))`, string(encoded))
+	items, err := a.store.items(ctx, `playlist_item_id != '' OR watch = 'later' AND source != 'podcast' OR source = 'youtube' AND url IN (SELECT value FROM json_each(?))`, string(encoded))
 	if err != nil {
 		return err
 	}
