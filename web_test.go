@@ -237,7 +237,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := l.app.handler()
-	const news, media, both = "hn feed reddit", "youtube", "News hn feed reddit Media youtube"
+	const news, media, both = "hn feed reddit", "youtube", "Media youtube News hn feed reddit"
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
 		"/front?day=2026-01-31":            {"News", news},

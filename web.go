@@ -272,13 +272,13 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// sources are what the sidebar lists, in its order, each on the pages of its section. Reddit is the
-// last of the news as its list runs on.
+// sources are what the sidebar lists, in its order, each on the pages of its section. Reddit is
+// last as its list runs on, which would push what followed out of sight.
 var sources = []struct{ Label, Name, Section string }{
+	{"YouTube", "youtube", "Media"},
 	{"Hacker News", "hn", "News"},
 	{"Feeds", "feed", "News"},
 	{"Reddit", "reddit", "News"},
-	{"YouTube", "youtube", "Media"},
 }
 
 // sectionOf is the section a source is in, or "" for pages that belong to neither, such as Bookmarked.
