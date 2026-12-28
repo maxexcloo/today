@@ -3,7 +3,8 @@
 ## Scope
 
 A single-user daily reading page: one Go program with server-rendered pages and SQLite. Miniflux
-owns feeds and Redlib owns the subreddit list; read both at runtime rather than copying them here.
+owns feeds, Redlib the subreddit list and Pocket Casts the shows followed; read them at runtime rather than copying
+them here.
 
 ## Invariants
 

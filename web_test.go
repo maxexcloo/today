@@ -70,6 +70,9 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/saved":                           "Saved · Today",
 		"/queue":                           "Queue · Today",
 		"/queue/youtube":                   "YouTube Queue · Today",
+		"/queue/podcast":                   "Pocket Casts Queue · Today",
+		"/queue/up-next":                   "Up Next · Today",
+		"/podcasts":                        "Podcasts · Today",
 		"/queue/playlist":                  "Today Playlist · Today",
 		"/lists/90/delete":                 "Delete Unsent · Today",
 		"/lists/90/rename":                 "Rename Unsent · Today",
@@ -130,6 +133,9 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 		{view{Source: "own", Sort: "new"}.address(), "/queue/playlist"},
 		{view{Source: "queue", Queued: "youtube", Sort: "old"}.address(), "/queue/youtube?sort=old"},
 		{view{List: &list{ID: 7, Service: "youtube"}}.address(), "/lists/7"},
+		{view{List: &list{ID: 9, Service: "podcast", Remote: "one"}, Sort: "new"}.address(), "/lists/9?sort=new"},
+		{view{Source: "podcast"}.With("day", "2026-01-31"), "/podcasts?day=2026-01-31"},
+		{view{Source: "upnext", Sort: "old"}.address(), "/queue/up-next?sort=old"},
 		{view{List: &list{ID: 8, Service: "karakeep"}, Sort: "old"}.address(), "/lists/8?sort=old"},
 	} {
 		if test.got != test.want {
@@ -171,10 +177,11 @@ func TestEveryIconIsDrawn(t *testing.T) {
 	if err := l.app.store.save(t.Context(),
 		item{Source: "feed", ExternalID: "f", Title: "An entry", URL: "https://feed.example/one", At: time.Now()},
 		item{Source: "link", ExternalID: "l", Title: "A saved link", URL: "https://link.example/one", At: time.Now()},
+		item{Source: "podcast", ExternalID: uuid(1), Title: "An episode", URL: episodeURL + uuid(1), At: time.Now()},
 	); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/", "/reddit", "/youtube", "/feeds", "/saved", "/queue", "/queue/youtube", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
+	for _, path := range []string{"/", "/reddit", "/youtube", "/podcasts", "/feeds", "/saved", "/queue", "/queue/youtube", "/queue/podcast", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
 		_, _, page := get(path)
 		for _, used := range regexp.MustCompile(`<use href="#([^"]*)"`).FindAllStringSubmatch(page, -1) {
 			if !strings.Contains(page, `<symbol id="`+used[1]+`"`) {

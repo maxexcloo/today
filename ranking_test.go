@@ -288,6 +288,7 @@ func TestSourcesShareTheBatches(t *testing.T) {
 	add("reddit", 1000, 0)
 	add("hn", 90, 20*time.Hour)
 	add("youtube", 30, 30*time.Hour)
+	add("podcast", 20, 30*time.Hour)
 	add("feed", 10, 40*time.Hour)
 	if err := a.store.save(t.Context(), items...); err != nil {
 		t.Fatal(err)
@@ -314,14 +315,14 @@ func TestSourcesShareTheBatches(t *testing.T) {
 		}
 		sections += len(seen)
 	}
-	if want := map[string]int{"feed": 10, "hn": 80, "reddit": 80, "youtube": 30}; len(*asked) != maxBatches || fmt.Sprint(got) != fmt.Sprint(want) {
+	if want := map[string]int{"feed": 10, "hn": 70, "podcast": 20, "reddit": 70, "youtube": 30}; len(*asked) != maxBatches || fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("sent %v in %d requests", got, len(*asked))
 	}
-	if sections > 4*7+maxBatches {
+	if sections > 5*7+maxBatches {
 		t.Errorf("sections were split between batches: %d", sections)
 	}
 	newest, err := a.store.items(t.Context(), "source = 'reddit' AND id IN (SELECT item_id FROM scores)")
-	if err != nil || len(newest) != 80 || newest[79].ExternalID != "79" {
+	if err != nil || len(newest) != 70 || newest[69].ExternalID != "69" {
 		t.Errorf("scored %d posts, %v", len(newest), err)
 	}
 }

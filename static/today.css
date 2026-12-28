@@ -858,6 +858,12 @@ main > h2:first-child {
   width: 96px;
 }
 
+/* An episode's show has a square picture. */
+.picture.artwork {
+  justify-self: end;
+  width: 60px;
+}
+
 .picture img {
   display: block;
   height: 100%;
@@ -1559,6 +1565,10 @@ pre {
     grid-row: 1;
     height: 62px;
     width: 88px;
+  }
+
+  .picture.artwork {
+    width: 62px;
   }
 
   .card .actions {

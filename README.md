@@ -1,31 +1,34 @@
 # Today
 
-A daily reading page for Hacker News, Reddit, YouTube and any other feed, for one
+A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and YouTube is under Media, so videos don't mix
-  with stories. The sidebar lists one or the other, and both on Saved and Search.
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and YouTube and Podcasts are under Media, so videos
+  and episodes don't mix with stories. The sidebar lists one or the other, and both on Saved and Search.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
   Without JavaScript, or when that fails, More does it.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
-- **For You:** with an AI model, Hacker News, YouTube, Feeds and Reddit open with what you will probably like
+- **For You:** with an AI model, Hacker News, YouTube, Podcasts, Feeds and Reddit open with what you will probably like
   first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
   keep the order the page has without a model: Newest, Balanced on Reddit and Most Points in a subreddit. Those are
   there to choose too. Reddit's longer periods keep them, as few of those posts were scored while new.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
-  like Redlib's, and YouTube, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, and YouTube, Podcasts, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
-  Hacker News, for Reddit, for YouTube and for the rest.
+  Hacker News, for Reddit, for YouTube with Queue, for Podcasts and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   save it, or left to mark it as read, which can be undone.
+- **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
+  artwork and how long each episode is. An episode opens in Pocket Casts. Its Queue, Played and Like buttons are
+  your Up Next, what you have played and your stars there.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. Those whose page or posts you opened most come first, going by visits and posts of the last 90 days, and
   the rest are from A to Z. They fold away there, remembered on each device.
@@ -45,29 +48,30 @@ person to host themselves.
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
 - **Queue:** videos you queue go to a private YouTube playlist called Today, and
-  leave it once watched. The sidebar there has Everything, then YouTube with that playlist and your others under
-  it. Everything and YouTube both show the videos of all of them. The playlists fold away, remembered on each
-  device. Sort videos by newest or oldest, going by when each video was published, or by title. A playlist keeps its
-  order on YouTube unless you choose another.
-- **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
+  leave it once watched. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
+  sidebar there has Everything, then YouTube with that playlist and your others under it, and Pocket Casts with Up
+  Next and your playlists there. Everything shows what is in all of them, and YouTube and Pocket Casts each show
+  their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
+  video or episode was published, or by title. A playlist keeps its own order unless you choose another.
+- **Lists:** every video can go in your YouTube playlists, and every story in your Karakeep
   lists, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
-  notes and files. A list's page, count and search also cover
+  notes and files. Playlists in Pocket Casts are only shown here, and changed there. A list's page, count and search also cover
   the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
   nested one by its own name, with its parent's when another shares it. On a list's page, or the Today playlist's,
   Move takes a story or video to another list, leaving the old one only once the new one has it.
-- **Search:** every story stored here and everything in your lists, by title, site, subreddit or
-  channel, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
+- **Search:** every story stored here and everything in your lists, by title, site, subreddit,
+  channel or show, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends
   your words to [Algolia](https://hn.algolia.com).
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, save,
-  queue and add to lists. It judges each story and video by itself, as you may like only some of a
+  queue and add to lists. It judges each story, video and episode by itself, as you may like only some of a
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
-  stories you will probably like most, from every news source, each linked to its story. It folds away.
+  stories you will probably like most, from every news source but no videos or podcasts, each linked to its story. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 
@@ -102,10 +106,10 @@ subreddit that had no posts among them.
 ### AI
 
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
-then from stories saved, lists and videos watched or queued, and a little from stories opened; not opening
+then from stories saved, lists and videos or episodes played or queued, and a little from stories opened; not opening
 one, or marking it as read without opening it, means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories, with the titles of up to eight more of each kind from each new story's
-subreddit, channel or feed. A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15
+subreddit, channel, feed or show. A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15
 minutes, with every source taking turns. Each story is scored once, and counts as 50 of 100 until then. Summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
 
@@ -144,6 +148,29 @@ YouTube shows apps nothing in its own Watch Later.
 
 Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
 you unsubscribe from are removed from it.
+
+### Pocket Casts
+
+Choose **Connect Pocket Casts** on the Podcasts page, then open the link there and enter the code within 30 minutes.
+Today never sees your password, and keeps only what it needs to stay signed in. There is nothing to set up. Pocket
+Casts has no public API for this, so Today uses the one its own apps use, which could change or stop working at any
+time. When that happens, everything already here stays.
+
+New episodes and stars are read every 30 minutes, and Up Next, playlists and what you listened to every ten. What you
+press here is sent straight away:
+
+- **Queue** adds the episode to the end of Up Next, or takes it out. Nothing else in Up Next is moved or removed.
+- **Played** marks the episode as played, or not, and keeps your place in it. One you have started is neither. An
+  episode marked in Pocket Casts without being listened to can take six hours to show, or longer if it is over two
+  weeks old and not in Queue.
+- **Like** stars the episode. A dislike stays here.
+
+An episode taken out of Up Next elsewhere leaves Queue here too, but emptying Up Next altogether doesn't empty Queue,
+as an empty answer could also be a mistake: each episode leaves once it is played, or you press Queue off.
+
+Playlists you fill yourself are shown, with episodes you archived among them. Smart playlists are left out: their
+rules go over every episode of every show you follow, and Today holds only the new ones and those in your lists.
+Files you uploaded are left out too, as they have no page to open.
 
 ## Development
 
