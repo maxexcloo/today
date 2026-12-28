@@ -1,53 +1,34 @@
-// Marking many stories as read, keyboard shortcuts and swipes. Every page works without them.
-const above = document.querySelector("#above");
+// Marking a story as read, keyboard shortcuts and swipes. Every page works without them.
 const undo = document.querySelector("#undo");
 const more = document.querySelector(".more");
 const further = more && new URL(more.href);
-let skipped = [];
+let skipped;
 let hiding;
 
-async function post(address, values) {
-  const response = await fetch(address, {
-    body: new URLSearchParams(values),
-    method: "POST",
-  }).catch(() => null);
+async function post(article, change) {
+  const response = await fetch(`/item/${article.id}/${change}`, { method: "POST" }).catch(
+    () => null,
+  );
   if (!response?.ok) alert("That didn't save. Try again.");
-  return response?.ok ? response.text() : null;
+  return response?.ok;
 }
 
-// skip marks stories as read in one request, without counting them as opened.
-async function skip(articles) {
-  const unread = articles.filter((article) => !article.classList.contains("read"));
-  if (!unread.length) return;
-  const batch = await post(above.action, { ids: unread.map(({ id }) => id), to: unread.at(-1).id });
-  if (batch === null) return;
-  for (const each of unread.flatMap((article) => [...entries(article)])) each.classList.add("read");
-  skipped = unread;
-  undo.querySelector("button").value = batch;
-  undo.querySelector("span").textContent =
-    `${unread.length} ${unread.length === 1 ? "Story" : "Stories"} Marked as Read`;
+// skip marks a story as read without counting it as opened.
+async function skip(article) {
+  if (!(await post(article, "skip"))) return;
+  for (const each of entries(article)) each.classList.add("read");
+  skipped = article;
+  undo.querySelector("span").textContent = "1 Story Marked as Read";
   undo.hidden = false;
   clearTimeout(hiding);
   hiding = setTimeout(() => (undo.hidden = true), 10000);
 }
 
-async function unskip() {
-  const [articles, batch] = [skipped, undo.querySelector("button").value];
-  if ((await post(undo.action, { batch })) === null) return;
-  for (const each of articles.flatMap((article) => [...entries(article)]))
-    if (!each.dataset.opened) each.classList.remove("read");
-  if (undo.querySelector("button").value === batch) undo.hidden = true;
-}
-
-document.addEventListener("submit", (event) => {
-  if (event.target === above) {
-    event.preventDefault();
-    const articles = [...document.querySelectorAll("article[id]")];
-    skip(articles.slice(0, articles.indexOf(event.submitter.closest("article")) + 1));
-  } else if (event.target === undo && skipped.length) {
-    event.preventDefault();
-    unskip();
-  }
+undo?.querySelector("button").addEventListener("click", async () => {
+  const article = skipped;
+  if (!(await post(article, "unskip"))) return;
+  for (const each of entries(article)) if (!each.dataset.opened) each.classList.remove("read");
+  if (skipped === article) undo.hidden = true;
 });
 
 // With read stories hidden, those read here leave the next page's count, so More starts sooner.
@@ -101,7 +82,6 @@ const shortcuts = {
   d: ["Dislike", press('.votes [data-on="-1"]')],
   b: ["Bookmark", press('[action$="/bookmark"] button, [action="/save"] button')],
   w: ["Later", press('[data-on="later"]')],
-  m: ["Mark Above as Read", press(".above")],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],
@@ -184,7 +164,7 @@ function endSwipe(event) {
   article.style.translate = "";
   if (event.type === "pointercancel" || Math.abs(by) < enough) return;
   if (by > 0) bookmark.click();
-  else skip([article]);
+  else skip(article);
 }
 
 document.addEventListener("pointerup", endSwipe);

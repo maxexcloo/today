@@ -998,36 +998,6 @@ pre {
   }
 }
 
-/* Mark Above as Read sits beside a story's time, as its buttons already fill a phone. */
-.under,
-.line .details > span {
-  align-items: center;
-  display: flex;
-  gap: 5px;
-}
-
-.under .meta {
-  flex: 1;
-}
-
-.above {
-  color: var(--muted);
-  display: grid;
-  height: 24px;
-  margin: -4px 0;
-  place-items: center;
-  width: 28px;
-}
-
-.above:hover {
-  color: var(--text);
-}
-
-.above svg {
-  height: 17px;
-  width: 17px;
-}
-
 .undo {
   align-items: center;
   background: var(--text);
@@ -1132,25 +1102,5 @@ main:has([data-swipe]) {
   .card:not([data-swipe]),
   .line:not([data-swipe]) {
     transition: translate 0.15s;
-  }
-}
-
-@media (max-width: 800px) {
-  .line .above,
-  .under .above {
-    height: 44px;
-    margin: -13px 0;
-    padding: 0;
-    width: 44px;
-  }
-
-  .line .above {
-    margin-left: auto;
-  }
-
-  /* Reaches over the gap beside it, leaving more room for the time. */
-  .under .above {
-    margin-left: -10px;
-    margin-right: -14px;
   }
 }
