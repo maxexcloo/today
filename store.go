@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS media (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS moves (list_id INTEGER NOT NULL, url TEXT NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (list_id, url)) STRICT;
 CREATE TABLE IF NOT EXISTS nested (list_id INTEGER PRIMARY KEY, parent TEXT NOT NULL) STRICT;
+-- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Later.
+CREATE TABLE IF NOT EXISTS refusals (
+  list_id INTEGER NOT NULL,
+  url TEXT NOT NULL,
+  is_full INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (list_id, url)
+) STRICT;
 CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER NOT NULL) STRICT;
@@ -272,4 +280,35 @@ func (s *store) setting(ctx context.Context, name string) (string, error) {
 
 func (s *store) setSetting(ctx context.Context, name, value string) error {
 	return s.exec(ctx, `INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
+}
+
+// refuse keeps that YouTube wouldn't add a video to a list, or to Later's playlist for 0.
+func (s *store) refuse(ctx context.Context, list int64, url string, err error) error {
+	return s.exec(ctx, `INSERT OR REPLACE INTO refusals (list_id, url, is_full, at) VALUES (?, ?, ?, ?)`, list, url, errors.Is(err, errFull), time.Now().Unix())
+}
+
+// refused says which videos YouTube wouldn't add to a list: all those still in Later, or a
+// playlist's of the last week.
+func (s *store) refused(ctx context.Context, list int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT is_full, GROUP_CONCAT(title, ', ') FROM refusals JOIN items USING (url)
+		WHERE list_id = ? AND source = 'youtube' AND CASE WHEN list_id = 0 THEN watch = 'later' ELSE refusals.at > ? END
+		AND (list_id, url) NOT IN (SELECT list_id, url FROM entries) GROUP BY is_full`, list, time.Now().AddDate(0, 0, -7).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var full bool
+		var titles string
+		if err := rows.Scan(&full, &titles); err != nil {
+			return nil, err
+		}
+		line := "YouTube refused to add to the playlist: "
+		if full {
+			line = "The YouTube playlist is full, so these were not added: "
+		}
+		lines = append(lines, line+titles)
+	}
+	return lines, rows.Err()
 }

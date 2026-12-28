@@ -50,7 +50,7 @@ func request(ctx context.Context, client *http.Client, method, address string, h
 		return nil, err
 	}
 	if res.StatusCode >= 300 {
-		return nil, &statusError{res.StatusCode, fmt.Sprintf("%s %s: %s: %.300s", method, req.URL.Path, res.Status, content)}
+		return nil, &statusError{res.StatusCode, fmt.Sprintf("%s %s: %s: %.300s", method, req.URL.Path, res.Status, content), content}
 	}
 	return content, nil
 }
@@ -58,6 +58,7 @@ func request(ctx context.Context, client *http.Client, method, address string, h
 type statusError struct {
 	code    int
 	message string
+	body    []byte
 }
 
 func (e *statusError) Error() string { return e.message }

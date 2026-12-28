@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -88,6 +89,9 @@ type shelf interface {
 
 // errRefused is a service never accepting an entry, such as a deleted video.
 var errRefused = errors.New("refused")
+
+// errFull is a refusal because the list holds all it can.
+var errFull = fmt.Errorf("%w as it is full", errRefused)
 
 func (s *store) lists(ctx context.Context, where string, args ...any) ([]list, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, service, remote_id, parents, title, renamed, editable, owned, size, read_at, IFNULL(entries, 0),
@@ -305,6 +309,9 @@ func (a *app) want(ctx context.Context, l list, url string, item int64, wanted b
 	}
 	if err == nil {
 		err = a.store.exec(ctx, `DELETE FROM moves WHERE list_id = ? AND url = ?`, l.ID, url)
+	}
+	if err == nil {
+		err = a.store.exec(ctx, `DELETE FROM refusals WHERE list_id = ? AND url = ?`, l.ID, url)
 	}
 	a.syncSoon(l.Service)
 	return err
@@ -593,6 +600,10 @@ func (a *app) readLists(ctx context.Context, service string, s shelf) error {
 		return err
 	}
 
+	if err := a.store.exec(ctx, `DELETE FROM refusals WHERE list_id != 0 AND list_id NOT IN (SELECT id FROM lists)`); err != nil {
+		return err
+	}
+
 	if local, err = a.store.lists(ctx, "service = ?", service); err != nil {
 		return err
 	}
@@ -714,7 +725,7 @@ func (a *app) sendAdded(ctx context.Context, s shelf, c change) error {
 		}
 		if key, err = s.add(ctx, c.List.Remote, i); errors.Is(err, errRefused) {
 			log.Printf("List: %v", err)
-			return a.store.done(ctx, c)
+			return errors.Join(a.store.refuse(ctx, c.List.ID, c.URL, err), a.store.done(ctx, c))
 		} else if err != nil {
 			return err
 		}

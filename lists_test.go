@@ -66,6 +66,9 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 type testYouTube struct {
 	changes []string
 	down    bool
+	refuses map[string]string // The reasons for not adding videos.
+	full    bool
+	spent   bool
 	entries map[string]string
 	added   func() // Runs before an addition is answered.
 }
@@ -79,11 +82,22 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case y.down:
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
+	case y.spent:
+		refuse(w, http.StatusForbidden, "quotaExceeded")
+		return
 	case r.Method == http.MethodPost:
 		var added struct {
 			Snippet struct{ ResourceID struct{ VideoID string } }
 		}
 		json.NewDecoder(r.Body).Decode(&added)
+		if why := y.refuses[added.Snippet.ResourceID.VideoID]; why != "" {
+			refuse(w, http.StatusNotFound, why)
+			return
+		}
+		if y.full {
+			refuse(w, http.StatusForbidden, "playlistContainsMaximumNumberOfVideos")
+			return
+		}
 		id := fmt.Sprint("entry", len(y.changes))
 		y.entries[id] = added.Snippet.ResourceID.VideoID
 		if y.added != nil {
@@ -109,6 +123,13 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	json.NewEncoder(w).Encode(map[string]any{"items": items})
+}
+
+// refuse answers as YouTube does, with the reason beyond what errors show.
+func refuse(w http.ResponseWriter, code int, why string) {
+	w.WriteHeader(code)
+	message := strings.Repeat("Long. ", 60)
+	json.NewEncoder(w).Encode(object{"error": object{"code": code, "message": message, "errors": []object{{"message": message, "reason": why}}}})
 }
 
 type listsTest struct {
