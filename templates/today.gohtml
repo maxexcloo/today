@@ -14,12 +14,12 @@
             {{if not .Editable}}<small>Read Only</small>{{end}}
             {{if .Owned}}
               <button type="button" popovertarget="rename">Rename</button>
-              <div popover id="rename" class="popup"><form method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form></div>
+              <div popover id="rename" class="popup"><form class="field" method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form></div>
             {{end}}
             {{if and .Editable (not .Nests) (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
           {{else}}
             <button type="button" popovertarget="new">New {{if .Bookmarked}}List{{else}}Playlist{{end}}</button>
-            <div popover id="new" class="popup"><form method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form></div>
+            <div popover id="new" class="popup"><form class="field" method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form></div>
             {{if .Bookmarked}}{{template "save" 0}}{{end}}
           {{end}}
         </div>
@@ -108,7 +108,7 @@
 
 {{define "save"}}
 <button type="button" popovertarget="save">Save Link</button>
-<div popover id="save" class="popup"><form method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Save</button></form></div>
+<div popover id="save" class="popup"><form class="field" method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Save</button></form></div>
 {{end}}
 
 {{define "comments"}}{{if .Discussed}}<a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}
