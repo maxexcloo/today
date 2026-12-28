@@ -850,10 +850,8 @@ func (v view) choose(items []item) (likely, unlikely []item) {
 	unread := func(items []item) []item {
 		return slices.DeleteFunc(items, func(i item) bool { return v.Unread && i.Read })
 	}
-	if v.Sort != "" || !v.forYou() {
-		return v.split(unread(ranked))
-	}
-	// Reading one must not move the rest, as it would if they were balanced without it.
+	// Reading one must not move the rest, as it would if they were balanced without it: the next page
+	// would then start past some.
 	likely, unlikely = v.split(ranked)
 	return unread(likely), unread(unlikely)
 }

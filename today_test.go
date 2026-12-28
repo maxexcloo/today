@@ -459,3 +459,19 @@ func TestFeedsLeaveOutShorts(t *testing.T) {
 		t.Errorf("got %q as the last entry", last)
 	}
 }
+
+// Balanced goes by every post, so reading some moves none past the start of the next page.
+func TestReadingLeavesBalancedOrder(t *testing.T) {
+	var items []item
+	for n := range 12 {
+		items = append(items, item{ID: int64(n + 1), Section: []string{"one", "two", "two"}[n%3], Points: 100 - n})
+	}
+	v := view{Source: "reddit", Unread: true}
+	before, _ := v.choose(items)
+	items[0].Read, items[3].Read = true, true
+	after, _ := v.choose(items)
+	want := slices.DeleteFunc(before, func(i item) bool { return i.ID == 1 || i.ID == 4 })
+	if !slices.EqualFunc(after, want, func(x, y item) bool { return x.ID == y.ID }) {
+		t.Errorf("got %v, want %v", after, want)
+	}
+}

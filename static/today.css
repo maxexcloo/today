@@ -1264,8 +1264,10 @@ main > h2:first-child {
   margin-bottom: 9px;
 }
 
+/* From 100 on, they reach past their column rather than wrapping. */
 .number {
-  text-align: right;
+  justify-self: end;
+  white-space: nowrap;
 }
 
 .line .votes button {
@@ -1340,6 +1342,13 @@ article:target .title {
   margin-top: 14px;
   padding: 10px;
   text-align: center;
+}
+
+/* Only read out, as More says the same. */
+.news {
+  clip-path: inset(50%);
+  margin: 0;
+  position: absolute;
 }
 
 footer {
@@ -1623,6 +1632,11 @@ pre {
   .line {
     gap: 0;
     grid-template-columns: 1.6em var(--touch) minmax(0, 1fr);
+  }
+
+  /* The arrow beside it has room to spare. */
+  .number {
+    margin-right: -6px;
   }
 
   .line .votes button {
