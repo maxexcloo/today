@@ -24,9 +24,11 @@ person to host themselves.
   this one's. A thread that isn't held here links to the original.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app), and Bookmark is on for every link there, whether or not Today added it.
-  Turning it off deletes the link from Karakeep, but it stays on while one of your lists holds the link: use
-  Lists to take it out first. Unstarring an entry in Miniflux deletes only a bookmark Today added. Sort
-  Bookmarked, or any Karakeep list, by newest or oldest added, or by title.
+  Bookmarking something, or adding it to a Karakeep list, likes it too, on YouTube as well for a video. Taking
+  the bookmark off, or the link out of the list, leaves the like. Turning Bookmark off deletes the link from
+  Karakeep, but it stays on while one of your lists holds the link: use Lists to take it out first. Unstarring
+  an entry in Miniflux deletes only a bookmark Today added. Sort Bookmarked, or any Karakeep list, by newest or
+  oldest added, or by title.
 - **Add Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.

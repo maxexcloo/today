@@ -19,12 +19,24 @@ document.addEventListener("submit", async (event) => {
     return;
   }
   const on = button.getAttribute("aria-pressed") !== "true";
-  for (const each of event.target.querySelectorAll("button")) {
+  show(button, on);
+  if (on && event.target.matches('[action$="/bookmark"]')) showLiked(event.target);
+});
+
+// show turns a button on or off, and the others in its form off.
+function show(button, on) {
+  for (const each of button.form.querySelectorAll("button")) {
     const pressed = each === button && on;
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
-});
+}
+
+// Saving a story likes it too. One found on all of Hacker News has no Like button.
+function showLiked(form) {
+  const like = form.closest("article").querySelector('.votes [data-on="1"]');
+  if (like) show(like, true);
+}
 
 // file adds a story to a list or removes it, keeping the menu open for others.
 async function file(button) {
@@ -46,6 +58,7 @@ async function file(button) {
     .setAttribute("aria-pressed", !!menu.querySelector("[name=remove]"));
   // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too, and keeps it so.
   if (menu.dataset.service !== "karakeep") return;
+  if (adding) showLiked(menu);
   const bookmark = article.querySelector('[action$="/bookmark"] button');
   bookmark.setAttribute("aria-pressed", true);
   bookmark.value = "0";

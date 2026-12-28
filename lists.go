@@ -391,33 +391,38 @@ func (a *app) ownLater(ctx context.Context) ([]item, error) {
 
 // want keeps what the reader wants of an entry, for syncLists to carry out.
 func (a *app) want(ctx context.Context, l list, url string, item int64, wanted bool) error {
+	err := a.store.together(ctx, func(exec execute) error { return want(exec, l, url, item, wanted) })
+	a.syncSoon(l.Service)
+	return err
+}
+
+func want(exec execute, l list, url string, item int64, wanted bool) error {
 	if !l.Editable {
 		return sql.ErrNoRows
 	}
 	var err error
 	if wanted {
-		err = a.store.exec(ctx, `INSERT INTO changes (list_id, url, item_id, wanted) VALUES (?, ?, ?, 1)
+		_, err = exec(`INSERT INTO changes (list_id, url, item_id, wanted) VALUES (?, ?, ?, 1)
 			ON CONFLICT (list_id, url) DO UPDATE SET item_id = excluded.item_id, wanted = 1`, l.ID, url, item)
 	} else {
 		// Undoing an addition before it is sent only forgets it, as the reader may have put the
 		// entry there elsewhere without it showing here yet.
-		err = a.store.exec(ctx, `DELETE FROM changes WHERE list_id = ?1 AND url = ?2 AND sent = 0
+		_, err = exec(`DELETE FROM changes WHERE list_id = ?1 AND url = ?2 AND sent = 0
 			AND NOT EXISTS (SELECT 1 FROM entries WHERE list_id = ?1 AND url = ?2)`, l.ID, url)
 		if err == nil {
-			err = a.store.exec(ctx, `UPDATE changes SET wanted = 0 WHERE list_id = ? AND url = ?`, l.ID, url)
+			_, err = exec(`UPDATE changes SET wanted = 0 WHERE list_id = ? AND url = ?`, l.ID, url)
 		}
 		if err == nil {
-			err = a.store.exec(ctx, `INSERT OR IGNORE INTO changes (list_id, url, item_id, wanted)
+			_, err = exec(`INSERT OR IGNORE INTO changes (list_id, url, item_id, wanted)
 				SELECT DISTINCT list_id, url, 0, 0 FROM entries WHERE list_id = ? AND url = ?`, l.ID, url)
 		}
 	}
 	if err == nil {
-		err = a.store.exec(ctx, `DELETE FROM moves WHERE list_id = ? AND url = ?`, l.ID, url)
+		_, err = exec(`DELETE FROM moves WHERE list_id = ? AND url = ?`, l.ID, url)
 	}
 	if err == nil {
-		err = a.store.exec(ctx, `DELETE FROM refusals WHERE list_id = ? AND url = ?`, l.ID, url)
+		_, err = exec(`DELETE FROM refusals WHERE list_id = ? AND url = ?`, l.ID, url)
 	}
-	a.syncSoon(l.Service)
 	return err
 }
 
@@ -446,8 +451,8 @@ func (a *app) entryItem(ctx context.Context, url string, video bool) (item, erro
 
 // bookmarkListed bookmarks an item going in a Karakeep list. One already in Karakeep keeps its
 // bookmark there, and when that was added.
-func (a *app) bookmarkListed(ctx context.Context, i item) error {
-	if err := a.store.exec(ctx, `INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
+func bookmarkListed(exec execute, i item) error {
+	if _, err := exec(`INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
 		SELECT ?1, 1, at * 1000, key, EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = key AND created = 1)
 		FROM `+inKarakeep+` WHERE url = ?2 ORDER BY at DESC LIMIT 1
 		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN wanted THEN at ELSE excluded.at END,
@@ -455,7 +460,10 @@ func (a *app) bookmarkListed(ctx context.Context, i item) error {
 		bookmark_id = CASE WHEN bookmark_id = '' THEN excluded.bookmark_id ELSE bookmark_id END`, i.ID, i.URL); err != nil {
 		return err
 	}
-	return errors.Join(a.store.each(ctx, i.ID, queue("star", "source = 'feed' AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) = 0")), a.store.bookmark(ctx, i.ID))
+	if _, err := exec(queue("star", "source = 'feed' AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) = 0"), i.ID); err != nil {
+		return err
+	}
+	return bookmark(exec, i.ID)
 }
 
 // posted is the item a form is about: the one in its path, or for an ID of 0 the entry it names.
@@ -497,7 +505,7 @@ func (a *app) moveItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && len(holders) > 0 {
 		if to.Service == "karakeep" {
-			err = a.bookmarkListed(r.Context(), i)
+			err = a.store.together(r.Context(), func(exec execute) error { return bookmarkListed(exec, i) })
 		}
 		if err == nil {
 			err = a.want(r.Context(), to, i.URL, i.ID, true)
@@ -594,7 +602,8 @@ func (a *app) syncSoon(service string) {
 	}
 }
 
-// fileItem adds an item to a list or removes it, from the item's menu.
+// fileItem adds an item to a list or removes it, from the item's menu. Adding it to a Karakeep list
+// bookmarks and likes it too.
 func (a *app) fileItem(w http.ResponseWriter, r *http.Request) {
 	add := r.FormValue("add")
 	i, err := a.posted(r)
@@ -606,9 +615,18 @@ func (a *app) fileItem(w http.ResponseWriter, r *http.Request) {
 		err = sql.ErrNoRows
 	}
 	if err == nil && l.Service == "karakeep" && add != "" {
-		err = a.bookmarkListed(r.Context(), i)
-	}
-	if err == nil {
+		err = a.store.together(r.Context(), func(exec execute) error {
+			err := bookmarkListed(exec, i)
+			if err == nil {
+				err = want(exec, l, i.URL, i.ID, true)
+			}
+			if err != nil {
+				return err
+			}
+			return a.like(exec, i.ID)
+		})
+		a.syncSoon(l.Service)
+	} else if err == nil {
 		err = a.want(r.Context(), l, i.URL, i.ID, add != "")
 	}
 	if err != nil {

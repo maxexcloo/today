@@ -82,9 +82,7 @@ func TestSearchIsNarrowedAndFindsListEntries(t *testing.T) {
 	lists.karakeep.lists["mine"], lists.karakeep.lists["smart"] = []string{"away"}, []string{"away"}
 	lists.youtube.entries["one"] = "away-video"
 	lists.sync(false)
-	if err := lists.app.store.bookmark(t.Context(), 1); err != nil {
-		t.Fatal(err)
-	}
+	lists.mark("1")
 	mine := lists.list("smart").ID
 	for _, test := range []struct {
 		q, in string
@@ -134,8 +132,8 @@ func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := lists.app.store.bookmark(t.Context(), i.ID); err != nil {
-			t.Fatal(err)
+		if code := lists.post("/item/"+itoa(i.ID)+"/bookmark", url.Values{"value": {"1"}}); code != http.StatusSeeOther {
+			t.Fatalf("got %d", code)
 		}
 		if i.Origin() != test.want {
 			t.Errorf("got %q, not %q", i.Origin(), test.want)

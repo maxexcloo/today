@@ -288,19 +288,17 @@ func (s *store) item(ctx context.Context, id int64) (item, error) {
 }
 
 // bookmark keeps the reader's choice to bookmark an item, for syncBookmarks to carry out.
-func (s *store) bookmark(ctx context.Context, id int64) error {
-	return s.together(ctx, func(exec func(string, ...any) (int64, error)) error {
-		marked, err := exec(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
-			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN created = 2 THEN at ELSE excluded.at END, created = created = 1 WHERE wanted = 0`, id, time.Now().UnixMilli())
-		if err != nil || marked == 0 {
-			return err
-		}
-		if _, err := exec(queue("star", "source = 'feed'"), id); err != nil {
-			return err
-		}
-		_, err = exec(queue("bookmark", "TRUE"), id)
+func bookmark(exec execute, id int64) error {
+	marked, err := exec(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
+		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN created = 2 THEN at ELSE excluded.at END, created = created = 1 WHERE wanted = 0`, id, time.Now().UnixMilli())
+	if err != nil || marked == 0 {
 		return err
-	})
+	}
+	if _, err := exec(queue("star", "source = 'feed'"), id); err != nil {
+		return err
+	}
+	_, err = exec(queue("bookmark", "TRUE"), id)
+	return err
 }
 
 func (s *store) exec(ctx context.Context, query string, args ...any) error {

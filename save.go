@@ -17,7 +17,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// save bookmarks any link, and adds it to a list if one is given.
+// save bookmarks and likes any link, and adds it to a list if one is given.
 func (a *app) save(w http.ResponseWriter, r *http.Request) {
 	address := strings.TrimSpace(r.FormValue("url"))
 	link, err := url.Parse(address)
@@ -38,10 +38,16 @@ func (a *app) save(w http.ResponseWriter, r *http.Request) {
 	}
 	i, err := a.linked(r.Context(), address)
 	if err == nil {
-		err = a.store.bookmark(r.Context(), i.ID)
-	}
-	if err == nil && chosen != "" {
-		err = a.want(r.Context(), l, i.URL, i.ID, true)
+		err = a.store.together(r.Context(), func(exec execute) error {
+			err := bookmark(exec, i.ID)
+			if err == nil && chosen != "" {
+				err = want(exec, l, i.URL, i.ID, true)
+			}
+			if err != nil {
+				return err
+			}
+			return a.like(exec, i.ID)
+		})
 	}
 	if err != nil {
 		fail(w, err)
