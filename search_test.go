@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -112,5 +113,40 @@ func TestSearchIsNarrowedAndFindsListEntries(t *testing.T) {
 	}
 	if got := lists.find("away-video", ""); got != nil {
 		t.Errorf("got %q after removing it", got)
+	}
+}
+
+func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
+	lists := testLists(t)
+	for n, test := range []struct {
+		item
+		want string
+	}{
+		{item{Source: "reddit", Section: "Made_Up", URL: "https://b.example/1"}, "/?source=reddit&sub=Made_Up"},
+		{item{Source: "hn", URL: "https://www.news.example/2"}, "/search?in=hn&q=news.example"},
+		{item{Source: "youtube", Section: `İnk & Co’s "50%_C++" #1`, URL: "https://www.youtube.com/watch?v=3"}, "/search?in=youtube&q=%C4%B0nk+%26+Co%E2%80%99s+%2250%25_C%2B%2B%22+%231"},
+		{item{Source: "feed", Section: "A Feed <of> Things", URL: "https://b.example/4"}, "/search?in=feed&q=A+Feed+%3Cof%3E+Things"},
+		{item{Source: "link", Section: "saved.example", URL: "https://saved.example/5"}, "/search?in=bookmarked&q=saved.example"},
+		{item{Source: "youtube", URL: "https://www.youtube.com/watch?v=6"}, ""},
+	} {
+		test.ExternalID, test.Title, test.At = "from"+itoa(int64(n)), "Story", time.Now()
+		i, err := lists.app.keep(t.Context(), test.item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := lists.app.store.bookmark(t.Context(), i.ID); err != nil {
+			t.Fatal(err)
+		}
+		if i.Origin() != test.want {
+			t.Errorf("got %q, not %q", i.Origin(), test.want)
+		}
+		if test.want == "" {
+			continue
+		}
+		response := httptest.NewRecorder()
+		lists.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.want, nil))
+		if page := html.UnescapeString(response.Body.String()); !strings.Contains(page, `id="`+itoa(i.ID)+`"`) || !strings.Contains(page, `<b><a href="`+test.want+`">`) {
+			t.Errorf("%s doesn't show its own story and link", test.want)
+		}
 	}
 }

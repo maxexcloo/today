@@ -224,17 +224,60 @@ svg {
   font-weight: 600;
 }
 
-.subreddits {
-  font-size: 14px;
+.source {
+  position: relative;
 }
 
-.subreddits a,
-.subreddits summary {
+.source > a {
+  padding-right: 40px;
+}
+
+/* The arrow sits beside the source's name rather than in its link. */
+.source summary {
+  align-items: center;
+  color: var(--muted);
+  height: 33px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+}
+
+.source summary:hover {
+  color: var(--text);
+}
+
+.source summary svg {
+  height: 16px;
+  width: 16px;
+}
+
+.source [open] svg {
+  rotate: 90deg;
+}
+
+/* Long lists scroll, leaving every source in reach. */
+.places {
+  font-size: 14px;
+  max-height: 45vh;
+  overflow: auto;
+  position: relative;
+  scrollbar-width: thin;
+}
+
+[data-fold="youtube"] .places {
+  max-height: 25vh;
+}
+
+.places a {
   padding-left: 24px;
 }
 
-.subreddits summary {
-  color: var(--muted);
+/* A closed list still shows the current one, after it. */
+.source [open] + .places {
+  display: none;
 }
 
 /* Beside the posts the sidebar is always open. Browsers that can't do this keep it as a menu. */
@@ -865,9 +908,19 @@ pre {
   }
 
   .side a,
-  .side summary {
-    padding-bottom: 10px;
-    padding-top: 10px;
+  .side > summary {
+    min-height: 44px;
+    padding-bottom: 12px;
+    padding-top: 12px;
+  }
+
+  .source > a {
+    padding-right: 54px;
+  }
+
+  .source summary {
+    height: 45px;
+    width: 50px;
   }
 
   /* One row that scrolls sideways, so the filters don't push the posts down. */

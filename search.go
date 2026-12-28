@@ -25,13 +25,32 @@ func fold(text string) string {
 	return strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`).Replace(strings.ToLower(text))
 }
 
+// Origin is a search here for more from the item's site, channel or feed, or its subreddit's page. It
+// is "" when there is none, as for a Hacker News story that isn't stored.
+func (i item) Origin() string {
+	name, in := i.Section, i.Source
+	switch {
+	case i.Source == "reddit" && name != "":
+		return view{Source: "reddit"}.With("sub", name)
+	case i.Source == "hn" && i.ID != 0:
+		name = domain(i.URL)
+	case i.Source == "link" || i.Source == "feed" && i.ID == 0:
+		in = "bookmarked"
+	}
+	if name == "" {
+		return ""
+	}
+	return "/search?" + url.Values{"in": {in}, "q": {name}}.Encode()
+}
+
 // pattern is a LIKE pattern for anything that may hold the word, which match then decides. LIKE
-// ignores case only in ASCII, so other letters and quotes stand for any character.
+// ignores case only in ASCII, so other letters, quotes and i, which İ folds to, stand for any
+// character.
 func pattern(word string) string {
 	var b strings.Builder
 	for _, r := range word {
 		switch {
-		case r >= utf8.RuneSelf || r == '\'' || r == '"':
+		case r >= utf8.RuneSelf || strings.ContainsRune(`'"i`, r):
 			b.WriteByte('_')
 		case strings.ContainsRune(`%_\`, r):
 			b.WriteByte('\\')
@@ -320,7 +339,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "/search?" + query.Encode()
 	}
-	places, err := a.places(r.Context(), view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
+	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
 	if err != nil {
 		fail(w, err)
 		return

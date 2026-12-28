@@ -161,10 +161,7 @@ func (a *app) showBriefing(r *http.Request, v view, last time.Time) (*shownBrief
 	if err != nil || b.At.Before(today.AddDate(0, 0, -1)) {
 		return nil, err
 	}
-	shown := &shownBriefing{At: b.At}
-	if cookie, err := r.Cookie("briefing"); err == nil {
-		shown.Folded = cookie.Value == "folded"
-	}
+	shown := &shownBriefing{At: b.At, Folded: folded(r, "briefing")}
 	for _, p := range b.Points {
 		i, err := a.store.item(r.Context(), p.ID)
 		if err != nil {
