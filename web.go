@@ -417,6 +417,13 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		more = "/?" + query.Encode()
 	}
 
+	var refused []string
+	if v.Source == "later" || shown != nil {
+		if refused, err = a.store.refused(r.Context(), current); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	briefing, err := a.showBriefing(r, v, last)
 	if err != nil {
 		fail(w, err)
@@ -446,6 +453,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
+		"Refused":    refused,
 		"Service":    service,
 		"Sorts":      v.options("sort", v.Sort, sorts...),
 		"Status":     status,

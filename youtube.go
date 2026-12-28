@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -89,16 +91,13 @@ func (y *youtube) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) syncYouTube(ctx context.Context) {
-	var subscriptions, read time.Time
+	var read time.Time
+	var subscribed subscriptions
 	for {
 		if a.youtube.connected(ctx) {
 			err := errors.Join(a.syncPlaylist(ctx), a.syncLists(ctx, "youtube", playlists{a}, &read))
-			if a.miniflux != nil && time.Since(subscriptions) > 6*time.Hour {
-				failed := a.syncSubscriptions(ctx)
-				if failed == nil {
-					subscriptions = time.Now()
-				}
-				err = errors.Join(err, failed)
+			if a.miniflux != nil {
+				err = errors.Join(err, a.syncSubscriptions(ctx, &subscribed))
 			}
 			var refused *oauth2.RetrieveError
 			if errors.As(err, &refused) && refused.ErrorCode == "invalid_grant" {
@@ -127,18 +126,41 @@ func (y *youtube) call(ctx context.Context, method, path string, body, into any)
 		return err
 	}
 	content, err := request(ctx, y.config.Client(ctx, &token), method, youtubeAPI+path, nil, body)
+	if reason(err) == "quotaExceeded" {
+		// Everything waits for the next day's allowance, so this counts as YouTube being down
+		// rather than as an answer about one video.
+		return errors.New(err.Error())
+	}
 	if err != nil || into == nil {
 		return err
 	}
 	return json.Unmarshal(content, into)
 }
 
+// reason is why YouTube refused a request, from https://developers.google.com/youtube/v3/docs/errors.
+func reason(err error) string {
+	var status *statusError
+	var answer struct {
+		Error struct{ Errors []struct{ Reason string } }
+	}
+	if !errors.As(err, &status) || json.Unmarshal(status.body, &answer) != nil || len(answer.Error.Errors) == 0 {
+		return ""
+	}
+	return answer.Error.Errors[0].Reason
+}
+
 // syncPlaylist adds videos saved for later to the playlist and removes ones no longer saved.
 func (a *app) syncPlaylist(ctx context.Context) error {
-	items, err := a.store.items(ctx, "(watch = 'later') != (playlist_item_id != '')")
+	// Pressing Later again tries a refused video again.
+	if err := a.store.exec(ctx, `DELETE FROM refusals WHERE list_id = 0 AND url NOT IN (SELECT url FROM items WHERE watch = 'later')`); err != nil {
+		return err
+	}
+	items, err := a.store.items(ctx, "(watch = 'later') != (playlist_item_id != '') AND (watch != 'later' OR url NOT IN (SELECT url FROM refusals WHERE list_id = 0))")
 	if err != nil || len(items) == 0 {
 		return err
 	}
+	// Removals go first, as they make room in a full playlist.
+	slices.SortStableFunc(items, func(x, y item) int { return cmp.Compare(len(y.PlaylistItem), len(x.PlaylistItem)) })
 	playlist, err := a.store.setting(ctx, "youtube-playlist")
 	if err != nil {
 		return err
@@ -159,10 +181,13 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 		entry := ""
 		var err error
 		if i.Watch == "later" {
-			err = a.youtube.call(ctx, http.MethodPost, "/playlistItems?part=snippet", object{
-				"snippet": object{"playlistId": playlist, "resourceId": object{"kind": "youtube#video", "videoId": i.Video()}},
-			}, &created)
-			entry = created.ID
+			if entry, err = (playlists{a}).add(ctx, playlist, i); errors.Is(err, errRefused) {
+				log.Printf("Later: %v", err)
+				if err := a.store.refuse(ctx, 0, i.URL, err); err != nil {
+					return err
+				}
+				continue
+			}
 		} else {
 			err = a.youtube.removeEntry(ctx, i.PlaylistItem)
 		}
@@ -287,7 +312,11 @@ func (p playlists) find(ctx context.Context, remote string, i item) (string, err
 }
 
 func (p playlists) video(ctx context.Context, remote, video string) ([]entry, error) {
-	return p.read(ctx, "/playlistItems?part=contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote)+"&videoId="+url.QueryEscape(video))
+	entries, err := p.read(ctx, "/playlistItems?part=contentDetails&maxResults=50&playlistId="+url.QueryEscape(remote)+"&videoId="+url.QueryEscape(video))
+	if reason(err) == "videoNotFound" {
+		err = nil
+	}
+	return entries, err
 }
 
 func (p playlists) add(ctx context.Context, remote string, i item) (string, error) {
@@ -296,7 +325,14 @@ func (p playlists) add(ctx context.Context, remote string, i item) (string, erro
 		"snippet": object{"playlistId": remote, "resourceId": object{"kind": "youtube#video", "videoId": i.Video()}},
 	}, &added)
 	var status *statusError
-	if errors.As(err, &status) && (status.code == http.StatusBadRequest || status.code == http.StatusNotFound) {
+	switch why := reason(err); {
+	case why == "playlistContainsMaximumNumberOfVideos":
+		err = fmt.Errorf("%w: %w", errFull, err)
+	case why == "videoAlreadyInPlaylist":
+		return p.find(ctx, remote, i)
+	case why == "playlistNotFound":
+		// The playlist is the trouble, not the video.
+	case errors.As(err, &status) && (status.code == http.StatusBadRequest || status.code == http.StatusNotFound):
 		err = fmt.Errorf("%w: %w", errRefused, err)
 	}
 	return added.ID, err
@@ -330,8 +366,47 @@ func (y *youtube) removeEntry(ctx context.Context, id string) error {
 	return err
 }
 
-// syncSubscriptions keeps a Miniflux category matching the account's subscriptions.
-func (a *app) syncSubscriptions(ctx context.Context) error {
+// subscriptions are when the account's were last read, and the channels Miniflux has yet to add.
+type subscriptions struct {
+	read, tried time.Time
+	category    int64
+	channels    []string
+}
+
+// syncSubscriptions keeps a Miniflux category matching the account's subscriptions. Between
+// readings it tries only the channels that failed.
+func (a *app) syncSubscriptions(ctx context.Context, s *subscriptions) error {
+	if time.Since(s.read) > 6*time.Hour {
+		category, channels, err := a.readSubscriptions(ctx)
+		if err != nil {
+			return err
+		}
+		*s = subscriptions{read: time.Now(), category: category, channels: channels}
+	} else if time.Since(s.tried) < listsEvery {
+		return nil
+	}
+	s.tried = time.Now()
+	var failed []string
+	for _, channel := range s.channels {
+		// A channel without a working feed must not hold up the rest.
+		err := a.miniflux.call(ctx, http.MethodPost, "/feeds", map[string]any{"category_id": s.category, "feed_url": channelFeed + channel}, nil)
+		if err == nil {
+			continue
+		}
+		log.Printf("YouTube channel %s: %v", channel, err)
+		// Miniflux answers 400 for a feed it won't take, and passes on YouTube not having the channel.
+		var status *statusError
+		if !errors.As(err, &status) || status.code != http.StatusBadRequest && !strings.Contains(status.message, "resource not found") {
+			failed = append(failed, channel)
+		}
+	}
+	s.channels = failed
+	return ctx.Err()
+}
+
+// readSubscriptions gives the category and the channels it lacks, after removing ones no longer
+// subscribed to.
+func (a *app) readSubscriptions(ctx context.Context) (int64, []string, error) {
 	channels := map[string]bool{}
 	for page := ""; ; {
 		var list struct {
@@ -345,7 +420,7 @@ func (a *app) syncSubscriptions(ctx context.Context) error {
 			NextPageToken string `json:"nextPageToken"`
 		}
 		if err := a.youtube.call(ctx, http.MethodGet, "/subscriptions?part=snippet&mine=true&maxResults=50&pageToken="+page, nil, &list); err != nil {
-			return err
+			return 0, nil, err
 		}
 		for _, i := range list.Items {
 			channels[i.Snippet.ResourceID.ChannelID] = true
@@ -361,7 +436,7 @@ func (a *app) syncSubscriptions(ctx context.Context) error {
 	}
 	var categories []category
 	if err := a.miniflux.call(ctx, http.MethodGet, "/categories", nil, &categories); err != nil {
-		return err
+		return 0, nil, err
 	}
 	var owned category
 	for _, c := range categories {
@@ -371,7 +446,7 @@ func (a *app) syncSubscriptions(ctx context.Context) error {
 	}
 	if owned.ID == 0 {
 		if err := a.miniflux.call(ctx, http.MethodPost, "/categories", map[string]string{"title": subscriptionsCat}, &owned); err != nil {
-			return err
+			return 0, nil, err
 		}
 	}
 
@@ -381,7 +456,7 @@ func (a *app) syncSubscriptions(ctx context.Context) error {
 		Category category
 	}
 	if err := a.miniflux.call(ctx, http.MethodGet, "/feeds", nil, &feeds); err != nil {
-		return err
+		return 0, nil, err
 	}
 	for _, feed := range feeds {
 		channel, ok := strings.CutPrefix(feed.FeedURL, channelFeed)
@@ -392,15 +467,9 @@ func (a *app) syncSubscriptions(ctx context.Context) error {
 			delete(channels, channel)
 		} else if feed.Category.ID == owned.ID {
 			if err := a.miniflux.call(ctx, http.MethodDelete, "/feeds/"+itoa(feed.ID), nil, nil); err != nil {
-				return err
+				return 0, nil, err
 			}
 		}
 	}
-	for channel := range channels {
-		// A channel without a working feed must not hold up the rest.
-		if err := a.miniflux.call(ctx, http.MethodPost, "/feeds", map[string]any{"category_id": owned.ID, "feed_url": channelFeed + channel}, nil); err != nil {
-			log.Printf("YouTube channel %s: %v", channel, err)
-		}
-	}
-	return ctx.Err()
+	return owned.ID, slices.Collect(maps.Keys(channels)), nil
 }
