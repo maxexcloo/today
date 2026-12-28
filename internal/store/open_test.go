@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/today/internal/store"
@@ -91,7 +92,9 @@ func TestFlatDatabaseOpensAsItIs(t *testing.T) {
 		t.Errorf("got %+v, %v", presses, err)
 	}
 	s.Close()
-	if after := contents(t, path); !slices.Equal(after, before) {
+	// Only a table made since is added.
+	added := func(line string) bool { return strings.HasPrefix(line, "tablebooks") }
+	if after := slices.DeleteFunc(contents(t, path), added); !slices.Equal(after, before) {
 		t.Errorf("opening it changed %q to %q", before, after)
 	}
 

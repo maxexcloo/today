@@ -60,8 +60,8 @@ func match(i store.Item, words []string) int {
 	if i.Source == "reddit" {
 		origin = "r/" + origin
 	}
-	// Every video is on YouTube and every episode at one site, and a text post is only on Reddit.
-	if site := store.Domain(i.URL); i.Source != "podcast" && i.Source != "youtube" && !(i.Source == "reddit" && site == store.Domain(i.DiscussionURL)) {
+	// Every video is on YouTube and every episode and book at one site, and a text post is only on Reddit.
+	if site := store.Domain(i.URL); i.Source != "book" && i.Source != "podcast" && i.Source != "youtube" && !(i.Source == "reddit" && site == store.Domain(i.DiscussionURL)) {
 		origin += " " + site
 	}
 	origin = fold(origin)
@@ -159,7 +159,7 @@ func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searc
 		return l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
 	}
 	scopes := []searchScope{{label: "Everything", holds: func(store.Item) bool { return true }}}
-	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Feeds", "feed"}} {
+	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Books", "book"}, {"Feeds", "feed"}} {
 		// Karakeep's other entries came from no feed.
 		scopes = append(scopes, searchScope{label: each[0], name: each[1], holds: func(i store.Item) bool { return i.Source == each[1] && (i.ID != 0 || each[1] != "feed") }})
 	}

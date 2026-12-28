@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/today/internal/integration"
@@ -154,9 +155,10 @@ type unreadCounts struct {
 }
 
 type queueCounts struct {
-	Total   int `json:"total"`
-	YouTube int `json:"youtube"`
-	Podcast int `json:"podcast"`
+	Total   int  `json:"total"`
+	YouTube int  `json:"youtube"`
+	Podcast int  `json:"podcast"`
+	Book    *int `json:"book,omitempty"` // Left out until BookOrbit is set up.
 }
 
 type counts struct {
@@ -253,23 +255,30 @@ func (s *server) overview(ctx context.Context, limit int) (any, error) {
 	return shown, nil
 }
 
-// queued is what Queue holds of one service, or of every one for "", the newest first, and how many each has.
+// queued is what Queue holds of one service, or of every one for "", the newest first as on its page, and how many each has.
 func (s *server) queued(ctx context.Context, only string) (items []store.Item, n queueCounts, err error) {
-	for _, each := range []struct {
-		name  string
-		count *int
-	}{{"podcast", &n.Podcast}, {"youtube", &n.YouTube}} {
-		kept, _, err := s.queue(ctx, each.name)
+	for _, each := range s.queueServices() {
+		kept, err := each.items(s, ctx)
 		if err != nil {
 			return nil, n, err
 		}
-		*each.count = len(kept)
+		held := len(kept)
+		switch each.Name {
+		case integration.BookOrbit:
+			n.Book = &held
+		case integration.PocketCasts:
+			n.Podcast = held
+		case integration.YouTube:
+			n.YouTube = held
+		}
 		n.Total += len(kept)
-		if only == "" || only == each.name {
+		if only == "" || only == each.Name {
 			items = append(items, kept...)
 		}
 	}
-	store.Newest(items)
+	if only == "" {
+		store.Newest(items)
+	}
 	return items, n, nil
 }
 
@@ -281,10 +290,20 @@ func (s *server) queueJSON(r *http.Request) (any, error) {
 	return s.queueAnswer(r.Context(), r.URL.Query().Get("service"), n)
 }
 
+// queueNames are the services that Queue can be asked for.
+func (s *server) queueNames() []string {
+	names := []string{integration.YouTube, integration.PocketCasts}
+	if s.registry.Has(integration.BookOrbit) {
+		names = append(names, integration.BookOrbit)
+	}
+	return names
+}
+
 // queueAnswer is what Queue holds of one service, or of every one for "".
 func (s *server) queueAnswer(ctx context.Context, service string, limit int) (any, error) {
-	if !slices.Contains([]string{"", "podcast", "youtube"}, service) {
-		return nil, badRequest("service must be youtube or podcast")
+	if names := s.queueNames(); service != "" && !slices.Contains(names, service) {
+		last := len(names) - 1
+		return nil, badRequest("service must be " + strings.Join(names[:last], ", ") + " or " + names[last])
 	}
 	items, counted, err := s.queued(ctx, service)
 	return struct {

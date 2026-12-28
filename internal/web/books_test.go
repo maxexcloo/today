@@ -1,0 +1,170 @@
+package web_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/today/internal/apptest"
+)
+
+func pageTitles(page string) (titles []string) {
+	for _, found := range apptest.CardTitle.FindAllStringSubmatch(page, -1) {
+		titles = append(titles, found[1])
+	}
+	return titles
+}
+
+func TestBooksPage(t *testing.T) {
+	l, _ := apptest.WithBooks(t)
+	page := l.Page("/books")
+	if got := pageTitles(page); !slices.Equal(got, []string{"A Tale", "A Plan", "A Novelty"}) {
+		t.Errorf("got %q", got)
+	}
+	for _, want := range []string{
+		"<title>Books · Today</title>", `<body class="thumbnails`, "<h2>Reading</h2>", "<h2>Want to Read</h2>", "<h2>Recently Added</h2>",
+		"Reading · 42%,", ">Want to Read,", ">Finished,", `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
+		`href="/search?in=book&amp;q=Ann&#43;Author%2C&#43;Ben&#43;Writer"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	for _, view := range []string{"cards", "list"} {
+		request := httptest.NewRequest(http.MethodGet, "/books", nil)
+		request.AddCookie(&http.Cookie{Name: "view-book", Value: view})
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, request)
+		if page := response.Body.String(); !strings.Contains(page, `<body class="`+view) || !strings.Contains(page, "Reading · 42%,") || strings.Contains(page, `class="picture artwork cover"`) != (view == "cards") {
+			t.Errorf("%s: got %s", view, page)
+		}
+	}
+	l.Do(`UPDATE items SET read = 1 WHERE external_id = '11' AND source = 'book'`)
+	if got := pageTitles(l.Page("/books?unread=1")); !slices.Equal(got, []string{"A Plan", "A Novelty"}) {
+		t.Errorf("got %q", got)
+	}
+	for status, want := range map[string]string{"rereading": "Rereading · 15%", "on_hold": "On Hold · 15%", "unread": "15%", "": "15%", "finished": "Finished"} {
+		l.Do(`UPDATE books SET status = ?, progress = 15 WHERE item_id = (SELECT id FROM items WHERE source = 'book' AND external_id = '11')`, status)
+		if !strings.Contains(l.Page("/books"), `<span class="length">`+want+`,</span>`) {
+			t.Errorf("%s doesn't show as %s", status, want)
+		}
+	}
+	l.Do(`DELETE FROM items WHERE source = 'book'`)
+	if page := l.Page("/books"); !strings.Contains(page, "No Books Yet") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestQueueHasBooks(t *testing.T) {
+	l, _ := apptest.WithBooks(t)
+	l.Watch("2", "later")
+	for path, want := range map[string][]string{
+		"/queue":                 {"A video", "A Plan", "A Tale"},
+		"/queue/book":            {"A Tale", "A Plan"},
+		"/queue/book?sort=new":   {"A Plan", "A Tale"},
+		"/queue/book?sort=old":   {"A Tale", "A Plan"},
+		"/queue/book?sort=title": {"A Plan", "A Tale"},
+		"/queue/youtube":         {"A video"},
+	} {
+		if got := pageTitles(l.Page(path)); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+	var services []string
+	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue/book")), -1) {
+		if strings.Count(link[1], "/") < 3 && !strings.HasPrefix(link[1], "/playlist") && link[1] != "/queue/up-next" && link[1] != "/queue/playlist" {
+			services = append(services, link[3]+" "+link[4]+" "+link[2])
+		}
+	}
+	if want := []string{"Everything 3 ", `BookOrbit 2 aria-current="page"`, "Pocket Casts 0 ", "YouTube 1 "}; !slices.Equal(services, want) {
+		t.Errorf("got %q, want %q", services, want)
+	}
+	l.Do(`DELETE FROM items WHERE source = 'book'`)
+	if page := l.Page("/queue/book"); !strings.Contains(page, "Books you are reading or want to read") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestBooksNeedBookOrbit(t *testing.T) {
+	l := apptest.WithLists(t)
+	for _, path := range []string{"/books", "/queue/book", "/bookorbit/cover/1"} {
+		if code := l.Code(path); code != http.StatusNotFound {
+			t.Errorf("%s: got %d", path, code)
+		}
+	}
+	for _, path := range []string{"/youtube", "/queue"} {
+		if page := l.Page(path); strings.Contains(page, `href="/books"`) || strings.Contains(page, "BookOrbit") {
+			t.Errorf("%s mentions books", path)
+		}
+	}
+	for _, path := range []string{"/api/briefing", "/api/queue"} {
+		if answer := l.Page(path); strings.Contains(answer, `"book"`) {
+			t.Errorf("%s: got %s", path, answer)
+		}
+	}
+	if got := use(t, l, "get_queue", `{"service":"book"}`, true); got != "service must be youtube or podcast" {
+		t.Errorf("said %q", got)
+	}
+}
+
+func TestAPIHasBooks(t *testing.T) {
+	l, b := apptest.WithBooks(t)
+	b.Asked = nil
+	for path, want := range map[string][]string{
+		"/api/queue?service=book":           {"A Tale", "A Plan"},
+		"/api/queue":                        {"A Plan", "A Tale"},
+		"/api/search?q=ann&in=book":         {"A Plan", "A Tale"},
+		"/api/search?q=a+plan":              {"A Plan"},
+		"/api/search?q=books.example":       {},
+		"/api/search?q=ann+author&in=saved": {},
+	} {
+		expectTitles(t, path, ask(t, l, http.MethodGet, path, http.StatusOK).Items, want...)
+	}
+	expectTitles(t, "get_queue", found(t, l, "get_queue", `{"service":"book"}`).Items, "A Tale", "A Plan")
+	if got := use(t, l, "get_queue", `{"service":"karakeep"}`, true); got != "service must be youtube, podcast or book" {
+		t.Errorf("said %q", got)
+	}
+	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); !strings.Contains(string(listed.Result), `"enum":["youtube","podcast","book"]`) {
+		t.Errorf("got %s", listed.Result)
+	}
+	l.Do(`UPDATE items SET at = unixepoch() WHERE source = 'book' AND external_id = '13'`)
+	var counts struct {
+		Unread struct {
+			BySource map[string]int `json:"by_source"`
+		}
+		Queue map[string]int
+	}
+	overview := ask(t, l, http.MethodGet, "/api/briefing", http.StatusOK)
+	if err := json.Unmarshal(overview.Counts, &counts); err != nil || counts.Unread.BySource["book"] != 1 || counts.Queue["book"] != 2 || counts.Queue["total"] != 2 {
+		t.Errorf("got %s, %v", overview.Counts, err)
+	}
+	if !slices.Contains(apiTitles(overview.Top), "A Novelty") {
+		t.Errorf("got %q", apiTitles(overview.Top))
+	}
+	if len(b.Asked) != 0 {
+		t.Errorf("asked for %q", b.Asked)
+	}
+}
+
+func TestBookOrbitKeyIsNeverShown(t *testing.T) {
+	l, b := apptest.WithBooks(t)
+	b.Down = true
+	l.App.BookOrbit.Note(0, l.App.BookOrbit.Update(t.Context()))
+	_, cards := serviceCards(l.Page("/settings"))
+	if card := cards["BookOrbit"]; !strings.Contains(card, ">Connected<") || !strings.Contains(card, "answered 502 Bad Gateway") || !strings.Contains(card, "Sync Now") {
+		t.Errorf("got %s", card)
+	}
+	for _, path := range []string{"/settings", "/books", "/queue", "/queue/book", "/search?q=a", "/api/briefing", "/api/queue", "/api/search?q=a"} {
+		if strings.Contains(l.Page(path), apptest.BookKey) {
+			t.Errorf("%s has the key", path)
+		}
+	}
+	for _, name := range []string{"get_briefing", "get_queue"} {
+		if strings.Contains(use(t, l, name, `{}`, false), apptest.BookKey) {
+			t.Errorf("%s has the key", name)
+		}
+	}
+}

@@ -39,7 +39,9 @@ func (v view) service() string {
 }
 
 // inQueue is whether the page is one of Queue's.
-func (v view) inQueue() bool { return v.service() == "podcast" || v.service() == "youtube" }
+func (v view) inQueue() bool {
+	return slices.Contains([]string{"book", "podcast", "youtube"}, v.service())
+}
 
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
 // while new, so a period longer than a week holds too few that are for it to help.
@@ -53,6 +55,8 @@ func (v view) sorts() []string {
 	switch {
 	case v.List != nil && v.List.Service != "karakeep":
 		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
+	case v.Queued == "book":
+		return []string{"Reading First", "", "Newest", "new", "Oldest", "old", "Title", "title"}
 	case v.service() != "":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
 	case v.Source == "hn":
@@ -79,7 +83,7 @@ func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	path := map[string]string{"feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -163,7 +167,7 @@ func (v view) group() string {
 	switch {
 	case v.inQueue():
 		return "youtube"
-	case v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "youtube":
+	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "youtube":
 		return v.Source
 	}
 	return "saved"
@@ -171,7 +175,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"feed": "Feeds", "hn": "Hacker News", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {
@@ -213,9 +217,10 @@ func (v view) order(items []store.Item) []store.Item {
 	return ranked
 }
 
-// arrange sorts what is saved, given with the newest first or in a playlist's own order.
+// arrange sorts what is saved, given with the newest first, in a playlist's own order or with
+// the books being read first.
 func (v view) arrange(items []store.Item) []store.Item {
-	if v.List != nil && v.List.Service != "karakeep" && (v.Sort == "new" || v.Sort == "old") {
+	if (v.Queued == "book" || v.List != nil && v.List.Service != "karakeep") && (v.Sort == "new" || v.Sort == "old") {
 		store.Newest(items)
 	}
 	switch v.Sort {
@@ -270,6 +275,24 @@ func (v view) split(items []store.Item) (likely, unlikely []store.Item) {
 		}
 	}
 	return v.order(likely), v.order(unlikely)
+}
+
+// shelves are the books being read, those to read and the rest, each given and kept with the last added first.
+// They aren't by day, as few are added on most.
+func (v view) shelves(books []store.Item) []group {
+	groups := []group{{day: "Reading"}, {day: "Want to Read"}, {day: "Recently Added"}}
+	for _, i := range books {
+		n := 2
+		if i.BookStatus == store.WantToRead {
+			n = 1
+		} else if slices.Contains(store.ActiveBooks, i.BookStatus) {
+			n = 0
+		}
+		if g := &groups[n]; !v.Unread || !i.Read {
+			g.Cards = append(g.Cards, card{story: story{i}, Number: len(g.Cards) + 1})
+		}
+	}
+	return groups
 }
 
 // page is the groups holding pageSize cards from first on, and whether any follow.

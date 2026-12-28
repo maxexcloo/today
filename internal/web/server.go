@@ -52,6 +52,9 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("/api/queue", answer(s.queueJSON))
 	mux.HandleFunc("/api/saved", answer(s.savedJSON))
 	mux.HandleFunc("/api/search", answer(s.searchJSON))
+	if s.registry.Has(integration.BookOrbit) {
+		mux.HandleFunc("GET /books", s.today(view{Source: "book"}))
+	}
 	mux.HandleFunc("GET /channel/{sub}", s.today(view{Source: "youtube"}))
 	mux.HandleFunc("GET /feeds", s.today(view{Source: "feed"}))
 	mux.HandleFunc("GET /front", s.today(view{Source: "hn"}))
@@ -65,7 +68,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("GET /queue", s.today(view{Source: "queue"}))
 	mux.HandleFunc("GET /queue/playlist", s.today(view{Source: "own"}))
 	mux.HandleFunc("GET /queue/up-next", s.today(view{Source: "upnext"}))
-	for _, q := range queueServices {
+	for _, q := range s.queueServices() {
 		mux.HandleFunc("GET /queue/"+q.Name, s.today(view{Source: "queue", Queued: q.Name}))
 	}
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", s.discussion)

@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/today/internal/config"
 	"github.com/maxexcloo/today/internal/integration"
 	"github.com/maxexcloo/today/internal/integrations/ai"
+	"github.com/maxexcloo/today/internal/integrations/bookorbit"
 	"github.com/maxexcloo/today/internal/integrations/hn"
 	"github.com/maxexcloo/today/internal/integrations/karakeep"
 	"github.com/maxexcloo/today/internal/integrations/miniflux"
@@ -22,6 +23,7 @@ type All struct {
 	Registry *integration.Registry
 
 	AI          *ai.Service
+	BookOrbit   *bookorbit.Service
 	HackerNews  *hn.Service
 	Karakeep    *karakeep.Service
 	Miniflux    *miniflux.Service
@@ -37,6 +39,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	a := &All{
 		Registry:    r,
 		AI:          ai.New(conf.OpenAI, st, r.Section),
+		BookOrbit:   bookorbit.New(conf.BookOrbit, client, st),
 		HackerNews:  hn.New(client, st),
 		Karakeep:    karakeep.New(conf.Karakeep, client, st),
 		Miniflux:    miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
@@ -52,6 +55,6 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	st.SendsLikes = conf.Google.ID != ""
 
 	// This is the sidebar's order: from A to Z by section, then by label.
-	r.Add(a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI)
+	r.Add(a.BookOrbit, a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI)
 	return a
 }

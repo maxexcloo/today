@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/maxexcloo/today/internal/integration"
 )
 
 // MCP gives chat clients and agents the same answers as the JSON API, over Streamable HTTP without sessions:
@@ -118,7 +120,7 @@ func (s *server) call(ctx context.Context, request rpcRequest) (any, *rpcError) 
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
-		return map[string]any{"tools": tools}, nil
+		return map[string]any{"tools": s.tools()}, nil
 	case "tools/call":
 		var params struct {
 			Name      string                     `json:"name"`
@@ -127,6 +129,7 @@ func (s *server) call(ctx context.Context, request rpcRequest) (any, *rpcError) 
 		if request.Params == nil || json.Unmarshal(request.Params, &params) != nil {
 			return nil, &rpcError{invalidParams, "Invalid params"}
 		}
+		tools := s.tools()
 		chosen := slices.IndexFunc(tools, func(t tool) bool { return t.Name == params.Name })
 		if chosen < 0 {
 			return nil, &rpcError{invalidParams, "Unknown tool"}
@@ -202,60 +205,68 @@ type arguments struct {
 // readOnly is what every tool here is.
 var readOnly = annotations{ReadOnly: true, Idempotent: true}
 
-var tools = []tool{
-	{
-		Name: "get_briefing",
-		Description: "Get the latest daily briefing, the best unread items of today and yesterday, counts of what is unread, saved " +
-			"and in Queue, and how each service's syncs are going. The briefing is null when there is none from the last 24 hours.",
-		InputSchema: takes(usualTop, mostTop, nil),
-		Annotations: readOnly,
-		usual:       usualTop, most: mostTop,
-		run: func(s *server, ctx context.Context, a arguments) (any, error) { return s.overview(ctx, a.limit) },
-	},
-	{
-		Name:        "get_queue",
-		Description: "Get the videos and podcast episodes in Queue, newest first, and how many there are.",
-		InputSchema: takes(usualQueued, mostQueued, map[string]any{
-			"service": map[string]any{"type": "string", "enum": []string{"youtube", "podcast"}, "description": "Only this service's. Both when left out."},
-		}),
-		Annotations: readOnly,
-		usual:       usualQueued, most: mostQueued,
-		run: func(s *server, ctx context.Context, a arguments) (any, error) {
-			return s.queueAnswer(ctx, a.Service, a.limit)
+// tools are what can be asked for. Queue has books only once BookOrbit is set up.
+func (s *server) tools() []tool {
+	queued := "Get the videos and podcast episodes in Queue, newest first, and how many there are."
+	if s.registry.Has(integration.BookOrbit) {
+		queued = "Get the videos, podcast episodes and books being read or to read in Queue, and how many there are. They are newest first, " +
+			"but for book alone, those being read come before those to read."
+	}
+	return []tool{
+		{
+			Name: "get_briefing",
+			Description: "Get the latest daily briefing, the best unread items of today and yesterday, counts of what is unread, saved " +
+				"and in Queue, and how each service's syncs are going. The briefing is null when there is none from the last 24 hours.",
+			InputSchema: takes(usualTop, mostTop, nil),
+			Annotations: readOnly,
+			usual:       usualTop, most: mostTop,
+			run: func(s *server, ctx context.Context, a arguments) (any, error) { return s.overview(ctx, a.limit) },
 		},
-	},
-	{
-		Name:        "get_saved",
-		Description: "Get saved links and the top bookmark lists with their IDs, or the links in one list and those nested in it.",
-		InputSchema: takes(usualSaved, mostSaved, map[string]any{
-			"list_id": map[string]any{"type": "integer", "description": "Only the links in the list with this ID. Everything saved when left out."},
-		}),
-		Annotations: readOnly,
-		usual:       usualSaved, most: mostSaved,
-		run: func(s *server, ctx context.Context, a arguments) (any, error) {
-			list := ""
-			if a.ListID != nil {
-				list = itoa(*a.ListID)
-			}
-			return s.savedAnswer(ctx, list, a.limit)
+		{
+			Name:        "get_queue",
+			Description: queued,
+			InputSchema: takes(usualQueued, mostQueued, map[string]any{
+				"service": map[string]any{"type": "string", "enum": s.queueNames(), "description": "Only this service's. Every one's when left out."},
+			}),
+			Annotations: readOnly,
+			usual:       usualQueued, most: mostQueued,
+			run: func(s *server, ctx context.Context, a arguments) (any, error) {
+				return s.queueAnswer(ctx, a.Service, a.limit)
+			},
 		},
-	},
-	{
-		Name:        "search",
-		Description: "Search the titles, sections and sites of everything stored for items holding every word, best first.",
-		InputSchema: takes(usualFound, mostFound, map[string]any{
-			"query": map[string]any{"type": "string", "description": "The words to search for."},
-			"in":    map[string]any{"type": "string", "description": "Where to search: hn, reddit, youtube, podcast, feed, saved or a list's ID. Everywhere when left out."},
-		}, "query"),
-		Annotations: readOnly,
-		usual:       usualFound, most: mostFound,
-		run: func(s *server, ctx context.Context, a arguments) (any, error) {
-			if strings.TrimSpace(a.Query) == "" {
-				return nil, badRequest("query must have something to search for")
-			}
-			return s.searchAnswer(ctx, a.Query, a.In, a.limit)
+		{
+			Name:        "get_saved",
+			Description: "Get saved links and the top bookmark lists with their IDs, or the links in one list and those nested in it.",
+			InputSchema: takes(usualSaved, mostSaved, map[string]any{
+				"list_id": map[string]any{"type": "integer", "description": "Only the links in the list with this ID. Everything saved when left out."},
+			}),
+			Annotations: readOnly,
+			usual:       usualSaved, most: mostSaved,
+			run: func(s *server, ctx context.Context, a arguments) (any, error) {
+				list := ""
+				if a.ListID != nil {
+					list = itoa(*a.ListID)
+				}
+				return s.savedAnswer(ctx, list, a.limit)
+			},
 		},
-	},
+		{
+			Name:        "search",
+			Description: "Search the titles, sections and sites of everything stored for items holding every word, best first.",
+			InputSchema: takes(usualFound, mostFound, map[string]any{
+				"query": map[string]any{"type": "string", "description": "The words to search for."},
+				"in":    map[string]any{"type": "string", "description": "Where to search: hn, reddit, youtube, podcast, book, feed, saved or a list's ID. Everywhere when left out."},
+			}, "query"),
+			Annotations: readOnly,
+			usual:       usualFound, most: mostFound,
+			run: func(s *server, ctx context.Context, a arguments) (any, error) {
+				if strings.TrimSpace(a.Query) == "" {
+					return nil, badRequest("query must have something to search for")
+				}
+				return s.searchAnswer(ctx, a.Query, a.In, a.limit)
+			},
+		},
+	}
 }
 
 // takes is the schema of a limit and a tool's other arguments.

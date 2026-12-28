@@ -147,25 +147,34 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 // queueService is a service whose videos or episodes Queue holds.
 type queueService struct {
 	Label, Name string
-	Kind        string // What its places are, in the plural.
+	Kind        string // What its places are, in the plural, or "" when it has none.
+	optional    bool   // Whether it is left out until it is set up.
 	items       func(*server, context.Context) ([]store.Item, error)
 	places      func(*server, context.Context, view, []store.List) ([]place, error)
 }
 
-// queueServices are the sections of Queue's sidebar, in its order: from A to Z.
-var queueServices = []queueService{
-	{"Pocket Casts", "podcast", "Up Next & Playlists", (*server).listening, (*server).podcastPlaces},
-	{"YouTube", "youtube", "Playlists", (*server).watching, (*server).playlistPlaces},
+// everyQueue are the sections Queue's sidebar can have, in its order: from A to Z.
+var everyQueue = []queueService{
+	{"BookOrbit", integration.BookOrbit, "", true, (*server).reading, nil},
+	{"Pocket Casts", "podcast", "Up Next & Playlists", false, (*server).listening, (*server).podcastPlaces},
+	{"YouTube", "youtube", "Playlists", false, (*server).watching, (*server).playlistPlaces},
+}
+
+// queueServices are the sections it has.
+func (s *server) queueServices() []queueService {
+	return slices.DeleteFunc(slices.Clone(everyQueue), func(q queueService) bool { return q.optional && !s.registry.Has(q.Name) })
 }
 
 func queueLabel(name string) string {
-	for _, q := range queueServices {
+	for _, q := range everyQueue {
 		if q.Name == name {
 			return q.Label
 		}
 	}
 	return "Queue"
 }
+
+func (s *server) reading(ctx context.Context) ([]store.Item, error) { return s.store.Reading(ctx) }
 
 func (s *server) watching(ctx context.Context) ([]store.Item, error) {
 	return s.store.Watching(ctx, s.registry.Connected(ctx, integration.YouTube))
@@ -175,9 +184,10 @@ func (s *server) listening(ctx context.Context) ([]store.Item, error) {
 	return s.store.Listening(ctx, s.registry.Connected(ctx, integration.PocketCasts))
 }
 
-// queue is what is kept in one service, or in every one for "", the newest first, and its heading.
+// queue is what is kept in one service, in its own order, or in every one for "", the newest first, and its
+// heading.
 func (s *server) queue(ctx context.Context, only string) (items []store.Item, heading string, err error) {
-	for _, q := range queueServices {
+	for _, q := range s.queueServices() {
 		if only != "" && q.Name != only {
 			continue
 		}
@@ -187,7 +197,9 @@ func (s *server) queue(ctx context.Context, only string) (items []store.Item, he
 		}
 		items = append(items, kept...)
 	}
-	store.Newest(items)
+	if only == "" {
+		store.Newest(items)
+	}
 	return items, queueLabel(only), nil
 }
 
@@ -199,15 +211,17 @@ func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) ([]sid
 	everything := place{option: at(""), Source: "queue"}
 	everything.Label = "Everything"
 	var services []place
-	for _, q := range queueServices {
+	for _, q := range s.queueServices() {
 		items, err := q.items(s, r.Context())
 		if err != nil {
 			return nil, err
 		}
 		p := place{option: at(q.Name), Count: len(items), Source: q.Name, Kind: q.Kind, Fold: "queue-" + q.Name}
 		p.Folded = folded(r, p.Fold)
-		if p.Places, err = q.places(s, r.Context(), v, lists); err != nil {
-			return nil, err
+		if q.places != nil {
+			if p.Places, err = q.places(s, r.Context(), v, lists); err != nil {
+				return nil, err
+			}
 		}
 		everything.Count += p.Count
 		services = append(services, p)

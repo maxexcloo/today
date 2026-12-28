@@ -21,20 +21,22 @@ func TestOptionalServicesAreLeftOut(t *testing.T) {
 		t.Errorf("got %+v, %v", c, err)
 	}
 	// A key without its service does nothing.
-	if c, err := load(map[string]string{"GOOGLE_CLIENT_SECRET": "s", "KARAKEEP_API_KEY": "k", "MINIFLUX_API_KEY": "k", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "PUBLIC_URL": "https://today.example"}); err != nil || c != want {
+	if c, err := load(map[string]string{"BOOKORBIT_API_KEY": "k", "BOOKORBIT_PUBLIC_URL": "https://books.example", "GOOGLE_CLIENT_SECRET": "s", "KARAKEEP_API_KEY": "k", "MINIFLUX_API_KEY": "k", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "PUBLIC_URL": "https://today.example"}); err != nil || c != want {
 		t.Errorf("got %+v, %v", c, err)
 	}
 }
 
 func TestEverySettingIsRead(t *testing.T) {
 	c, err := load(map[string]string{
+		"BOOKORBIT_API_KEY": "four", "BOOKORBIT_PUBLIC_URL": "https://books.example/", "BOOKORBIT_URL": "http://bookorbit:3000/",
 		"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "KARAKEEP_API_KEY": "one", "KARAKEEP_URL": "https://karakeep.example/",
 		"MINIFLUX_API_KEY": "two", "MINIFLUX_URL": "https://miniflux.example", "OPENAI_API_KEY": "three", "OPENAI_BASE_URL": "https://ai.example/v1/", "OPENAI_MODEL": "model",
 		"PORT": "9000", "PUBLIC_URL": "https://today.example/", "TZ": "Australia/Sydney",
 	})
 	want := Config{
 		DataDir: "/data", Port: "9000", PublicURL: "https://today.example", TimeZone: "Australia/Sydney",
-		Google: Google{ID: "id", Secret: "secret"}, Karakeep: Service{Key: "one", URL: "https://karakeep.example"}, Miniflux: Service{Key: "two", URL: "https://miniflux.example"},
+		BookOrbit: BookOrbit{Key: "four", PublicURL: "https://books.example", URL: "http://bookorbit:3000"},
+		Google:    Google{ID: "id", Secret: "secret"}, Karakeep: Service{Key: "one", URL: "https://karakeep.example"}, Miniflux: Service{Key: "two", URL: "https://miniflux.example"},
 		OpenAI: OpenAI{Key: "three", Model: "model", URL: "https://ai.example/v1"}, Redlib: Redlib{PublicURL: "https://reddit.example", URL: "http://redlib:8080"},
 	}
 	if err != nil || c != want {
@@ -49,6 +51,8 @@ func TestMissingSettingsAreNamed(t *testing.T) {
 	}{
 		{map[string]string{"DATA_DIR": ""}, "DATA_DIR"},
 		{map[string]string{"REDLIB_URL": "", "REDLIB_PUBLIC_URL": ""}, "REDLIB_PUBLIC_URL REDLIB_URL"},
+		{map[string]string{"BOOKORBIT_URL": "secret"}, "BOOKORBIT_API_KEY BOOKORBIT_PUBLIC_URL"},
+		{map[string]string{"BOOKORBIT_URL": "secret", "BOOKORBIT_API_KEY": "secret"}, "BOOKORBIT_PUBLIC_URL"},
 		{map[string]string{"KARAKEEP_URL": "secret"}, "KARAKEEP_API_KEY"},
 		{map[string]string{"MINIFLUX_URL": "secret"}, "MINIFLUX_API_KEY"},
 		{map[string]string{"OPENAI_BASE_URL": "secret"}, "OPENAI_API_KEY OPENAI_MODEL"},

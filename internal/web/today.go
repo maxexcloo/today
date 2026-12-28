@@ -167,6 +167,13 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 		groups = append(groups, group{day: "Saved", Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "book" {
+		items, err := s.store.Books(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = v.shelves(items)
 	} else {
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
@@ -293,12 +300,16 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
 	case v.inQueue() && v.service() == "podcast":
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on an episode to add it to Up Next until you play it."}
+	case v.Queued == "book":
+		return empty{Title: "Nothing in Queue", Line: "Books you are reading or want to read in BookOrbit show here."}
 	case (v.Source == "queue" || v.Source == "own") && connect:
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
 	case v.Source == "queue" || v.Source == "own":
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here until you watch it."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
+	case v.Source == "book":
+		return empty{Title: "No Books Yet", Line: "Books you read or add in BookOrbit show here."}
 	case v.Source == "podcast" && connect:
 		return empty{Title: "No Episodes Yet", Line: "Connect Pocket Casts to add new episodes of the shows you follow."}
 	case v.Source == "podcast":

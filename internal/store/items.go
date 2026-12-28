@@ -15,25 +15,26 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
   IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0),
-  CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
+  CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
+  IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0)`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel or show. It is
 // "" when that isn't known.
 const itsOrigin = `CASE source WHEN 'podcast' THEN IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), '')
   WHEN 'reddit' THEN section WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
 
-// Item is a story, post, video, episode or saved link.
+// Item is a story, post, video, episode, book or saved link.
 type Item struct {
 	ID            int64
-	Source        string // feed, hn, link, podcast, reddit or youtube
+	Source        string // book, feed, hn, link, podcast, reddit or youtube
 	ExternalID    string
 	Title         string
 	URL           string
 	DiscussionURL string
-	Section       string // The subreddit, channel, feed, show or a saved link's site.
+	Section       string // The subreddit, channel, feed, show, authors or a saved link's site.
 	Points        int
 	Comments      int
-	Picture       string    // A Reddit post's picture on Redlib.
+	Picture       string    // A Reddit post's picture on Redlib, or a book's cover here.
 	At            time.Time // When it reached the front page, was published elsewhere or was saved.
 	Rating        int       // -1, 0 or 1
 	Read          bool
@@ -46,6 +47,8 @@ type Item struct {
 	Show          string // The ID of an episode's show.
 	Length        int    // An episode's, in seconds, or 0 when it isn't known.
 	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
+	BookStatus    string // BookOrbit's name for a book's, such as reading, or "".
+	BookProgress  int    // How far the reader is in a book, from 0 to 100.
 }
 
 // Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -212,7 +215,8 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Channel); err != nil {
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Channel,
+			&i.BookStatus, &i.BookProgress); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
