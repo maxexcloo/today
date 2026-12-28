@@ -46,23 +46,33 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i, err := a.posted(r)
-	if err == nil && value == "1" {
-		err = a.store.bookmark(r.Context(), i.ID)
+	var kept map[string]bool
+	if err == nil {
+		kept, err = a.kept(r.Context(), i.URL)
+	}
+	held, already := kept[i.URL]
+	if value == "0" && held {
+		http.Error(w, "A Karakeep list holds this, so it stays bookmarked. Take it out of its lists first.", http.StatusConflict)
+		return
+	}
+	if err == nil && value == "0" {
+		err = a.store.unbookmark(r.Context(), i.ID)
 	} else if err == nil {
-		var kept map[string]bool
-		if kept, err = a.kept(r.Context(), i.URL); kept[i.URL] {
-			http.Error(w, "A Karakeep list holds this, so it stays bookmarked. Take it out of its lists first.", http.StatusConflict)
-			return
-		}
-		if err == nil {
-			err = a.store.unbookmark(r.Context(), i.ID)
-		}
+		err = a.store.together(r.Context(), func(exec execute) error {
+			if err := bookmark(exec, i.ID); err != nil || already {
+				return err
+			}
+			return a.like(exec, i.ID)
+		})
 	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	a.karakeep.sync()
+	if a.youtube != nil {
+		a.youtube.sync()
+	}
 	go a.sendPresses()
 	changed(w, r, i.ID)
 }

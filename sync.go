@@ -35,8 +35,11 @@ const (
 	isUnlikeStar = isEntry + ` AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) != ` + isStarrable
 )
 
+// execute runs a statement in a transaction and gives how many rows it changed.
+type execute = func(query string, args ...any) (int64, error)
+
 // together runs statements in one transaction. The first must write, so that it waits for others'.
-func (s *store) together(ctx context.Context, run func(exec func(query string, args ...any) (int64, error)) error) error {
+func (s *store) together(ctx context.Context, run func(exec execute) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -91,6 +94,15 @@ func (a *app) press(ctx context.Context, id int64, column string, value any) err
 	}
 	go a.sendPresses()
 	return nil
+}
+
+// like goes with the reader's saving an item, as if they pressed Like too. One already liked isn't sent again.
+func (a *app) like(exec execute, id int64) error {
+	liked, err := exec(`UPDATE items SET rating = 1 WHERE id = ? AND rating != 1`, id)
+	if err == nil && liked > 0 && a.youtube != nil {
+		_, err = exec(queue("like", "source = 'youtube'"), id)
+	}
+	return err
 }
 
 // press is a choice of the reader's that a service is still to be sent.
