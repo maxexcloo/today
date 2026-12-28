@@ -2,7 +2,7 @@
 // videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
-  if (button.closest(".menu")) {
+  if (button.closest(".menu:not(.move)")) {
     event.preventDefault();
     file(button);
     return;
@@ -30,7 +30,7 @@ async function file(button) {
   const menu = button.form;
   const adding = button.name === "add";
   const response = await fetch(menu.action, {
-    body: new URLSearchParams({ [button.name]: button.value }),
+    body: new URLSearchParams(new FormData(menu, button)),
     method: "POST",
   }).catch(() => null);
   if (!response?.ok) {

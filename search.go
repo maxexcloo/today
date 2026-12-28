@@ -312,7 +312,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		}
 		groups, _ = page([]group{{Cards: cards(shown, from+1)}}, 0)
 	}
-	if err := a.file(r.Context(), groups); err != nil {
+	if err := a.file(r.Context(), groups, 0); err != nil {
 		fail(w, err)
 		return
 	}

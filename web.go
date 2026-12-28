@@ -37,6 +37,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /unskip", a.unskip)
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
+		mux.HandleFunc("POST /item/{id}/move", a.moveItem)
 		mux.HandleFunc("POST /save", a.save)
 	}
 	if a.karakeep != nil || a.youtube != nil {
@@ -127,8 +128,13 @@ type card struct {
 	item
 	List   int64 // The list shown, when this is an entry there that isn't an item here.
 	Lists  []choice
+	From   int64    // The Karakeep list shown, when the card can move from it.
+	Moves  []choice // The lists it can move to.
 	Number int
 }
+
+// Entry is whether this is a Karakeep list's entry that isn't an item here.
+func (c card) Entry() bool { return c.ID == 0 && c.Source == "feed" }
 
 // group is a run of a day's cards, a longer period's, Bookmarked's, Later's or a list's, under a heading when it is the first there.
 type group struct {
@@ -388,7 +394,11 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
 	groups, further := page(groups, from)
-	if err := a.file(r.Context(), groups); err != nil {
+	moving := int64(0)
+	if service == "karakeep" {
+		moving = current
+	}
+	if err := a.file(r.Context(), groups, moving); err != nil {
 		fail(w, err)
 		return
 	}
@@ -619,7 +629,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			return
 		}
 		shown := []group{{Cards: cards([]item{i}, 1)}}
-		if err := a.file(r.Context(), shown); err != nil {
+		if err := a.file(r.Context(), shown, 0); err != nil {
 			fail(w, err)
 			return
 		}

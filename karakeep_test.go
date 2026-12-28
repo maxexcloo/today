@@ -17,6 +17,7 @@ type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
 	lists     map[string][]string // The bookmarks in each.
+	refuses   string              // A list that takes no more.
 	titles    []string            // Those sent with new bookmarks.
 }
 

@@ -63,8 +63,9 @@
     <div class="under">{{template "meta" .}}{{if .ID}}{{template "above" .}}{{end}}</div>
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{end}}</div>
-  {{if .ID}}{{template "menu" .}}{{end}}
+  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
+  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
+  {{template "destinations" .}}
 </article>
 {{end}}
 
@@ -75,9 +76,10 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     <small>({{template "origin" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
   </div>
-  {{if .ID}}{{template "menu" .}}{{end}}
+  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
+  {{template "destinations" .}}
 </article>
 {{end}}
 
@@ -86,6 +88,18 @@
 {{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 
 {{define "remove"}}{{if .List}}<form method="post" action="/lists/{{.List}}"><button name="remove" value="{{.URL}}">Remove</button></form>{{end}}{{end}}
+
+{{define "move"}}{{if .Moves}}<button type="button" popovertarget="move-{{template "key" .}}">Move</button>{{end}}{{end}}
+
+{{define "destinations"}}
+{{if .Moves}}
+  <form popover id="move-{{template "key" .}}" class="menu move" method="post" action="/item/{{.ID}}/move" aria-label="Move To">
+    {{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" />{{end}}
+    <input type="hidden" name="from" value="{{.From}}" />
+    {{range .Moves}}<button name="to" value="{{.ID}}" title="{{.Name}}">{{.Label}}</button>{{end}}
+  </form>
+{{end}}
+{{end}}
 
 {{define "hit"}}
 {{with .DiscussionURL}}

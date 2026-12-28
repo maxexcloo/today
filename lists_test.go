@@ -49,7 +49,7 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 			bookmarks = append(bookmarks, map[string]any{"id": id, "title": id, "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": k.bookmarks[id]}})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
-	case r.Method == http.MethodPut && path[1] != "smart" && path[1] != "shared":
+	case r.Method == http.MethodPut && path[1] != k.refuses && path[1] != "smart" && path[1] != "shared":
 		if !slices.Contains(k.lists[path[1]], path[3]) {
 			k.lists[path[1]] = append(k.lists[path[1]], path[3])
 		}
@@ -451,5 +451,57 @@ func TestNestedListsAreMerged(t *testing.T) {
 	}
 	if !slices.Equal(l.karakeep.lists["deeper"], []string{"both"}) || !slices.Equal(l.karakeep.lists["nested"], []string{"both"}) {
 		t.Errorf("got %v", l.karakeep.lists)
+	}
+}
+
+func TestMovingBetweenLists(t *testing.T) {
+	l := testLists(t)
+	l.karakeep.bookmarks = map[string]string{"away": "https://example.com/away"}
+	l.karakeep.lists = map[string][]string{"mine": {"away"}, "other": nil}
+	l.sync(false)
+	from, err := l.app.store.lists(t.Context(), "service = 'karakeep' AND title = 'mine'")
+	if err != nil || len(from) != 1 {
+		t.Fatalf("got %v, %v", from, err)
+	}
+	to := l.list("other")
+	move := func(from, to list) {
+		t.Helper()
+		if code := l.post("/item/0/move", url.Values{"url": {"https://example.com/away"}, "from": {itoa(from.ID)}, "to": {itoa(to.ID)}}); code != http.StatusSeeOther {
+			t.Fatalf("got %d", code)
+		}
+	}
+	expect := func(when string, mine, other int) {
+		t.Helper()
+		if len(l.karakeep.lists["mine"]) != mine || len(l.karakeep.lists["other"]) != other || len(l.karakeep.bookmarks) != 1 {
+			t.Errorf("%s: got %v and %v", when, l.karakeep.lists, l.karakeep.bookmarks)
+		}
+	}
+	l.karakeep.refuses = "other"
+	move(from[0], to)
+	if items, err := l.app.contents(t.Context(), to); err != nil || len(items) != 1 || items[0].Source != "link" || items[0].Title != "away" {
+		t.Errorf("the new list shows %+v, %v", items, err)
+	}
+	for range 2 {
+		var read time.Time
+		if err := l.app.syncLists(t.Context(), "karakeep", karakeepLists{l.app}, &read); err == nil {
+			t.Error("the refusal was lost")
+		}
+		expect("refused", 1, 0)
+	}
+	l.karakeep.refuses = ""
+	l.sync(false) // Adds it there,
+	l.sync(false) // then takes it out here.
+	expect("moved", 0, 1)
+
+	// Moving it on and back before a sync leaves it where it was.
+	move(to, from[0])
+	move(from[0], to)
+	l.sync(false)
+	l.sync(false)
+	expect("moved back", 0, 1)
+
+	var created bool
+	if err := l.app.store.db.QueryRowContext(t.Context(), `SELECT MAX(created) FROM bookmarks`).Scan(&created); err != nil || created {
+		t.Errorf("counts as created here: %v, %v", created, err)
 	}
 }

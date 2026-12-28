@@ -30,7 +30,8 @@ person to host themselves.
   lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
   YouTube and Karakeep, as do a list's notes and files. A list's page, count and search also cover
   the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
-  nested one by its own name, with its parent's when another shares it.
+  nested one by its own name, with its parent's when another shares it. On a Karakeep list's page, Move
+  takes a story to another list, leaving the old one only once Karakeep has it in the new one.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends

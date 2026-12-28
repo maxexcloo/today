@@ -283,8 +283,15 @@ func (k karakeepLists) rename(ctx context.Context, remote, title string) error {
 
 // find bookmarks the item first if needed.
 func (k karakeepLists) find(ctx context.Context, remote string, i item) (string, error) {
-	if err := k.addBookmark(ctx, i); err != nil {
+	// One seen in a list is surely the item's, as Karakeep may give another with a similar address.
+	var known bool
+	if err := k.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bookmarks JOIN entries ON key = bookmark_id WHERE item_id = ?)`, i.ID).Scan(&known); err != nil {
 		return "", err
+	}
+	if !known {
+		if err := k.addBookmark(ctx, i); err != nil {
+			return "", err
+		}
 	}
 	id, err := k.bookmarkOf(ctx, i)
 	if err != nil {
