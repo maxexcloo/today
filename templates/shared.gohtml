@@ -20,11 +20,8 @@
   </nav>
   <div class="round">
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
-    {{if eq .Layout "list"}}
-      <a href="{{.Other}}" aria-label="Show as Cards" title="Show as Cards">{{template "icon" "cards"}}</a>
-    {{else}}
-      <a href="{{.Other}}" aria-label="Show as List" title="Show as List">{{template "icon" "list"}}</a>
-    {{end}}
+    <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" .Layout}}</button>
+    <nav popover id="views" class="menu views" aria-label="View">{{range .Layouts}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{template "icon" .Name}}{{.Label}}</a>{{end}}</nav>
     {{if and .View (not (or .Bookmarked .Later .List))}}
       {{if .View.Unread}}
         <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read">{{template "icon" "eye"}}</a>

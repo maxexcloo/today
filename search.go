@@ -253,7 +253,8 @@ func (a *app) searchHackerNews(ctx context.Context, q string, from int) ([]item,
 // searchPage shows what matches q, in everything or only in a source, Bookmarked or a list. Only
 // choosing all of Hacker News sends q anywhere.
 func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
-	if chooseLayout(w, r) {
+	layout, layouts, done := chooseLayout(w, r, view{Source: "search"}, true)
+	if done {
 		return
 	}
 	query := r.URL.Query()
@@ -344,7 +345,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, "search.gohtml", map[string]any{
 		"Everywhere": option{"All of Hacker News", "/search?" + url.Values{"in": {allHackerNews}, "q": {q}}.Encode(), in == allHackerNews},
-		"Groups":     groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
+		"Groups":     groups, "Holders": holders, "In": in, "Layout": layout, "Layouts": layouts, "Limit": maxQuery, "More": more,
 		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title + " · Today",
 	})
 }

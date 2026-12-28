@@ -8,7 +8,9 @@ person to host themselves.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
 - **Balanced:** Reddit's default order shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
-- **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
+- **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
+  like Redlib's, and YouTube, Later and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  at the top changes the view, remembered on each device for Hacker News, for Reddit, for YouTube and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to

@@ -183,3 +183,151 @@ func TestEveryIconIsDrawn(t *testing.T) {
 		}
 	}
 }
+
+var (
+	bodyClass = regexp.MustCompile(`<body class="([^"]*)">`)
+	viewLink  = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?><svg aria-hidden="true"><use href="#icon-(cards|list|thumbnails)" /></svg>(\w+)</a>`)
+)
+
+// testViews has a page of each group, with a way to open one with cookies.
+func testViews(t *testing.T) (karakeepList string, open func(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder) {
+	l, _ := testAddresses(t)
+	handler := l.app.handler()
+	lists, err := l.app.store.lists(t.Context(), "service = 'karakeep' AND title = 'mine'")
+	if err != nil || len(lists) != 1 {
+		t.Fatalf("got %v, %v", lists, err)
+	}
+	return "/lists/" + itoa(lists[0].ID), func(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, c := range cookies {
+			request.AddCookie(c)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+}
+
+func shownView(page string) string {
+	if class := bodyClass.FindStringSubmatch(page); class != nil {
+		return class[1]
+	}
+	return ""
+}
+
+func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
+	karakeepList, open := testViews(t)
+	for path, want := range map[string]string{
+		"/":                                "list",
+		"/front?day=2026-01-31":            "list",
+		"/item?id=1":                       "list",
+		"/item?id=5":                       "list", // Not Found
+		"/reddit":                          "cards",
+		"/r/example":                       "cards",
+		"/r/Example/comments/abc1/a_post/": "cards",
+		"/r/other/comments/zzz9/a_thread/": "cards", // Not Found
+		"/youtube":                         "thumbnails",
+		"/later":                           "thumbnails",
+		"/later/playlist":                  "thumbnails",
+		"/playlist?list=mine":              "thumbnails",
+		"/lists/90":                        "thumbnails",
+		"/lists/90/rename":                 "cards",
+		"/feeds":                           "cards",
+		"/bookmarked":                      "cards",
+		karakeepList:                       "cards",
+		"/search?q=story":                  "cards",
+	} {
+		if got := shownView(open(path, &http.Cookie{Name: "view", Value: "list"}).Body.String()); got != want {
+			t.Errorf("%s opens as %q, want %q", path, got, want)
+		}
+	}
+	page := open("/youtube").Body.String()
+	if strings.Count(page, `class="tile `) != 1 || strings.Contains(page, `class="card `) || !strings.Contains(page, `<img src="https://i.ytimg.com/vi/video/hq720.jpg" alt="" loading="lazy" />`) || strings.Contains(page, "data-video") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestViewsAreRememberedForEachGroup(t *testing.T) {
+	karakeepList, open := testViews(t)
+	groups := map[string][]string{
+		"hn":      {"/", "/front?day=2026-01-31"},
+		"reddit":  {"/reddit?t=week", "/r/example"},
+		"youtube": {"/youtube", "/later", "/playlist?list=mine"},
+		"saved":   {"/feeds", "/bookmarked", karakeepList, "/search?q=story"},
+	}
+	for group, pages := range groups {
+		for _, chosen := range []string{"cards", "list", "thumbnails"} {
+			for _, path := range pages {
+				join := "?"
+				if strings.Contains(path, "?") {
+					join = "&"
+				}
+				response := open(path + join + "view=" + chosen)
+				cookies := response.Result().Cookies()
+				if response.Code != http.StatusSeeOther || response.Header().Get("Location") != path || len(cookies) != 1 || cookies[0].Name != "view-"+group || cookies[0].Value != chosen {
+					t.Fatalf("%s as %s: got %d to %q with %v", path, chosen, response.Code, response.Header().Get("Location"), cookies)
+				}
+				for other, pages := range groups {
+					for _, path := range pages {
+						want := chosen
+						if other != group {
+							want = shownView(open(path).Body.String())
+						}
+						if got := shownView(open(path, cookies...).Body.String()); got != want {
+							t.Errorf("%s is %q with %s as %s", path, got, group, chosen)
+						}
+					}
+				}
+			}
+		}
+	}
+	if response := open("/youtube?view=other"); response.Code != http.StatusOK || shownView(response.Body.String()) != "thumbnails" {
+		t.Error("an unknown view was chosen")
+	}
+}
+
+func TestViewMenuOffersWhatThePageCanShow(t *testing.T) {
+	_, open := testViews(t)
+	grid := []string{"cards", "list", "thumbnails"}
+	for path, test := range map[string]struct {
+		current string
+		offered []string
+	}{
+		"/reddit?t=week":                   {"thumbnails", grid},
+		"/youtube?unread=1":                {"thumbnails", grid},
+		"/r/Example/comments/abc1/a_post/": {"cards", grid[:2]},
+		"/item?id=1":                       {"list", grid[:2]},
+		"/item?id=5":                       {"list", grid[:2]},
+		"/lists/90/delete":                 {"cards", grid[:2]},
+		"/lists/90/rename":                 {"cards", grid[:2]},
+	} {
+		var cookies []*http.Cookie
+		for _, group := range []string{"hn", "reddit", "youtube", "saved"} {
+			cookies = append(cookies, &http.Cookie{Name: "view-" + group, Value: "thumbnails"})
+		}
+		page := open(path, cookies...).Body.String()
+		links := viewLink.FindAllStringSubmatch(page, -1)
+		if len(links) != len(test.offered) {
+			t.Errorf("%s offers %q", path, links)
+			continue
+		}
+		for n, link := range links {
+			to, err := url.Parse(html.UnescapeString(link[1]))
+			if err != nil || to.Path != "" || to.Query().Get("view") != test.offered[n] || link[3] != test.offered[n] || strings.ToLower(link[4]) != test.offered[n] || (link[2] != "") != (test.offered[n] == test.current) {
+				t.Errorf("%s offers %q", path, link)
+			}
+			from, _ := url.Parse(path)
+			for name := range from.Query() {
+				if to.Query().Get(name) != from.Query().Get(name) {
+					t.Errorf("%s loses %s in %s", path, name, link[1])
+				}
+			}
+		}
+		if !strings.Contains(page, `popovertarget="views" aria-label="View" title="View"><svg aria-hidden="true"><use href="#icon-`+test.current+`"`) || shownView(page) != test.current {
+			t.Errorf("%s isn't shown as %s", path, test.current)
+		}
+	}
+	if response := open("/item?id=1&view=thumbnails"); response.Code != http.StatusOK || len(response.Result().Cookies()) != 0 {
+		t.Error("a thread took a view it can't have")
+	}
+}

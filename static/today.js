@@ -147,14 +147,18 @@ document.addEventListener("click", (event) => {
   player.focus();
 });
 
-// YouTube sends a tiny grey picture for a video without a large still.
-for (const picture of document.querySelectorAll(".youtube img")) {
+// YouTube sends a tiny grey picture for a video without a large still, or without any. A thumbnail
+// that can't load goes, leaving its source's icon.
+for (const picture of document.querySelectorAll(".youtube img, .still img")) {
   const check = () => {
-    if (picture.naturalWidth === 120 && picture.src.includes("hq720"))
+    const tiny = picture.naturalWidth === 120 && picture.src.includes("ytimg.com");
+    if (tiny && picture.src.includes("hq720"))
       picture.src = picture.src.replace("hq720", "hqdefault");
+    else if ((tiny || !picture.naturalWidth) && picture.closest(".still")) picture.remove();
   };
   picture.addEventListener("load", check);
-  check();
+  picture.addEventListener("error", check);
+  if (picture.complete) check();
 }
 
 // Reddit's MP4s are silent; the sound is in the HLS source, which not every browser can play.

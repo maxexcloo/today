@@ -311,32 +311,60 @@ func listPlaces(lists []list, service string, v view) []place {
 	return places
 }
 
-// layout is the view chosen on this device.
-func layout(r *http.Request) string {
-	if cookie, err := r.Cookie("view"); err == nil && cookie.Value == "list" {
-		return "list"
-	}
-	return "cards"
+// layout is a way to show a page, which also names its icon.
+type layout struct {
+	option
+	Name string
 }
 
-// chooseLayout remembers a view asked for in the address, then goes back to the same page.
-func chooseLayout(w http.ResponseWriter, r *http.Request) bool {
-	query := r.URL.Query()
-	chosen := query.Get("view")
-	if chosen != "cards" && chosen != "list" {
-		return false
+// group is the pages that share a choice of layout.
+func (v view) group() string {
+	switch {
+	case v.service() == "youtube":
+		return "youtube"
+	case v.Source == "hn" || v.Source == "reddit" || v.Source == "youtube":
+		return v.Source
 	}
-	http.SetCookie(w, &http.Cookie{Name: "view", Value: chosen, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	query.Del("view")
-	http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
-	return true
+	return "saved"
 }
 
-// otherLayout is this page's address in the other view.
-func otherLayout(r *http.Request) string {
+// chooseLayout is how to show the view's page, as chosen for its group on this device or else as its
+// source's own site does, and the menu of every way it can be. Only a page of stories can be a grid.
+// A choice in the address is remembered, then done is true as it goes back to the same page.
+func chooseLayout(w http.ResponseWriter, r *http.Request, v view, grid bool) (name string, menu []layout, done bool) {
+	group := v.group()
+	name = map[string]string{"hn": "list", "youtube": "thumbnails"}[group]
+	if name == "" || name == "thumbnails" && !grid {
+		name = "cards"
+	}
+	labels := []string{"Cards", "List"}
+	if grid {
+		labels = append(labels, "Thumbnails")
+	}
+	chosen := ""
+	if cookie, err := r.Cookie("view-" + group); err == nil {
+		chosen = cookie.Value
+	}
 	query := r.URL.Query()
-	query.Set("view", map[string]string{"cards": "list", "list": "cards"}[layout(r)])
-	return "?" + query.Encode()
+	asked := query.Get("view")
+	for _, label := range labels {
+		each := strings.ToLower(label)
+		query.Set("view", each)
+		menu = append(menu, layout{option{Label: label, URL: "?" + query.Encode()}, each})
+		if each == chosen {
+			name = each
+		}
+		done = done || each == asked
+	}
+	if done {
+		http.SetCookie(w, &http.Cookie{Name: "view-" + group, Value: asked, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		query.Del("view")
+		http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
+	}
+	for n := range menu {
+		menu[n].Current = menu[n].Name == name
+	}
+	return name, menu, done
 }
 
 func midnight(t time.Time) time.Time {
@@ -349,9 +377,6 @@ func (a *app) today(v view) http.HandlerFunc {
 }
 
 func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
-	if chooseLayout(w, r) {
-		return
-	}
 	query := r.URL.Query()
 	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
 	if r.URL.Path != "/" {
@@ -419,6 +444,10 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 			http.Redirect(w, r, v.address(), http.StatusSeeOther)
 			return
 		}
+	}
+	layout, layouts, done := chooseLayout(w, r, v, true)
+	if done {
+		return
 	}
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
@@ -547,12 +576,12 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && connected,
 		"Everything": view{Source: map[string]string{"karakeep": "bookmarked", "youtube": "later"}[service], Sort: v.Sort}.address(),
 		"Groups":     groups,
-		"Layout":     layout(r),
+		"Layout":     layout,
+		"Layouts":    layouts,
 		"Later":      service == "youtube",
 		"List":       v.List,
 		"Managed":    managed,
 		"More":       more,
-		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
 		"Refused":    refused,
@@ -779,9 +808,6 @@ func (a *app) savedThread(ctx context.Context, id string) (item, error) {
 
 // discussion shows an item's comments with any summary held, making one first when asked to.
 func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
-	if chooseLayout(w, r) {
-		return
-	}
 	i, original, err := a.discussed(r)
 	if errors.Is(err, sql.ErrNoRows) && original != "" {
 		a.missing(w, r, original)
@@ -789,6 +815,14 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	at := view{Source: "reddit"}
+	if i.Thread() != "" {
+		at.Source = "hn"
+	}
+	layout, layouts, done := chooseLayout(w, r, at, false)
+	if done {
 		return
 	}
 	var discussion thread
@@ -826,13 +860,21 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "item.gohtml", map[string]any{
-		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
+		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout, "Layouts": layouts, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
 		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Headline(),
 	})
 }
 
 // missing is the page for a thread that isn't held here.
 func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
+	at := view{Source: "hn"}
+	if r.PathValue("sub") != "" {
+		at.Source = "reddit"
+	}
+	layout, layouts, done := chooseLayout(w, r, at, false)
+	if done {
+		return
+	}
 	places, err := a.places(r, view{}, midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
@@ -840,7 +882,7 @@ func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
-	a.render(w, "missing.gohtml", map[string]any{"Layout": layout(r), "Original": original, "Other": otherLayout(r), "Places": places, "Title": "Not Found · Today"})
+	a.render(w, "missing.gohtml", map[string]any{"Layout": layout, "Layouts": layouts, "Original": original, "Places": places, "Title": "Not Found · Today"})
 }
 
 // Page is where the item's comments are shown here, at Hacker News's or Reddit's own address where

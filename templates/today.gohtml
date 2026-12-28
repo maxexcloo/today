@@ -1,5 +1,5 @@
 {{template "head" .}}
-<main>
+<main {{if eq .View.Source "hn"}}class="hn"{{end}}>
   {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
   {{if and .Service .Tabs}}
     <div class="tools">
@@ -51,7 +51,7 @@
   {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
-    {{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}
+    {{if eq $.Layout "thumbnails"}}<div class="grid">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{else}}{{range .Cards}}{{if eq $.Layout "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty">
       <h2>{{.Empty.Title}}</h2>
@@ -75,8 +75,8 @@
 {{define "card"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Read}}read{{end}}">
   <div>
-    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     {{template "meta" .}}
+    <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
@@ -93,6 +93,20 @@
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
     <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
+  {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
+</article>
+{{end}}
+
+{{/* A picture that is missing shows the source's icon behind it. */}}
+{{define "tile"}}
+<article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
+  <a class="still" href="{{.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+    {{template "icon" .Kind}}
+    {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />{{else}}{{with .Picture}}<img src="{{local .}}" alt="" loading="lazy" />{{end}}{{end}}
+  </a>
+  <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
+  {{template "meta" .}}
+  <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
