@@ -28,8 +28,9 @@ person to host themselves.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
   lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
   lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
-  YouTube and Karakeep, as do a list's notes and files. A nested list goes by its own name, with
-  its parent's when another shares it.
+  YouTube and Karakeep, as do a list's notes and files. A list's page, count and search also cover
+  the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
+  nested one by its own name, with its parent's when another shares it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends

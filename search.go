@@ -102,7 +102,7 @@ type filing struct {
 }
 
 // search finds the items holding every word, best first and then newest, with entries of the lists
-// that aren't items here. It also gives what the lists hold.
+// that aren't items here. It also gives what the lists hold, with those nested in them.
 func (a *app) search(ctx context.Context, words []string, lists []list) ([]item, map[filing]bool, error) {
 	var patterns []any
 	for _, word := range words {
@@ -113,9 +113,9 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 		return nil, nil, err
 	}
 
-	services := map[int64]string{}
+	services, above := map[int64]string{}, map[int64][]int64{}
 	for _, l := range lists {
-		services[l.ID] = l.Service
+		services[l.ID], above[l.ID] = l.Service, l.Above
 	}
 	filed := map[filing]bool{}
 	rows, err := a.store.db.QueryContext(ctx, `SELECT list_id, url FROM `+held)
@@ -128,7 +128,9 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 		if err := rows.Scan(&f.list, &f.url); err != nil {
 			return nil, nil, err
 		}
-		filed[f] = services[f.list] != ""
+		for _, id := range above[f.list] {
+			filed[filing{id, f.url}] = true
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
@@ -280,8 +282,11 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	var holders []place
 	var chosen int64
 	for _, l := range lists {
+		if len(l.Above) > 1 && itoa(l.ID) != in {
+			continue
+		}
 		holders = scope(holders, l.Label, l.Name(), itoa(l.ID), func(i item) bool { return i.Shelf() == l.Service && filed[filing{l.ID, i.URL}] })
-		if itoa(l.ID) == in && l.Editable {
+		if itoa(l.ID) == in {
 			chosen = l.ID
 		}
 	}

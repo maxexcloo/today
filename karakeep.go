@@ -233,7 +233,7 @@ func (k karakeepLists) lists(ctx context.Context) ([]list, error) {
 			parents = p.Name + " / " + parents
 		}
 		lists = append(lists, list{
-			Remote: l.ID, Parents: parents, Title: l.Name, Size: -1, Owned: l.UserRole == "owner",
+			Remote: l.ID, Parent: l.ParentID, Parents: parents, Title: l.Name, Size: -1, Owned: l.UserRole == "owner",
 			Editable: l.Type == "manual" && (l.UserRole == "owner" || l.UserRole == "editor"),
 		})
 	}

@@ -17,7 +17,7 @@
             <form method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form>
           </details>
         {{end}}
-        {{if and .Editable (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
+        {{if and .Editable (not .Nests) (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
       {{else}}
         <details>
           <summary>New {{if .Bookmarked}}List{{else}}Playlist{{end}}</summary>

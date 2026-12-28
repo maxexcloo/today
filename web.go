@@ -204,11 +204,11 @@ func (p *place) hold(kind string, places []place) {
 	p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
 }
 
-// listPlaces are links to a service's lists.
+// listPlaces are links to a service's lists, except nested ones, which their parents' pages cover.
 func listPlaces(lists []list, service string, current int64) []place {
 	var places []place
 	for _, l := range lists {
-		if l.Service == service {
+		if l.Service == service && len(l.Above) == 1 {
 			places = append(places, place{option: option{l.Label, "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count, Path: l.Name()})
 		}
 	}
@@ -337,7 +337,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		}
 		shownCards := cards(v.arrange(items), 1)
 		for n := range shownCards {
-			if shownCards[n].ID == 0 && shown.Editable {
+			if shownCards[n].ID == 0 {
 				shownCards[n].List = shown.ID
 			}
 		}
@@ -452,6 +452,8 @@ func (a *app) empty(v view, l *list, connect bool, status []sourceStatus) empty 
 	switch {
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+	case l != nil && l.Nests:
+		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
 	case l != nil && l.Editable:
 		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Save Link, to add to it."}
 	case l != nil:

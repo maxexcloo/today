@@ -37,6 +37,8 @@ func (k *testKarakeep) serveList(w http.ResponseWriter, r *http.Request, path []
 				l["userRole"] = "viewer"
 			case "nested":
 				l["parentId"] = "mine"
+			case "deeper":
+				l["parentId"] = "nested"
 			}
 			lists = append(lists, l)
 		}
@@ -407,4 +409,47 @@ func TestBookmarkedShowsWhatListsHold(t *testing.T) {
 	}
 	l.post("/item/1/bookmark", url.Values{"value": {"0"}})
 	expect("A video", "Away", "A story")
+}
+
+func TestNestedListsAreMerged(t *testing.T) {
+	l := testLists(t)
+	l.karakeep.bookmarks = map[string]string{"both": "https://example.com/both", "one": "https://example.com/one"}
+	l.karakeep.lists["nested"], l.karakeep.lists["deeper"] = []string{"both"}, []string{"one", "both"}
+	l.sync(false)
+	lists, err := l.app.store.lists(t.Context(), "service = 'karakeep' AND title = 'mine'")
+	if err != nil || len(lists) != 1 || lists[0].Count != 2 || !lists[0].Nests {
+		t.Fatalf("got %+v, %v", lists, err)
+	}
+	mine := lists[0]
+	shown := func(want ...string) {
+		t.Helper()
+		items, err := l.app.contents(t.Context(), mine)
+		var got []string
+		for _, i := range items {
+			got = append(got, i.Title)
+		}
+		slices.Sort(got)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("got %q, %v", got, err)
+		}
+	}
+	shown("both", "one")
+	if got := l.find("both", itoa(mine.ID)); len(got) != 1 {
+		t.Errorf("search found %q", got)
+	}
+	// The parent keeps its nested lists after a new name, before Karakeep has it.
+	if code := l.post("/lists/"+itoa(mine.ID), url.Values{"title": {"renamed"}}); code != http.StatusSeeOther {
+		t.Fatalf("got %d", code)
+	}
+	shown("both", "one")
+	if code := l.post("/lists/"+itoa(mine.ID), url.Values{"remove": {"https://example.com/one"}}); code != http.StatusSeeOther {
+		t.Fatalf("got %d", code)
+	}
+	shown("both")
+	if err := l.app.sendChanges(t.Context(), "karakeep", karakeepLists{l.app}); err == nil {
+		t.Error("the fake has no renaming, so this should fail")
+	}
+	if !slices.Equal(l.karakeep.lists["deeper"], []string{"both"}) || !slices.Equal(l.karakeep.lists["nested"], []string{"both"}) {
+		t.Errorf("got %v", l.karakeep.lists)
+	}
 }
