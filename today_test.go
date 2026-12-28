@@ -162,18 +162,18 @@ func TestChooseTakesTheTopOfASource(t *testing.T) {
 		items = append(items, item{ID: int64(30 - n), Points: 1 + (n*7)%30, Read: n == 0, At: time.Unix(int64(30-n), 0)})
 	}
 	items = append(items, item{ID: 31}) // Its points are hidden.
-	got := view{Source: "hn", Top: "10"}.choose(items)
+	got, _ := view{Source: "hn", Top: "10"}.choose(items)
 	if len(got) != 10 || !slices.IsSortedFunc(got, func(x, y item) int { return y.At.Compare(x.At) }) ||
 		slices.ContainsFunc(got, func(i item) bool { return i.Points < 21 }) {
 		t.Errorf("got %+v", got)
 	}
-	if got := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 31 || got[0].Points != 30 {
+	if got, _ := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 31 || got[0].Points != 30 {
 		t.Errorf("got %d items, first %+v", len(got), got[0])
 	}
-	if got := (view{Source: "hn", Unread: true}).choose(items); len(got) != 30 {
+	if got, _ := (view{Source: "hn", Unread: true}).choose(items); len(got) != 30 {
 		t.Errorf("got %d unread items", len(got))
 	}
-	if got := (view{Source: "youtube", Top: "10"}).choose(items); len(got) != 31 {
+	if got, _ := (view{Source: "youtube", Top: "10"}).choose(items); len(got) != 31 {
 		t.Errorf("got %d videos", len(got))
 	}
 }
@@ -183,20 +183,18 @@ func TestBalancedTakesEverySubredditInTurn(t *testing.T) {
 		{ID: 1, Section: "big", Points: 900}, {ID: 2, Section: "big", Points: 800}, {ID: 3, Section: "big", Points: 700},
 		{ID: 4, Section: "small", Points: 5}, {ID: 5, Section: "small", Points: 9}, {ID: 6, Section: "middle", Points: 60},
 	}
-	ids := func(v view) (ids []int64) {
+	order := func(v view) []int64 {
 		v.Source = "reddit"
-		for _, i := range v.choose(items) {
-			ids = append(ids, i.ID)
-		}
-		return ids
+		likely, _ := v.choose(items)
+		return ids(likely)
 	}
-	if got := ids(view{}); !slices.Equal(got, []int64{1, 6, 5, 2, 4, 3}) {
+	if got := order(view{}); !slices.Equal(got, []int64{1, 6, 5, 2, 4, 3}) {
 		t.Errorf("got %v", got)
 	}
-	if got := ids(view{Top: "half"}); !slices.Equal(got, []int64{1, 6, 5}) {
+	if got := order(view{Top: "half"}); !slices.Equal(got, []int64{1, 6, 5}) {
 		t.Errorf("got %v as the top half", got)
 	}
-	if got := ids(view{Sort: "top"}); !slices.Equal(got, []int64{1, 2, 3, 6, 5, 4}) {
+	if got := order(view{Sort: "top"}); !slices.Equal(got, []int64{1, 2, 3, 6, 5, 4}) {
 		t.Errorf("got %v by points", got)
 	}
 }
@@ -250,19 +248,6 @@ func TestFailedFetchKeepsAPeriodsPosts(t *testing.T) {
 	down = map[string]bool{"g": true}
 	if got, err := update(); err == nil || !slices.Equal(got, []string{"a-new", "b-new", "c-new", "d-new", "e-new", "g-old", "quiet-new"}) {
 		t.Errorf("got %v, %v when one failed", got, err)
-	}
-}
-
-func TestSinkSplitsUnlikelyItemsWithoutLosingAny(t *testing.T) {
-	likely, unlikely := sink([]item{{ID: 1, Unlikely: true}, {ID: 2}, {ID: 3, Unlikely: true, Rating: 1}, {ID: 4, Unlikely: true}, {ID: 5, Unlikely: true, Watch: "later"}, {ID: 6, Unlikely: true, Bookmarked: 1}, {ID: 7, Unlikely: true, Listed: true}})
-	ids := func(items []item) (ids []int64) {
-		for _, i := range items {
-			ids = append(ids, i.ID)
-		}
-		return ids
-	}
-	if !slices.Equal(ids(likely), []int64{2, 3, 5, 6, 7}) || !slices.Equal(ids(unlikely), []int64{1, 4}) {
-		t.Errorf("got %v and %v", ids(likely), ids(unlikely))
 	}
 }
 
@@ -394,15 +379,15 @@ func TestExamplesUseTheStrongestSignal(t *testing.T) {
 		INSERT INTO entries VALUES (1, 'a', '6', '', '', 0, 0), (2, 'b', '7', '', '', 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
-	examples, total, err := (&app{store: store}).examples(t.Context())
+	acted, total, err := (&app{store: store}).acted(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var counts []int
-	for _, e := range examples {
+	for _, e := range rank(acted, nil).Examples {
 		counts = append(counts, len(e.Stories))
 	}
-	if !slices.Equal(counts, []int{1, 1, 1, 1, 1, maxExamples}) || total != maxExamples+5 {
+	if !slices.Equal(counts, []int{1, 1, 1, 1, 1, maxExamples}) || total != 49 {
 		t.Errorf("got %v, %d in total", counts, total)
 	}
 }
@@ -440,7 +425,7 @@ func TestScoresIgnoreBadReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	scored, err := store.items(t.Context(), "id IN (SELECT item_id FROM scores)")
-	if err != nil || len(scored) != 1 || scored[0].ID != 6 || !scored[0].Unlikely {
+	if err != nil || len(scored) != 1 || scored[0].ID != 6 || scored[0].Score != 10 {
 		t.Errorf("got %+v, %v", scored, err)
 	}
 }

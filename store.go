@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS unsent (
 `
 
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
-  id IN (SELECT item_id FROM scores WHERE score < 30),
+  IFNULL((SELECT score FROM scores WHERE item_id = items.id), 50),
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed
 
@@ -146,7 +146,7 @@ type item struct {
 	Read          bool
 	Watch         string // "", later or watched
 	PlaylistItem  string // Its entry in the YouTube playlist.
-	Unlikely      bool   // Whether the reader probably won't like it.
+	Score         int    // How much the reader will probably like it, from 0 to 100, or 50 when it isn't scored.
 	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
 	Listed        bool   // Whether a list the reader fills holds it.
 	Media         media
@@ -240,7 +240,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var i item
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
-			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Unlikely,
+			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed); err != nil {
 			return nil, err
 		}

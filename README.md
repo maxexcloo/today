@@ -6,7 +6,11 @@ person to host themselves.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
-- **Balanced:** Reddit's default order shows the best post of every subreddit, then every
+- **For You:** with an AI model, Hacker News, YouTube, Feeds and Reddit open with what you will probably like
+  first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
+  keep the order the page has without a model: Newest, Balanced on Reddit and Most Points in a subreddit. Those are
+  there to choose too. Reddit's longer periods keep them, as few of those posts were scored while new.
+- **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
   like Redlib's, and YouTube, Later and playlists as a grid of thumbnails. Everything else opens as cards. The menu
@@ -53,8 +57,9 @@ person to host themselves.
   ranking. All of Hacker News searches every story there, and only choosing it sends
   your words to [Algolia](https://hn.algolia.com).
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
-  keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
-  nothing is hidden.
+  keep for later and add to lists. It judges each story and video by itself, as you may like only some of a
+  creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
+  nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
   stories you will probably like most, from every source, each linked to its story. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
@@ -93,7 +98,9 @@ subreddit that had no posts among them.
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
 then from bookmarks, lists and videos watched or kept for later, and a little from stories opened; not opening
 one, or marking it as read without opening it, means nothing. It sends the titles, sources and sections of up to 40 stories of each
-kind and of the last two days' new stories; summaries send the story's title and
+kind and of the last two days' new stories, with the titles of up to eight more of each kind from each new story's
+subreddit, channel or feed. A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15
+minutes, with every source taking turns. Each story is scored once, and counts as 50 of 100 until then. Summaries send the story's title and
 part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
 
 The briefing is one request, made three times a day: within an hour of 5 am, 11 am and 5 pm. A failed

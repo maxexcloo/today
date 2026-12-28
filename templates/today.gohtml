@@ -1,6 +1,6 @@
 {{template "head" .}}
 <main {{if eq .View.Source "hn"}}class="hn"{{end}}>
-  {{if .View.Scored}}<div class="tools scored">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
+  {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
   {{if and .Service .Tabs}}
     <div class="tools">
       <nav class="choices" aria-label="{{if .Bookmarked}}Lists{{else}}Playlists{{end}}"><a href="{{.Everything}}" {{if or (eq .View.Source "bookmarked") (eq .View.Source "later")}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
