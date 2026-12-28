@@ -1,0 +1,347 @@
+package web
+
+import (
+	"cmp"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+// The JSON API only reads what is stored: nothing here changes anything, counts a visit or asks a service.
+
+// badRequest is a mistake in a request's address, in words that can be shown.
+type badRequest string
+
+func (e badRequest) Error() string { return string(e) }
+
+// answer gives what a request asks for as JSON, or an error as {"error": "..."}.
+func answer(find func(*http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		code := http.StatusOK
+		var found any
+		var err error
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			code, found = http.StatusMethodNotAllowed, failure{"Method not allowed"}
+		} else if found, err = find(r); err != nil {
+			code, found = explain(err)
+		}
+		body, err := json.Marshal(found)
+		if err != nil {
+			code, found = explain(err)
+			body, _ = json.Marshal(found)
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(code)
+		w.Write(body)
+	}
+}
+
+type failure struct {
+	Error string `json:"error"`
+}
+
+// explain is an error's status and what to say of it. Only the log has an unexpected one's own words.
+func explain(err error) (int, failure) {
+	var bad badRequest
+	switch {
+	case errors.As(err, &bad):
+		return http.StatusBadRequest, failure{bad.Error()}
+	case errors.Is(err, sql.ErrNoRows):
+		return http.StatusNotFound, failure{"Not found"}
+	}
+	log.Print(err)
+	return http.StatusInternalServerError, failure{"Something went wrong. Try again shortly."}
+}
+
+// limit is how many items a request asks for.
+func limit(r *http.Request, usual, most int) (int, error) {
+	query := r.URL.Query()
+	if !query.Has("limit") {
+		return usual, nil
+	}
+	n, err := strconv.Atoi(query.Get("limit"))
+	if err != nil || n < 1 || n > most {
+		return 0, badRequest(fmt.Sprintf("limit must be a whole number from 1 to %d", most))
+	}
+	return n, nil
+}
+
+// stamp is a time in UTC to the second, or nil when it isn't known.
+func stamp(t time.Time) *time.Time {
+	if t.Unix() <= 0 {
+		return nil
+	}
+	t = t.UTC().Truncate(time.Second)
+	return &t
+}
+
+// link is what every item has.
+type link struct {
+	ID            *int64 `json:"id"` // Null for a list's entry that isn't an item here.
+	Title         string `json:"title"`
+	URL           string `json:"url"`
+	DiscussionURL string `json:"discussion_url"`
+	Source        string `json:"source"`
+	Section       string `json:"section"`
+}
+
+func linkTo(i store.Item) link {
+	l := link{Title: story{i}.Headline(), URL: i.URL, DiscussionURL: i.DiscussionURL, Source: story{i}.Kind(), Section: i.Section}
+	if i.ID != 0 {
+		l.ID = &i.ID
+	}
+	return l
+}
+
+type entry struct {
+	link
+	Points   int        `json:"points"`
+	Comments int        `json:"comments"`
+	At       *time.Time `json:"at"`
+	Duration int        `json:"duration"` // An episode's, in seconds, or 0.
+}
+
+// entries are the first items, up to a limit.
+func entries(items []store.Item, limit int) []entry {
+	shown := []entry{}
+	for _, i := range items[:min(limit, len(items))] {
+		shown = append(shown, entry{linkTo(i), i.Points, i.Comments, stamp(i.At), i.Length})
+	}
+	return shown
+}
+
+type briefingPoint struct {
+	link
+	Text string `json:"text"`
+}
+
+type briefingAnswer struct {
+	At     *time.Time      `json:"at"`
+	Points []briefingPoint `json:"points"`
+}
+
+type unreadCounts struct {
+	Total    int            `json:"total"`
+	BySource map[string]int `json:"by_source"`
+}
+
+type queueCounts struct {
+	Total   int `json:"total"`
+	YouTube int `json:"youtube"`
+	Podcast int `json:"podcast"`
+}
+
+type counts struct {
+	Unread unreadCounts `json:"unread"`
+	Saved  int          `json:"saved"`
+	Queue  queueCounts  `json:"queue"`
+}
+
+type statusAnswer struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Updated   *time.Time `json:"updated"`
+	Failed    bool       `json:"failed"`
+	LastError string     `json:"last_error"`
+}
+
+// briefingJSON is a whole screen in one request: the briefing, the best unread items of today and yesterday,
+// counts as in the sidebar, and how syncs are going.
+func (s *server) briefingJSON(r *http.Request) (any, error) {
+	n, err := limit(r, 10, 50)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	shown := struct {
+		GeneratedAt *time.Time      `json:"generated_at"`
+		Briefing    *briefingAnswer `json:"briefing"`
+		Top         []entry         `json:"top"`
+		Counts      counts          `json:"counts"`
+		Status      []statusAnswer  `json:"status"`
+	}{GeneratedAt: stamp(now), Status: []statusAnswer{}}
+
+	b, err := s.briefing(r.Context(), now.Add(-24*time.Hour), false)
+	if err != nil {
+		return nil, err
+	}
+	if b != nil {
+		shown.Briefing = &briefingAnswer{At: stamp(b.At)}
+		for _, p := range b.Points {
+			shown.Briefing.Points = append(shown.Briefing.Points, briefingPoint{linkTo(p.Item), p.Text})
+		}
+	}
+
+	unread := unreadCounts{BySource: map[string]int{}}
+	var sources []string
+	for _, each := range s.registry.All() {
+		if m := each.Meta(); hasPage(m) {
+			sources, unread.BySource[m.Source] = append(sources, m.Source), 0
+		}
+	}
+	today := store.Midnight(now)
+	items, err := s.store.Unread(r.Context(), sources, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range items {
+		unread.Total++
+		unread.BySource[i.Source]++
+	}
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	ranked := preferences.Ranking && s.registry.Has(integration.AI)
+	slices.SortStableFunc(items, func(x, y store.Item) int { // They come with the newest first.
+		if ranked && x.Score != y.Score {
+			return cmp.Compare(y.Score, x.Score)
+		}
+		return cmp.Compare(y.Points, x.Points)
+	})
+	shown.Top, shown.Counts.Unread = entries(items, n), unread
+
+	if s.registry.Has(integration.Karakeep) {
+		saved, err := s.store.Saved(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		shown.Counts.Saved = len(saved)
+	}
+	if _, shown.Counts.Queue, err = s.queued(r, ""); err != nil {
+		return nil, err
+	}
+
+	for _, each := range s.services(r) {
+		// One whose sign-in the service ended is no longer connected, which its failure says.
+		if each.Configured && (each.Connected || each.Failed) {
+			shown.Status = append(shown.Status, statusAnswer{each.ID(), each.Name(), stamp(each.Updated), each.Failed, each.LastError})
+		}
+	}
+	return shown, nil
+}
+
+// queued is what Queue holds of one service, or of every one for "", the newest first, and how many each has.
+func (s *server) queued(r *http.Request, only string) (items []store.Item, n queueCounts, err error) {
+	for _, each := range []struct {
+		name  string
+		count *int
+	}{{"podcast", &n.Podcast}, {"youtube", &n.YouTube}} {
+		kept, _, err := s.queue(r.Context(), each.name)
+		if err != nil {
+			return nil, n, err
+		}
+		*each.count = len(kept)
+		n.Total += len(kept)
+		if only == "" || only == each.name {
+			items = append(items, kept...)
+		}
+	}
+	store.Newest(items)
+	return items, n, nil
+}
+
+func (s *server) queueJSON(r *http.Request) (any, error) {
+	n, err := limit(r, 50, 100)
+	if err != nil {
+		return nil, err
+	}
+	service := r.URL.Query().Get("service")
+	if !slices.Contains([]string{"", "podcast", "youtube"}, service) {
+		return nil, badRequest("service must be youtube or podcast")
+	}
+	items, counted, err := s.queued(r, service)
+	return struct {
+		Counts queueCounts `json:"counts"`
+		Items  []entry     `json:"items"`
+	}{counted, entries(items, n)}, err
+}
+
+type listAnswer struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Count int    `json:"count"`
+}
+
+// savedJSON is everything saved, or one of Karakeep's lists with those nested in it.
+func (s *server) savedJSON(r *http.Request) (any, error) {
+	if !s.registry.Has(integration.Karakeep) {
+		return nil, sql.ErrNoRows
+	}
+	n, err := limit(r, 50, 100)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := s.lists(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	id, top := r.URL.Query().Get("list"), []listAnswer{}
+	var chosen *store.List
+	for _, l := range lists {
+		if l.Service != integration.Karakeep {
+			continue
+		}
+		if len(l.Above) == 1 {
+			top = append(top, listAnswer{l.ID, l.Title, l.Count})
+		}
+		if itoa(l.ID) == id {
+			chosen = &l
+		}
+	}
+	var items []store.Item
+	switch {
+	case id == "":
+		items, err = s.store.Saved(r.Context())
+	case chosen != nil:
+		items, err = s.store.Contents(r.Context(), *chosen)
+	default:
+		err = sql.ErrNoRows
+	}
+	return struct {
+		Lists []listAnswer `json:"lists"`
+		Items []entry      `json:"items"`
+	}{top, entries(items, n)}, err
+}
+
+// searchJSON searches what is held here, as the search page does. All of Hacker News isn't a scope of it.
+func (s *server) searchJSON(r *http.Request) (any, error) {
+	n, err := limit(r, 25, 100)
+	if err != nil {
+		return nil, err
+	}
+	q, words := typedQuery(r)
+	if len(words) == 0 {
+		return nil, badRequest("q must have something to search for")
+	}
+	lists, err := s.lists(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	found, filed, err := s.search(r.Context(), words, lists)
+	if err != nil {
+		return nil, err
+	}
+	in := r.URL.Query().Get("in")
+	scopes := s.scopes(lists, filed)
+	chosen := slices.IndexFunc(scopes, func(each searchScope) bool { return each.name == in })
+	if chosen < 0 {
+		return nil, sql.ErrNoRows
+	}
+	found = slices.DeleteFunc(found, func(i store.Item) bool { return !scopes[chosen].holds(i) })
+	return struct {
+		Query string  `json:"query"`
+		Items []entry `json:"items"`
+	}{q, entries(found, n)}, nil
+}

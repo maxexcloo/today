@@ -190,6 +190,72 @@ Playlists you fill yourself are shown, with episodes you archived among them. Sm
 rules go over every episode of every show you follow, and Today holds only the new ones and those in your lists.
 Files you uploaded are left out too, as they have no page to open.
 
+## JSON API
+
+Dashboards and displays such as TRMNL can read what is stored here as JSON. Every address only takes `GET`, changes
+nothing, counts no visits and asks no other service. It has no sign-in of its own either, so give a display its way
+past the one in front of the app.
+
+| Address             | Gives                                                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/briefing` | `generated_at`, `briefing`, `top` unread items of today and yesterday, best first, `counts` of what is unread, saved and in Queue, and the `status` of each service. `limit` is for `top`: 10, up to 50 |
+| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube` or `podcast`, and `limit` 50, up to 100                                                                                      |
+| `GET /api/saved`    | Karakeep's top `lists` and the `items` saved, or those in the `list` with an ID. `limit` is 50, up to 100                                                                                               |
+| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                           |
+
+```json
+{
+  "generated_at": "2026-01-31T20:00:00Z",
+  "briefing": {
+    "at": "2026-01-31T18:00:00Z",
+    "points": [
+      {
+        "id": 1,
+        "title": "A story",
+        "url": "https://example.com/story",
+        "discussion_url": "https://news.ycombinator.com/item?id=1",
+        "source": "hn",
+        "section": "",
+        "text": "A sentence about it."
+      }
+    ]
+  },
+  "top": [
+    {
+      "id": 1,
+      "title": "A story",
+      "url": "https://example.com/story",
+      "discussion_url": "https://news.ycombinator.com/item?id=1",
+      "source": "hn",
+      "section": "",
+      "points": 120,
+      "comments": 45,
+      "at": "2026-01-31T17:00:00Z",
+      "duration": 0
+    }
+  ],
+  "counts": {
+    "unread": { "total": 1, "by_source": { "hn": 1, "reddit": 0, "youtube": 0 } },
+    "saved": 0,
+    "queue": { "total": 0, "youtube": 0, "podcast": 0 }
+  },
+  "status": [
+    {
+      "id": "hn",
+      "name": "Hacker News",
+      "updated": "2026-01-31T19:30:00Z",
+      "failed": false,
+      "last_error": ""
+    }
+  ]
+}
+```
+
+Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's
+seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
+off. An error is `{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
+without Karakeep, and 405 for anything but `GET`.
+
 ## Development
 
 Install the [shared Mise configuration](https://github.com/maxexcloo/dotfiles#shared-tools--tasks), then:

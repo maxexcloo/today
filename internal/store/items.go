@@ -186,6 +186,15 @@ func (s *Store) Between(ctx context.Context, source, origin string, start, end t
 	return s.items(ctx, from+` AND at >= ?3 AND at < ?4`, source, origin, start.Unix(), end.Unix())
 }
 
+// Unread are the unread items of some sources from one time until another.
+func (s *Store) Unread(ctx context.Context, sources []string, start, end time.Time) ([]Item, error) {
+	encoded, err := array(sources)
+	if err != nil {
+		return nil, err
+	}
+	return s.items(ctx, `read = 0 AND at >= ? AND at < ? AND source IN (SELECT value FROM json_each(?))`, start.Unix(), end.Unix(), encoded)
+}
+
 // InPeriod are a source's items listed for a longer period, or only those of an origin.
 func (s *Store) InPeriod(ctx context.Context, source, origin, period string) ([]Item, error) {
 	return s.items(ctx, from+` AND id IN (SELECT item_id FROM listed WHERE period = ?3)`, source, origin, period)

@@ -139,6 +139,43 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 	return found, filed, nil
 }
 
+// typedQuery is what a request searches for, up to maxQuery long, and its words.
+func typedQuery(r *http.Request) (q string, words []string) {
+	typed := []rune(strings.TrimSpace(r.URL.Query().Get("q")))
+	q = string(typed[:min(len(typed), maxQuery)])
+	return q, strings.Fields(fold(q))
+}
+
+// searchScope is a place held here to search, and what found there is in it.
+type searchScope struct {
+	label, name string
+	list        *store.List // Nil when it isn't a list.
+	holds       func(store.Item) bool
+}
+
+// scopes are everything, each source, Saved and the lists, given what the lists hold.
+func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searchScope {
+	in := func(l store.List, i store.Item) bool {
+		return l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
+	}
+	scopes := []searchScope{{label: "Everything", holds: func(store.Item) bool { return true }}}
+	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Feeds", "feed"}} {
+		// Karakeep's other entries came from no feed.
+		scopes = append(scopes, searchScope{label: each[0], name: each[1], holds: func(i store.Item) bool { return i.Source == each[1] && (i.ID != 0 || each[1] != "feed") }})
+	}
+	if s.registry.Has(integration.Karakeep) {
+		scopes = append(scopes, searchScope{label: "Saved", name: "saved", holds: func(i store.Item) bool {
+			return i.Bookmarked != 0 || i.Shelf() == "karakeep" && filed[store.Filing{List: 0, URL: i.URL}] || slices.ContainsFunc(lists, func(l store.List) bool {
+				return l.Service == "karakeep" && in(l, i)
+			})
+		}})
+	}
+	for _, l := range lists {
+		scopes = append(scopes, searchScope{l.Label, itoa(l.ID), &l, func(i store.Item) bool { return in(l, i) }})
+	}
+	return scopes
+}
+
 // searchPage shows what matches q, in everything or only in a source, Saved or a list. Only
 // choosing all of Hacker News sends q anywhere.
 func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
@@ -147,8 +184,8 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	typed := []rune(strings.TrimSpace(query.Get("q")))
-	q, in := string(typed[:min(len(typed), maxQuery)]), query.Get("in")
+	q, words := typedQuery(r)
+	in := query.Get("in")
 	lists, err := s.lists(r.Context())
 	if err != nil {
 		fail(w, err)
@@ -156,7 +193,6 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var found []store.Item
 	var filed map[store.Filing]bool
-	words := strings.Fields(fold(q))
 	if len(words) > 0 {
 		if found, filed, err = s.search(r.Context(), words, lists); err != nil {
 			fail(w, err)
@@ -180,24 +216,14 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches), Path: path})
 	}
-	sources := scope(nil, "Everything", "", "", func(store.Item) bool { return true })
-	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Feeds", "feed"}} {
-		// Karakeep's other entries came from no feed.
-		sources = scope(sources, each[0], "", each[1], func(i store.Item) bool { return i.Source == each[1] && (i.ID != 0 || each[1] != "feed") })
-	}
-	if s.registry.Has(integration.Karakeep) {
-		sources = scope(sources, "Saved", "", "saved", func(i store.Item) bool {
-			return i.Bookmarked != 0 || i.Shelf() == "karakeep" && filed[store.Filing{List: 0, URL: i.URL}] || slices.ContainsFunc(lists, func(l store.List) bool {
-				return l.Service == "karakeep" && l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
-			})
-		})
-	}
-	var holders []place
-	for _, l := range lists {
-		if len(l.Above) > 1 && itoa(l.ID) != in {
-			continue
+	var sources, holders []place
+	for _, each := range s.scopes(lists, filed) {
+		switch {
+		case each.list == nil:
+			sources = scope(sources, each.label, "", each.name, each.holds)
+		case len(each.list.Above) == 1 || each.name == in:
+			holders = scope(holders, each.label, each.list.Name(), each.name, each.holds)
 		}
-		holders = scope(holders, l.Label, l.Name(), itoa(l.ID), func(i store.Item) bool { return i.Shelf() == l.Service && filed[store.Filing{List: l.ID, URL: i.URL}] })
 	}
 	if !known {
 		fail(w, sql.ErrNoRows)

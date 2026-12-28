@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -23,25 +24,37 @@ type shownPoint struct {
 // whole, on Hacker News and Reddit. One older than the two days shown there is left out.
 func (s *server) showBriefing(r *http.Request, v view, last time.Time) (*shownBriefing, error) {
 	today := store.Midnight(time.Now())
-	assistant, ok := integration.Find[integration.Assistant](s.registry, integration.AI)
-	if !ok || !v.Scored() || v.Period != "" || v.Sub != "" || !last.Equal(today) || r.URL.Query().Get("from") != "" {
+	if !v.Scored() || v.Period != "" || v.Sub != "" || !last.Equal(today) || r.URL.Query().Get("from") != "" {
 		return nil, nil
 	}
-	preferences, err := s.store.Preferences(r.Context())
+	shown, err := s.briefing(r.Context(), today.AddDate(0, 0, -1), v.Unread)
+	if shown != nil {
+		shown.Folded = folded(r, "briefing")
+	}
+	return shown, err
+}
+
+// briefing is the last one made, or nil when it is off, from before a time or has no points to show.
+func (s *server) briefing(ctx context.Context, since time.Time, unread bool) (*shownBriefing, error) {
+	assistant, ok := integration.Find[integration.Assistant](s.registry, integration.AI)
+	if !ok {
+		return nil, nil
+	}
+	preferences, err := s.store.Preferences(ctx)
 	if err != nil || !preferences.Briefing {
 		return nil, err
 	}
-	b, err := assistant.Briefing(r.Context())
-	if err != nil || b.At.Before(today.AddDate(0, 0, -1)) {
+	b, err := assistant.Briefing(ctx)
+	if err != nil || b.At.Before(since) {
 		return nil, err
 	}
-	shown := &shownBriefing{At: b.At, Folded: folded(r, "briefing")}
+	shown := &shownBriefing{At: b.At}
 	for _, p := range b.Points {
-		i, err := s.store.Item(r.Context(), p.ID)
+		i, err := s.store.Item(ctx, p.ID)
 		if err != nil {
 			return nil, err
 		}
-		if !v.Unread || !i.Read {
+		if !unread || !i.Read {
 			shown.Points = append(shown.Points, shownPoint{story{i}, p.Text})
 		}
 	}
