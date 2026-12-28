@@ -26,29 +26,40 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "d
 func (a *app) handler() http.Handler {
 	a.pages = template.Must(pages.Clone()).Funcs(template.FuncMap{"karakeep": func() bool { return a.karakeep != nil }})
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", a.today)
+	mux.HandleFunc("GET /{$}", a.today(view{Source: "hn"}))
+	mux.HandleFunc("GET /feeds", a.today(view{Source: "feed"}))
+	mux.HandleFunc("GET /front", a.today(view{Source: "hn"}))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
-	mux.HandleFunc("GET /item/{id}", a.discussion(false))
+	mux.HandleFunc("GET /item", a.discussion)
+	mux.HandleFunc("GET /item/{id}", a.discussion)
+	mux.HandleFunc("GET /later", a.today(view{Source: "later"}))
+	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", a.discussion)
+	mux.HandleFunc("GET /reddit", a.today(view{Source: "reddit"}))
+	mux.HandleFunc("GET /youtube", a.today(view{Source: "youtube"}))
+	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
+		mux.HandleFunc("GET /r/{sub}"+end, a.today(view{Source: "reddit"}))
+		mux.HandleFunc("GET /r/{sub}/new"+end, a.today(view{Source: "reddit", Sort: "new"}))
+		mux.HandleFunc("GET /r/{sub}/top"+end, a.today(view{Source: "reddit"}))
+	}
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
 	mux.HandleFunc("POST /item/{id}/read", a.mark(a.store.open))
 	mux.HandleFunc("POST /item/{id}/skip", a.mark(a.store.skip))
 	mux.HandleFunc("POST /item/{id}/unskip", a.mark(a.store.unskip))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
 	if a.karakeep != nil {
+		mux.HandleFunc("GET /bookmarked", a.today(view{Source: "bookmarked"}))
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
 		mux.HandleFunc("POST /item/{id}/move", a.moveItem)
 		mux.HandleFunc("POST /save", a.save)
 	}
 	if a.karakeep != nil || a.youtube != nil {
+		mux.HandleFunc("GET /lists/{id}", a.today(view{Source: "list"}))
 		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
 		mux.HandleFunc("POST /lists", a.createList)
 		mux.HandleFunc("POST /lists/{id}", a.editList)
 	}
 	mux.HandleFunc("GET /media/", a.redlib.serveMedia)
 	mux.HandleFunc("GET /search", a.searchPage)
-	if a.ai != nil {
-		mux.HandleFunc("GET /item/{id}/summary", a.discussion(true))
-	}
 	static := http.FileServerFS(files)
 	mux.Handle("GET /static/", static)
 	mux.HandleFunc("GET /static/"+font, func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +67,7 @@ func (a *app) handler() http.Handler {
 		static.ServeHTTP(w, r)
 	})
 	if a.youtube != nil {
+		mux.HandleFunc("GET /playlist", a.today(view{Source: "list"}))
 		mux.HandleFunc("POST /youtube/connect", a.youtube.connect)
 		mux.HandleFunc("GET /youtube/callback", a.youtube.callback)
 	}
@@ -79,7 +91,7 @@ func fail(w http.ResponseWriter, err error) {
 
 type view struct {
 	Day    string // The newest day shown, or today when empty.
-	List   string // The Karakeep list shown, which its filters keep.
+	List   *list  // The list shown, when Source is list.
 	Period string // "" for days, or one of the longer periods on Reddit
 	Sort   string // "" for the source's default, top, new on Reddit, or old or title for what is saved
 	Source string // A source, bookmarked, later or list
@@ -90,36 +102,87 @@ type view struct {
 
 const pageSize = 100
 
-// With is this view's address with one choice changed. Only the sidebar's links keep the day.
-func (v view) With(name, value string) string {
+// sorts are the orders the view's page offers, each with its label, starting with the default.
+func (v view) sorts() []string {
+	switch {
+	case v.Source == "bookmarked" || v.List != nil && v.List.Service == "karakeep":
+		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
+	case v.Source == "hn":
+		return []string{"Newest", "", "Most Points", "top"}
+	case v.Source == "reddit" && v.Sub != "":
+		return []string{"Most Points", "", "Newest", "new"}
+	case v.Source == "reddit":
+		return []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
+	}
+	return nil
+}
+
+// address is the view's page, at its source's own address where that has one. It leaves out the
+// choices the page doesn't have.
+func (v view) address() string {
+	if !slices.Contains(v.sorts(), v.Sort) {
+		v.Sort = ""
+	}
+	path := map[string]string{"bookmarked": "/bookmarked", "feed": "/feeds", "hn": "/", "later": "/later", "reddit": "/reddit", "youtube": "/youtube"}[v.Source]
+	switch {
+	case v.List != nil:
+		path = v.List.address()
+	case v.Source == "hn" && v.Day != "":
+		path = "/front"
+	case v.Sub != "" && v.Sort == "new":
+		path, v.Sort = "/r/"+url.PathEscape(v.Sub)+"/new", ""
+	case v.Sub != "" && v.Period != "":
+		path = "/r/" + url.PathEscape(v.Sub) + "/top"
+	case v.Sub != "":
+		path = "/r/" + url.PathEscape(v.Sub)
+	}
 	query := url.Values{}
 	set := func(name, value string) {
 		if value != "" {
 			query.Set(name, value)
 		}
 	}
-	if name != "source" || value == "reddit" {
-		set("period", v.Period)
-	}
+	set("day", v.Day)
 	set("sort", v.Sort)
-	if v.List != "" && name != "source" && name != "sub" {
-		set("list", v.List)
-	} else {
-		set("source", v.Source)
+	if v.Source == "reddit" {
+		set("t", v.Period)
 	}
-	if name == "source" || name == "sub" {
-		set("day", v.Day)
+	if v.Scored() {
+		set("top", v.Top)
 	}
-	if name != "source" {
-		set("sub", v.Sub)
-	}
-	set("top", v.Top)
 	if v.Unread {
 		set("unread", "1")
 	}
-	query.Del(name)
-	set(name, value)
-	return "/?" + query.Encode()
+	if len(query) == 0 {
+		return path
+	}
+	return path + "?" + query.Encode()
+}
+
+// With is this view's address with one choice changed. Only the sidebar's links keep the day.
+func (v view) With(name, value string) string {
+	switch name {
+	case "source":
+		v.List, v.Source, v.Sub = nil, value, ""
+		return v.address()
+	case "sub":
+		v.List, v.Source, v.Sub = nil, "reddit", value
+		return v.address()
+	}
+	v.Day = ""
+	switch name {
+	case "day":
+		v.Day = value
+	case "period":
+		v.Period = value
+	case "sort":
+		v.Sort = value
+	case "top":
+		v.Top = value
+	case "unread":
+		v.Unread = value != ""
+	}
+	return v.address()
 }
 
 // card is an item in a list, numbered within its day.
@@ -198,11 +261,9 @@ func (a *app) places(r *http.Request, v view, last time.Time, lists []place) ([]
 	if v.Sub != "" && !slices.ContainsFunc(names, current) {
 		names = append(names, v.Sub)
 	}
-	on := v
-	on.Source = "reddit"
 	var subreddits []place
 	for _, name := range names {
-		subreddits = append(subreddits, place{option: option{"r/" + name, on.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
+		subreddits = append(subreddits, place{option: option{"r/" + name, v.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
 	}
 	var places []place
 	for _, source := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
@@ -221,12 +282,13 @@ func (a *app) places(r *http.Request, v view, last time.Time, lists []place) ([]
 	return places, nil
 }
 
-// listPlaces are links to a service's lists, except nested ones, which their parents' pages cover.
-func listPlaces(lists []list, service string, current int64) []place {
+// listPlaces are links to a service's lists, in the view's order, except nested ones, which their
+// parents' pages cover.
+func listPlaces(lists []list, service string, v view) []place {
 	var places []place
 	for _, l := range lists {
 		if l.Service == service && len(l.Above) == 1 {
-			places = append(places, place{option: option{l.Label, "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count, Path: l.Name()})
+			places = append(places, place{option: option{l.Label, view{List: &l, Sort: v.Sort}.address(), v.List != nil && v.List.ID == l.ID}, Count: l.Count, Path: l.Name()})
 		}
 	}
 	return places
@@ -264,14 +326,25 @@ func midnight(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 }
 
-func (a *app) today(w http.ResponseWriter, r *http.Request) {
+// today shows the page a view names, with the rest of its choices from the address.
+func (a *app) today(v view) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { a.show(w, r, v) }
+}
+
+func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 	if chooseLayout(w, r) {
 		return
 	}
 	query := r.URL.Query()
-	v := view{query.Get("day"), "", query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
-	if v.Source != "reddit" {
-		v.Period, v.Sub = "", ""
+	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
+	if r.URL.Path != "/" {
+		v.Day = query.Get("day")
+	}
+	if v.Source == "reddit" {
+		v.Period = query.Get("t")
+	}
+	if v.Sub == "" {
+		v.Sort = query.Get("sort")
 	}
 	title := ""
 	periods := []string{"Day", ""}
@@ -301,52 +374,40 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	var shown *list
-	if id := query.Get("list"); id != "" {
-		n := slices.IndexFunc(lists, func(l list) bool { return itoa(l.ID) == id })
+	if v.Source == "list" {
+		n := slices.IndexFunc(lists, func(l list) bool {
+			if id := r.PathValue("id"); id != "" {
+				return itoa(l.ID) == id
+			}
+			return l.Service == "youtube" && l.Remote != "" && l.Remote == query.Get("list")
+		})
 		if n < 0 {
 			fail(w, sql.ErrNoRows)
 			return
 		}
-		shown, v.Source, v.Period, v.Sub = &lists[n], "list", "", ""
-	}
-	var current int64
-	service := map[string]string{"bookmarked": "karakeep", "youtube": "youtube"}[v.Source]
-	if shown != nil {
-		current, service = shown.ID, shown.Service
-	}
-	sorts := []string{"Newest", "", "Most Points", "top"}
-	if v.Source == "reddit" {
-		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
-		if v.Sub != "" {
-			sorts = []string{"Most Points", "", "Newest", "new"}
+		v.List = &lists[n]
+		// A playlist made here has YouTube's address only once it is there.
+		if r.PathValue("id") != "" && v.List.Service == "youtube" && v.List.Remote != "" {
+			http.Redirect(w, r, v.address(), http.StatusSeeOther)
+			return
 		}
 	}
-	if service == "karakeep" {
-		sorts = []string{"Newest", "", "Oldest", "old", "Title", "title"}
-		if shown != nil {
-			v.List = itoa(shown.ID)
-		}
-	}
-	if !slices.Contains(sorts, v.Sort) {
+	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	tabs := listPlaces(lists, "karakeep", current)
-	if v.Sort != "" {
-		for n := range tabs {
-			tabs[n].URL += "&sort=" + v.Sort
-		}
+	service := map[string]string{"bookmarked": "karakeep", "youtube": "youtube"}[v.Source]
+	if v.List != nil {
+		service = v.List.Service
 	}
-	playlists := listPlaces(lists, "youtube", current)
-	places, err := a.places(r, v, last, playlists)
+	places, err := a.places(r, v, last, listPlaces(lists, "youtube", v))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	var groups []group
 	older := ""
-	if shown != nil {
-		items, err := a.contents(r.Context(), *shown)
+	if v.List != nil {
+		items, err := a.contents(r.Context(), *v.List)
 		if err != nil {
 			fail(w, err)
 			return
@@ -354,7 +415,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		shownCards := cards(v.arrange(items), 1)
 		for n := range shownCards {
 			if shownCards[n].ID == 0 {
-				shownCards[n].List = shown.ID
+				shownCards[n].List = v.List.ID
 			}
 		}
 		groups = append(groups, group{Cards: shownCards})
@@ -365,7 +426,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		groups = append(groups, group{day: "Later", Cards: cards(items, 1)})
-	} else if v.Source == "bookmarked" && a.karakeep != nil {
+	} else if v.Source == "bookmarked" {
 		items, err := a.bookmarked(r.Context())
 		if err != nil {
 			fail(w, err)
@@ -404,8 +465,8 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	from = max(from, 0)
 	groups, further := page(groups, from)
 	moving := int64(0)
-	if service == "karakeep" {
-		moving = current
+	if v.List != nil && service == "karakeep" {
+		moving = v.List.ID
 	}
 	if err := a.file(r.Context(), groups, moving); err != nil {
 		fail(w, err)
@@ -414,12 +475,16 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	more := older
 	if further {
 		query.Set("from", strconv.Itoa(from+pageSize))
-		more = "/?" + query.Encode()
+		more = "?" + query.Encode()
 	}
 
 	var refused []string
-	if v.Source == "later" || shown != nil {
-		if refused, err = a.store.refused(r.Context(), current); err != nil {
+	if v.Source == "later" || v.List != nil {
+		held := int64(0) // Later's own playlist.
+		if v.List != nil {
+			held = v.List.ID
+		}
+		if refused, err = a.store.refused(r.Context(), held); err != nil {
 			fail(w, err)
 			return
 		}
@@ -442,25 +507,36 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Bookmarked": service == "karakeep",
 		"Briefing":   briefing,
 		"Connect":    connect,
-		"Empty":      a.empty(v, shown, connect, status),
+		"Empty":      a.empty(v, connect, status),
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && a.youtube != nil && a.youtube.connected(r.Context()),
 		"Groups":     groups,
 		"Layout":     layout(r),
 		"Later":      v.Source == "later",
-		"List":       shown,
-		"Lists":      tabs,
+		"List":       v.List,
+		"Lists":      listPlaces(lists, "karakeep", v),
 		"More":       more,
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
 		"Refused":    refused,
 		"Service":    service,
-		"Sorts":      v.options("sort", v.Sort, sorts...),
+		"Sorts":      v.options("sort", v.Sort, v.sorts()...),
 		"Status":     status,
-		"Title":      "Today",
+		"Title":      v.title(),
 		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":       v,
 	})
+}
+
+// title names the view's page in the browser's tabs.
+func (v view) title() string {
+	name := map[string]string{"bookmarked": "Bookmarked", "feed": "Feeds", "hn": "Hacker News", "later": "Later", "reddit": "Reddit", "youtube": "YouTube"}[v.Source]
+	if v.List != nil {
+		name = v.List.Name()
+	} else if v.Sub != "" {
+		name = "r/" + v.Sub
+	}
+	return name + " · Today"
 }
 
 // empty is what a page without any cards says instead.
@@ -469,7 +545,8 @@ type empty struct {
 	Read        string // The address showing read stories too, when those are hidden.
 }
 
-func (a *app) empty(v view, l *list, connect bool, status []sourceStatus) empty {
+func (a *app) empty(v view, connect bool, status []sourceStatus) empty {
+	l := v.List
 	switch {
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
@@ -598,66 +675,121 @@ func (v view) choose(items []item) []item {
 	return v.order(slices.DeleteFunc(ranked, func(i item) bool { return v.Unread && i.Read }))
 }
 
-// discussion shows an item's comments with any summary held, making one first when asked to.
-func (a *app) discussion(summarise bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if chooseLayout(w, r) {
-			return
+// discussed is the item whose comments an address is for, with the original thread's address when
+// that is in the same form.
+func (a *app) discussed(r *http.Request) (i item, original string, err error) {
+	id := r.PathValue("id")
+	var items []item
+	switch {
+	case r.PathValue("sub") != "":
+		original = a.redlib.public + r.URL.EscapedPath()
+		items, err = a.store.items(r.Context(), "source = 'reddit' AND external_id = ?", id)
+	case id != "":
+		items, err = a.store.items(r.Context(), "id = ?", id)
+		items = slices.DeleteFunc(items, func(i item) bool { return i.Page() != r.URL.Path })
+	default:
+		if id = threadID(hackerNewsThread + r.FormValue("id")); id != "" {
+			original = hackerNewsThread + id
+			items, err = a.store.items(r.Context(), "source = 'hn' AND external_id = ?", id)
 		}
-		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		i, err := a.store.item(r.Context(), id)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		var discussion thread
-		failed := false
-		if i.Discussed() {
-			if discussion, err = a.thread(r.Context(), i); err != nil {
-				log.Printf("Comments: %v", err)
-				failed = true
-			}
-		}
-		if err := a.store.open(r.Context(), id); err != nil {
-			fail(w, err)
-			return
-		}
-		summary := ""
-		summarisable := a.ai != nil && count(discussion.Replies) >= minComments
-		if summarisable {
-			summary, err = a.savedSummary(r.Context(), i, discussion)
-			if err == nil && summary == "" && summarise {
-				summary, err = a.summarise(r.Context(), i, discussion)
-			}
-			if err != nil {
-				log.Printf("Summary: %v", err)
-			}
-		}
-		summaryFailed := err != nil
-		lists, err := a.lists(r.Context())
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		shown := []group{{Cards: cards([]item{i}, 1)}}
-		if err := a.file(r.Context(), shown, 0); err != nil {
-			fail(w, err)
-			return
-		}
-		places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		a.render(w, "item.gohtml", map[string]any{
-			"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable,
-			"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
-		})
 	}
+	if err == nil && len(items) == 0 {
+		err = sql.ErrNoRows
+	}
+	return append(items, item{})[0], original, err
 }
 
-// Discussed is whether the item's comments can be shown here.
-func (i item) Discussed() bool { return i.Source == "hn" || i.Source == "reddit" }
+// discussion shows an item's comments with any summary held, making one first when asked to.
+func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
+	if chooseLayout(w, r) {
+		return
+	}
+	i, original, err := a.discussed(r)
+	if errors.Is(err, sql.ErrNoRows) && original != "" {
+		a.missing(w, r, original)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var discussion thread
+	failed := false
+	if discussion, err = a.thread(r.Context(), i); err != nil {
+		log.Printf("Comments: %v", err)
+		failed = true
+	}
+	if err := a.store.open(r.Context(), i.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	query := r.URL.Query()
+	summary := ""
+	summarisable := a.ai != nil && count(discussion.Replies) >= minComments
+	if summarisable {
+		summary, err = a.savedSummary(r.Context(), i, discussion)
+		if err == nil && summary == "" && query.Get("summary") == "1" {
+			summary, err = a.summarise(r.Context(), i, discussion)
+		}
+		if err != nil {
+			log.Printf("Summary: %v", err)
+		}
+	}
+	summaryFailed := err != nil
+	query.Set("summary", "1")
+	lists, err := a.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	shown := []group{{Cards: cards([]item{i}, 1)}}
+	if err := a.file(r.Context(), shown, 0); err != nil {
+		fail(w, err)
+		return
+	}
+	places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a.render(w, "item.gohtml", map[string]any{
+		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout(r), "Other": otherLayout(r), "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
+		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Title,
+	})
+}
+
+// missing is the page for a thread that isn't held here.
+func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
+	lists, err := a.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	places, err := a.places(r, view{}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	a.render(w, "missing.gohtml", map[string]any{"Layout": layout(r), "Original": original, "Other": otherLayout(r), "Places": places, "Title": "Not Found · Today"})
+}
+
+// Page is where the item's comments are shown here, at Hacker News's or Reddit's own address where
+// they have one. It is "" when they can't be.
+func (i item) Page() string {
+	if i.Source == "hn" {
+		return "/item?id=" + url.QueryEscape(i.ExternalID)
+	} else if i.Source != "reddit" {
+		return ""
+	}
+	if link, err := url.Parse(i.DiscussionURL); err == nil {
+		if parts := strings.Split(link.Path, "/"); len(parts) > 4 && parts[1] == "r" && parts[3] == "comments" && parts[4] == i.ExternalID {
+			return link.EscapedPath()
+		}
+	}
+	return "/item/" + itoa(i.ID) // Posts on a profile, for one.
+}
 
 // change sets one of an item's columns to the posted value.
 func (a *app) change(column string, values map[string]any) http.HandlerFunc {

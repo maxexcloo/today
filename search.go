@@ -31,7 +31,7 @@ func (i item) Origin() string {
 	name, in := i.Section, i.Source
 	switch {
 	case i.Source == "reddit" && name != "":
-		return view{Source: "reddit"}.With("sub", name)
+		return view{Source: "reddit", Sub: name}.address()
 	case i.Source == "hn" && i.ID != 0:
 		name = domain(i.URL)
 	case i.Source == "link" || i.Source == "feed" && i.ID == 0:
@@ -337,9 +337,9 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	more := ""
 	if further {
 		query.Set("from", strconv.Itoa(from+pageSize))
-		more = "/search?" + query.Encode()
+		more = "?" + query.Encode()
 	}
-	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", 0))
+	places, err := a.places(r, view{Source: "search"}, midnight(time.Now()), listPlaces(lists, "youtube", view{}))
 	if err != nil {
 		fail(w, err)
 		return
@@ -351,6 +351,6 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, "search.gohtml", map[string]any{
 		"Everywhere": option{"All of Hacker News", "/search?" + url.Values{"in": {allHackerNews}, "q": {q}}.Encode(), in == allHackerNews},
 		"Groups":     groups, "Holders": holders, "In": in, "Layout": layout(r), "Limit": maxQuery, "More": more, "Other": otherLayout(r),
-		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title,
+		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title + " · Today",
 	})
 }

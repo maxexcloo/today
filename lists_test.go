@@ -302,12 +302,8 @@ func TestListsKeepWhatWasPutThereElsewhere(t *testing.T) {
 	if l.youtube.entries["other"] == "" || !slices.Equal(l.karakeep.lists["mine"], []string{"other"}) || len(l.karakeep.bookmarks) != 2 {
 		t.Errorf("got %v and %v", l.youtube.entries, l.karakeep.lists)
 	}
-	lists, err := l.app.store.lists(t.Context(), "title = 'mine' AND service = 'youtube'")
-	if err != nil {
-		t.Fatal(err)
-	}
 	response := httptest.NewRecorder()
-	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?list="+itoa(lists[0].ID), nil))
+	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/playlist?list=mine", nil))
 	if page := response.Body.String(); strings.Count(page, "<article") != 1 || !strings.Contains(page, `value="https://www.youtube.com/watch?v=another">Remove`) {
 		t.Errorf("got %s", page)
 	}

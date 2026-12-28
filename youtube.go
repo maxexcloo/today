@@ -87,7 +87,7 @@ func (y *youtube) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	y.sync()
-	http.Redirect(w, r, "/?source=youtube", http.StatusSeeOther)
+	http.Redirect(w, r, "/youtube", http.StatusSeeOther)
 }
 
 func (a *app) syncYouTube(ctx context.Context) {

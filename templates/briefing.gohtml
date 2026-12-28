@@ -3,7 +3,7 @@
   <summary>Daily Briefing <small>{{ago .At}}</small></summary>
   <ul>
     {{range .Points}}
-      <li data-id="{{.ID}}" {{if .Read}}class="read"{{end}}><a class="title" href="{{if .Discussed}}/item/{{.ID}}{{else}}{{.URL}}{{end}}" title="{{.Title}}" target="_blank" rel="noopener noreferrer">{{.Text}} <small>{{template "origin" .}}</small></a></li>
+      <li data-id="{{.ID}}" {{if .Read}}class="read"{{end}}><a class="title" href="{{or .Page .URL}}" title="{{.Title}}" target="_blank" rel="noopener noreferrer">{{.Text}} <small>{{template "origin" .}}</small></a></li>
     {{end}}
   </ul>
 </details>

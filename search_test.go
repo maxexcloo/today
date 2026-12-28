@@ -122,7 +122,7 @@ func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
 		item
 		want string
 	}{
-		{item{Source: "reddit", Section: "Made_Up", URL: "https://b.example/1"}, "/?source=reddit&sub=Made_Up"},
+		{item{Source: "reddit", Section: "Made_Up", URL: "https://b.example/1"}, "/r/Made_Up"},
 		{item{Source: "hn", URL: "https://www.news.example/2"}, "/search?in=hn&q=news.example"},
 		{item{Source: "youtube", Section: `İnk & Co’s "50%_C++" #1`, URL: "https://www.youtube.com/watch?v=3"}, "/search?in=youtube&q=%C4%B0nk+%26+Co%E2%80%99s+%2250%25_C%2B%2B%22+%231"},
 		{item{Source: "feed", Section: "A Feed <of> Things", URL: "https://b.example/4"}, "/search?in=feed&q=A+Feed+%3Cof%3E+Things"},

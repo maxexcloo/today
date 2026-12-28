@@ -144,14 +144,14 @@ func TestSavedIsSorted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, place := range []string{"source=bookmarked", "list=" + itoa(mine[0].ID)} {
+	for _, place := range []string{"/bookmarked", "/lists/" + itoa(mine[0].ID)} {
 		for sort, want := range map[string][]string{
 			"":      {"apple", "Cherry", "banana"},
 			"old":   {"banana", "Cherry", "apple"},
 			"title": {"apple", "banana", "Cherry"},
 		} {
 			response := httptest.NewRecorder()
-			l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+place+"&sort="+sort, nil))
+			l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, place+"?sort="+sort, nil))
 			var got []string
 			for _, found := range cardTitle.FindAllStringSubmatch(response.Body.String(), -1) {
 				got = append(got, found[1])

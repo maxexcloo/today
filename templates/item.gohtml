@@ -18,7 +18,7 @@
   {{else}}
     {{if .Summarisable}}
       <div class="summary" aria-live="polite">
-        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="/item/{{.Item.ID}}/summary">Try Again</a></p>{{else}}<p><a href="/item/{{.Item.ID}}/summary" data-fetch>Summarise the Comments</a></p>{{end}}
+        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="{{.Summarise}}">Try Again</a></p>{{else}}<p><a href="{{.Summarise}}" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
     {{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}

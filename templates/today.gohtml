@@ -4,7 +4,7 @@
   {{if or .Bookmarked .Creates}}
     <div class="tools row">
       {{if and .Bookmarked .Lists}}
-        <nav class="choices" aria-label="Lists"><a href="/?source=bookmarked{{with .View.Sort}}&amp;sort={{.}}{{end}}" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</nav>
+        <nav class="choices" aria-label="Lists"><a href="/bookmarked{{with .View.Sort}}?sort={{.}}{{end}}" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</nav>
       {{end}}
       {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{end}}
       {{if and .Bookmarked .Groups}}{{template "choices" .Sorts}}{{end}}
@@ -112,4 +112,4 @@
 <div popover id="save" class="popup"><form class="field" method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" required autofocus /><button>Save</button></form></div>
 {{end}}
 
-{{define "comments"}}{{if .Discussed}}<a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}
+{{define "comments"}}{{if .Page}}<a class="comments" href="{{.Page}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}
