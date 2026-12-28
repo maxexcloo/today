@@ -31,10 +31,10 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item/{id}", a.discussion(false))
 	mux.HandleFunc("POST /item/{id}/rating", a.change("rating", map[string]any{"-1": -1, "0": 0, "1": 1}))
-	mux.HandleFunc("POST /item/{id}/read", a.open)
+	mux.HandleFunc("POST /item/{id}/read", a.mark(a.store.open))
+	mux.HandleFunc("POST /item/{id}/skip", a.mark(a.store.skip))
+	mux.HandleFunc("POST /item/{id}/unskip", a.mark(a.store.unskip))
 	mux.HandleFunc("POST /item/{id}/watch", a.change("watch", map[string]any{"": "", "later": "later", "watched": "watched"}))
-	mux.HandleFunc("POST /skip", a.skip)
-	mux.HandleFunc("POST /unskip", a.unskip)
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
 		mux.HandleFunc("POST /item/{id}/move", a.moveItem)
@@ -245,7 +245,6 @@ func chooseLayout(w http.ResponseWriter, r *http.Request) bool {
 // otherLayout is this page's address in the other view.
 func otherLayout(r *http.Request) string {
 	query := r.URL.Query()
-	query.Del("skipped")
 	query.Set("view", map[string]string{"cards": "list", "list": "cards"}[layout(r)])
 	return "?" + query.Encode()
 }
@@ -390,7 +389,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	query.Del("skipped")
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
 	groups, further := page(groups, from)
@@ -409,11 +407,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	}
 
 	briefing, err := a.showBriefing(r, v, last)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	skim, err := a.skim(r, groups)
 	if err != nil {
 		fail(w, err)
 		return
@@ -443,7 +436,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Periods":    v.options("period", v.Period, periods...),
 		"Places":     places,
 		"Service":    service,
-		"Skim":       skim,
 		"Sorts":      v.options("sort", v.Sort, sorts...),
 		"Status":     status,
 		"Title":      "Today",

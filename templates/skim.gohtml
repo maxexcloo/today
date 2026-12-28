@@ -1,9 +1,0 @@
-{{define "above"}}<button class="above" form="above" name="to" value="{{.ID}}" aria-label="Mark Above as Read" title="Mark Above as Read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m1 14 3.5 3.5L10 11M18.5 19V6M15 9.5 18.5 6 22 9.5" /></svg></button>{{end}}
-
-{{define "skim"}}
-<form id="above" method="post" action="/skip"><input type="hidden" name="ids" value="{{.IDs}}" /></form>
-<form id="undo" class="undo" method="post" action="/unskip" {{if not .Skipped}}hidden{{end}}>
-  <span role="status">{{if eq .Skipped 1}}1 Story{{else}}{{.Skipped}} Stories{{end}} Marked as Read</span>
-  <button name="batch" value="{{.Batch}}">Undo</button>
-</form>
-{{end}}

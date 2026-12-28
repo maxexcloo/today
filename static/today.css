@@ -285,10 +285,15 @@ main > h2:first-child {
   gap: 8px;
 }
 
-.choices {
+.choices,
+.field,
+.manage > button {
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
+}
+
+.choices {
   display: flex;
   overflow: hidden;
 }
@@ -302,7 +307,8 @@ main > h2:first-child {
   }
 }
 
-.choices a {
+.choices a,
+.manage > button {
   color: var(--muted);
   outline-offset: -3px;
   padding: 6px 11px;
@@ -320,40 +326,90 @@ main > h2:first-child {
   color: inherit;
 }
 
+/* A text field joined to its button, as tall as the filters. */
+.field {
+  display: flex;
+  font-size: 14px;
+}
+
+.field button,
+.field input {
+  outline-offset: -3px;
+  padding: 6px 11px;
+}
+
+.field button {
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.field input {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--text);
+  flex: 1;
+  font: inherit;
+  min-width: 0;
+}
+
+.field ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The lists give way to the rest. */
+.row {
+  flex-wrap: nowrap;
+}
+
+.row > div {
+  flex: none;
+}
+
+.row h1 {
+  align-self: center;
+  font-size: 18px;
+  margin: 0;
+}
+
+/* A nested list has no tab, so its name shows. */
+.row nav + h1 {
+  flex: none;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row nav:has([aria-current]) + h1 {
+  clip-path: inset(50%);
+  position: absolute;
+}
+
+.manage {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 @media (pointer: coarse), (max-width: 800px) {
-  .choices a {
+  .choices a,
+  .field button,
+  .manage > button {
     padding-bottom: 13px;
     padding-top: 13px;
+  }
+
+  /* Phones zoom in on smaller text being typed. */
+  .field input {
+    font-size: 16px;
   }
 }
 
 .search {
-  display: flex;
-  gap: 8px;
   margin-bottom: 8px;
-}
-
-.search button,
-.search input {
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--text);
-  min-height: 44px;
-  padding: 0 12px;
-}
-
-/* Phones zoom in on smaller text being typed. */
-.search input {
-  background: var(--high);
-  flex: 1;
-  font: inherit;
-  font-size: 16px;
-  min-width: 0;
-}
-
-.search button {
-  font-weight: 600;
 }
 
 .results {
@@ -387,6 +443,7 @@ main > h2:first-child {
 }
 
 .briefing + .empty,
+.tools + article,
 .tools + .empty {
   margin-top: 14px;
 }
@@ -571,16 +628,24 @@ main > h2:first-child {
   color: #ffffff;
 }
 
-.menu {
+.menu,
+.popup {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 5px;
   box-shadow: 0 6px 24px #00000055;
   color: var(--text);
+  padding: 6px;
+}
+
+.menu {
   max-height: min(420px, 70vh);
   overflow: auto;
-  padding: 6px;
   width: min(300px, 100vw - 24px);
+}
+
+.popup {
+  width: min(420px, 100vw - 24px);
 }
 
 .menu button {
@@ -617,79 +682,17 @@ main > h2:first-child {
 /* Elsewhere, and in browsers that can't do this, the menu is in the middle of the screen. */
 @media (min-width: 801px) {
   @supports (position-area: bottom span-right) {
-    .menu {
+    .menu,
+    .popup {
       margin: 4px 0;
       position-area: bottom span-right;
       position-try-fallbacks: flip-block;
     }
+
+    .popup {
+      position-area: bottom span-left;
+    }
   }
-}
-
-.manage,
-.manage form {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* Opening one leaves the others in line. */
-.manage {
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-
-.manage + .tools {
-  margin-bottom: 8px;
-}
-
-.tools + .manage {
-  margin-top: 8px;
-}
-
-.tools + .manage:has(h1) {
-  margin-top: 14px;
-}
-
-.manage h1 {
-  font-size: 18px;
-  margin: 0;
-}
-
-.manage button,
-.manage input,
-.manage summary {
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  list-style: none;
-  padding: 2px 8px;
-}
-
-.manage input {
-  background: var(--high);
-  color: var(--text);
-  cursor: text;
-  flex: 1;
-  font-weight: 400;
-  min-width: 0;
-}
-
-.manage details {
-  min-width: 0;
-}
-
-.manage summary {
-  width: fit-content;
-}
-
-.manage form {
-  margin-top: 6px;
 }
 
 /* Bookmark becomes Bookmarked. */
@@ -875,6 +878,11 @@ pre {
 
   .choices {
     flex: none;
+  }
+
+  .choices,
+  .field,
+  .manage {
     font-size: 13px;
   }
 
@@ -940,20 +948,6 @@ pre {
     min-height: 44px;
   }
 
-  .manage button,
-  .manage input,
-  .manage summary {
-    align-content: center;
-    font-size: 13px;
-    min-height: 44px;
-    padding: 0 12px;
-  }
-
-  /* Phones zoom in on smaller text being typed. */
-  .manage input {
-    font-size: 16px;
-  }
-
   /* Only the arrows fit beside a video's other buttons. */
   .buttons .votes span {
     clip-path: inset(50%);
@@ -1002,36 +996,6 @@ pre {
   .comment .comment {
     padding-left: 8px;
   }
-}
-
-/* Mark Above as Read sits beside a story's time, as its buttons already fill a phone. */
-.under,
-.line .details > span {
-  align-items: center;
-  display: flex;
-  gap: 5px;
-}
-
-.under .meta {
-  flex: 1;
-}
-
-.above {
-  color: var(--muted);
-  display: grid;
-  height: 24px;
-  margin: -4px 0;
-  place-items: center;
-  width: 28px;
-}
-
-.above:hover {
-  color: var(--text);
-}
-
-.above svg {
-  height: 17px;
-  width: 17px;
 }
 
 .undo {
@@ -1138,25 +1102,5 @@ main:has([data-swipe]) {
   .card:not([data-swipe]),
   .line:not([data-swipe]) {
     transition: translate 0.15s;
-  }
-}
-
-@media (max-width: 800px) {
-  .line .above,
-  .under .above {
-    height: 44px;
-    margin: -13px 0;
-    padding: 0;
-    width: 44px;
-  }
-
-  .line .above {
-    margin-left: auto;
-  }
-
-  /* Reaches over the gap beside it, leaving more room for the time. */
-  .under .above {
-    margin-left: -10px;
-    margin-right: -14px;
   }
 }

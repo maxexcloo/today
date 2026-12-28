@@ -1,6 +1,6 @@
 {{template "head" .}}
 <main>
-  <form class="search" action="/search" role="search">
+  <form class="search field" action="/search" role="search">
     <input type="search" name="q" value="{{.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .Query}}autofocus{{end}} />
     {{with .In}}<input type="hidden" name="in" value="{{.}}" />{{end}}
     <button>Search</button>
@@ -22,6 +22,6 @@
     </div>
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
-  {{template "skim" .Skim}}
+  {{template "undo"}}
 </main>
 {{template "foot"}}

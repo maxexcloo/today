@@ -60,6 +60,8 @@
 
 {{define "place"}}<a href="{{.URL}}" {{with .Path}}title="{{.}}"{{end}} {{if .Current}}aria-current="page"{{end}}>{{.Label}} <small>{{.Count}}</small></a>{{end}}
 
+{{define "undo"}}<div id="undo" class="undo" hidden><span role="status"></span><button type="button">Undo</button></div>{{end}}
+
 {{define "votes"}}
 <form class="votes" method="post" action="/item/{{.ID}}/rating">
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">▲ <span>Like</span></button>

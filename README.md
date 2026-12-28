@@ -11,10 +11,8 @@ person to host themselves.
 - **Cards or List:** cards like Redlib's, or lines like Hacker News, remembered on each device.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
-- **Mark Above as Read:** the button beside a story's time marks it and everything above it on
-  the page, which can be undone.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
-  bookmark it, or left to mark it as read.
+  bookmark it, or left to mark it as read, which can be undone.
 - **Subreddits:** each has its own page, listed with its unread posts, busiest first.
 - **Comments:** Hacker News and Reddit threads, on a page of their own.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
