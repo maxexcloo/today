@@ -9,7 +9,7 @@
   <script src="/static/today.js" defer></script>
   <script src="/static/skim.js" defer></script>
 </head>
-<body class="{{.Layout}}">
+<body class="{{with .Look}}{{.Chosen.view}} zoom-{{.Chosen.zoom}} {{.Chosen.width}} {{.Chosen.theme}} {{.Accent}}{{end}}">
 {{template "icons"}}
 <header>
   <a class="home" href="/">Today.</a>
@@ -20,8 +20,8 @@
   </nav>
   <div class="round">
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
-    <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" .Layout}}</button>
-    <nav popover id="views" class="menu views" aria-label="View">{{range .Layouts}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{template "icon" .Name}}{{.Label}}</a>{{end}}</nav>
+    <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" "settings"}}</button>
+    {{template "views" .Look}}
     {{if and .View (not (or .Bookmarked .Later .List))}}
       {{if .View.Unread}}
         <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read">{{template "icon" "eye"}}</a>
@@ -50,6 +50,25 @@
     {{end}}
   </nav>
 </details>{{end}}
+
+{{/* The settings of this source's pages, then those of every page. */}}
+{{define "views"}}
+<nav popover id="views" class="popup views" aria-label="View">
+  {{range .Rows}}
+    <div class="setting {{if .Each}}each{{end}}" role="group" aria-label="{{capital .Name}}">
+      <span aria-hidden="true">{{capital .Name}}</span>
+      {{if eq .Name "zoom"}}
+        <div class="choices"><a {{with .Less}}href="{{.}}"{{else}}role="link" aria-disabled="true"{{end}} aria-label="Zoom Out" title="Zoom Out">{{template "icon" "minus"}}</a><output>{{$.Chosen.zoom}}%</output><a {{with .More}}href="{{.}}"{{else}}role="link" aria-disabled="true"{{end}} aria-label="Zoom In" title="Zoom In">{{template "icon" "plus"}}</a></div>
+      {{else if eq .Name "colour"}}
+        <div class="swatches">{{range .Options}}<a href="{{.URL}}" aria-label="{{capital .Label}}" title="{{capital .Label}}" {{if .Current}}aria-current="true"{{end}}>{{if eq .Label "automatic"}}<span class="{{if eq $.Chosen.view "list"}}orange{{else}}red{{end}}">A</span>{{else}}<span class="{{.Label}}"></span>{{end}}</a>{{end}}</div>
+      {{else}}
+        {{$icons := eq .Name "view"}}
+        <div class="choices">{{range .Options}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{if $icons}}{{template "icon" .Label}}{{end}}{{capital .Label}}</a>{{end}}</div>
+      {{end}}
+    </div>
+  {{end}}
+</nav>
+{{end}}
 
 {{define "foot"}}</div>
 </body>

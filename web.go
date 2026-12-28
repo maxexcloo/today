@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -22,7 +23,7 @@ const font = "inter-4.1.woff2"
 //go:embed static templates
 var files embed.FS
 
-var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "domain": domain, "karakeep": func() bool { return false }, "local": local, "plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands}).ParseFS(files, "templates/*.gohtml"))
+var pages = template.Must(template.New("").Funcs(template.FuncMap{"ago": ago, "capital": capital, "domain": domain, "karakeep": func() bool { return false }, "local": local, "plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands}).ParseFS(files, "templates/*.gohtml"))
 
 func (a *app) handler() http.Handler {
 	a.pages = template.Must(pages.Clone()).Funcs(template.FuncMap{"karakeep": func() bool { return a.karakeep != nil }})
@@ -311,13 +312,24 @@ func listPlaces(lists []list, service string, v view) []place {
 	return places
 }
 
-// layout is a way to show a page, which also names its icon.
-type layout struct {
-	option
-	Name string
+// setting is something the reader can choose about how pages look, kept in a cookie and shown as a
+// row of the View menu.
+type setting struct {
+	Name    string
+	Values  []string
+	Default string
+	Each    bool // Whether each group of pages keeps its own.
 }
 
-// group is the pages that share a choice of layout.
+var settings = []setting{
+	{"view", []string{"cards", "list", "thumbnails"}, "cards", true},
+	{"zoom", []string{"75", "100", "125", "150"}, "100", true},
+	{"width", []string{"fixed", "full"}, "fixed", false},
+	{"theme", []string{"automatic", "light", "dark"}, "automatic", false},
+	{"colour", []string{"automatic", "red", "orange", "green", "blue", "purple"}, "automatic", false},
+}
+
+// group is the pages that share a view and zoom.
 func (v view) group() string {
 	switch {
 	case v.service() == "youtube":
@@ -328,43 +340,77 @@ func (v view) group() string {
 	return "saved"
 }
 
-// chooseLayout is how to show the view's page, as chosen for its group on this device or else as its
-// source's own site does, and the menu of every way it can be. Only a page of stories can be a grid.
-// A choice in the address is remembered, then done is true as it goes back to the same page.
-func chooseLayout(w http.ResponseWriter, r *http.Request, v view, grid bool) (name string, menu []layout, done bool) {
-	group := v.group()
-	name = map[string]string{"hn": "list", "youtube": "thumbnails"}[group]
-	if name == "" || name == "thumbnails" && !grid {
-		name = "cards"
+// look is how a page is shown.
+type look struct {
+	Chosen map[string]string // The value of each setting.
+	Rows   []row
+}
+
+type row struct {
+	setting
+	Options    []option
+	Less, More string // The addresses of the values beside the current one, or "" at either end.
+}
+
+// Accent is the colour shown, which follows the view unless one is chosen.
+func (l look) Accent() string {
+	if chosen := l.Chosen["colour"]; chosen != "automatic" {
+		return chosen
 	}
-	labels := []string{"Cards", "List"}
-	if grid {
-		labels = append(labels, "Thumbnails")
+	if l.Chosen["view"] == "list" {
+		return "orange"
 	}
-	chosen := ""
-	if cookie, err := r.Cookie("view-" + group); err == nil {
-		chosen = cookie.Value
+	return "red"
+}
+
+// chooseLook is how to show the view's page, as chosen on this device or else as its source's own
+// site does, and the menu to change it. Without names the settings and values that would do nothing
+// there. A choice in the address is remembered, then done is true as it goes back to the same page.
+func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...string) (l look, done bool) {
+	l.Chosen = map[string]string{}
+	asked, query := r.URL.Query(), r.URL.Query()
+	for _, s := range settings {
+		query.Del(s.Name)
 	}
-	query := r.URL.Query()
-	asked := query.Get("view")
-	for _, label := range labels {
-		each := strings.ToLower(label)
-		query.Set("view", each)
-		menu = append(menu, layout{option{Label: label, URL: "?" + query.Encode()}, each})
-		if each == chosen {
-			name = each
+	for _, s := range settings {
+		l.Chosen[s.Name] = s.Default
+		if slices.Contains(without, s.Name) {
+			continue
 		}
-		done = done || each == asked
+		s.Values = slices.DeleteFunc(slices.Clone(s.Values), func(value string) bool { return slices.Contains(without, value) })
+		name := s.Name
+		if s.Each {
+			name += "-" + v.group()
+		}
+		if own := map[string]string{"view-hn": "list", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
+			l.Chosen[s.Name] = own
+		}
+		if cookie, err := r.Cookie(name); err == nil && slices.Contains(s.Values, cookie.Value) {
+			l.Chosen[s.Name] = cookie.Value
+		}
+		if value := asked.Get(s.Name); slices.Contains(s.Values, value) {
+			http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			done = true
+		}
+		each := row{setting: s}
+		for _, value := range s.Values {
+			link := maps.Clone(query)
+			link.Set(s.Name, value)
+			each.Options = append(each.Options, option{value, "?" + link.Encode(), value == l.Chosen[s.Name]})
+		}
+		current := slices.Index(s.Values, l.Chosen[s.Name])
+		if current > 0 {
+			each.Less = each.Options[current-1].URL
+		}
+		if current < len(s.Values)-1 {
+			each.More = each.Options[current+1].URL
+		}
+		l.Rows = append(l.Rows, each)
 	}
 	if done {
-		http.SetCookie(w, &http.Cookie{Name: "view-" + group, Value: asked, Path: "/", MaxAge: 365 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		query.Del("view")
 		http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
 	}
-	for n := range menu {
-		menu[n].Current = menu[n].Name == name
-	}
-	return name, menu, done
+	return l, done
 }
 
 func midnight(t time.Time) time.Time {
@@ -445,7 +491,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 	}
-	layout, layouts, done := chooseLayout(w, r, v, true)
+	look, done := chooseLook(w, r, v)
 	if done {
 		return
 	}
@@ -576,10 +622,9 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Creates":    service == "karakeep" && a.karakeep != nil || service == "youtube" && connected,
 		"Everything": view{Source: map[string]string{"karakeep": "bookmarked", "youtube": "later"}[service], Sort: v.Sort}.address(),
 		"Groups":     groups,
-		"Layout":     layout,
-		"Layouts":    layouts,
 		"Later":      service == "youtube",
 		"List":       v.List,
+		"Look":       look,
 		"Managed":    managed,
 		"More":       more,
 		"Periods":    v.options("period", v.Period, periods...),
@@ -821,7 +866,7 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 	if i.Thread() != "" {
 		at.Source = "hn"
 	}
-	layout, layouts, done := chooseLayout(w, r, at, false)
+	look, done := chooseLook(w, r, at, "thumbnails")
 	if done {
 		return
 	}
@@ -860,7 +905,7 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "item.gohtml", map[string]any{
-		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Layout": layout, "Layouts": layouts, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
+		"Comments": max(i.Comments, count(discussion.Replies)), "Failed": failed, "Item": shown[0].Cards[0], "Look": look, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
 		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": i.Headline(),
 	})
 }
@@ -871,7 +916,7 @@ func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
 	if r.PathValue("sub") != "" {
 		at.Source = "reddit"
 	}
-	layout, layouts, done := chooseLayout(w, r, at, false)
+	look, done := chooseLook(w, r, at, "thumbnails", "zoom")
 	if done {
 		return
 	}
@@ -882,7 +927,7 @@ func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
-	a.render(w, "missing.gohtml", map[string]any{"Layout": layout, "Layouts": layouts, "Original": original, "Places": places, "Title": "Not Found · Today"})
+	a.render(w, "missing.gohtml", map[string]any{"Look": look, "Original": original, "Places": places, "Title": "Not Found · Today"})
 }
 
 // Page is where the item's comments are shown here, at Hacker News's or Reddit's own address where
@@ -1005,6 +1050,9 @@ func thousands(n int) string {
 	}
 	return digits
 }
+
+// capital is a setting's name or value as a label.
+func capital(word string) string { return strings.ToUpper(word[:1]) + word[1:] }
 
 func domain(address string) string {
 	link, err := url.Parse(address)

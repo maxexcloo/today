@@ -152,7 +152,7 @@ document.addEventListener("pointermove", (event) => {
   swipe.by = allowed ? by : 0;
   article.dataset.swipe = swipe.by ? (by > 0 ? "Bookmark" : "Mark as Read") : "";
   article.classList.toggle("ready", Math.abs(swipe.by) >= enough);
-  article.style.translate = `${Math.max(-120, Math.min(120, swipe.by))}px`;
+  article.style.setProperty("--by", `${Math.max(-120, Math.min(120, swipe.by))}px`);
 });
 
 function endSwipe(event) {
@@ -161,7 +161,6 @@ function endSwipe(event) {
   swipe = null;
   delete article.dataset.swipe;
   article.classList.remove("ready");
-  article.style.translate = "";
   if (event.type === "pointercancel" || Math.abs(by) < enough) return;
   if (by > 0) bookmark.click();
   else skip(article);

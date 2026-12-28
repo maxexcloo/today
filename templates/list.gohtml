@@ -1,7 +1,7 @@
 {{template "head" .}}
 <main>
   <section class="card empty">
-    {{with .Failed}}<p class="on" role="alert">{{.}}</p>{{end}}
+    {{with .Failed}}<p class="error" role="alert">{{.}}</p>{{end}}
     {{with .List}}
       {{if $.Deleting}}
         {{template "deletion" .}}
