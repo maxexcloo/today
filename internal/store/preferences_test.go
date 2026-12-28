@@ -61,3 +61,32 @@ func TestPreferences(t *testing.T) {
 		t.Errorf("kept %s, %v", value, err)
 	}
 }
+
+func TestPreferredEntities(t *testing.T) {
+	l := apptest.New(t)
+	l.Choose(" weather.home ", []string{"calendar.personal", " ", "calendar.holidays", "calendar.personal"}, []string{"todo.reminders"})
+	saved, err := l.Store.Preferences(t.Context())
+	if err != nil || saved.WeatherEntity != "weather.home" || !reflect.DeepEqual(saved.CalendarEntities, []string{"calendar.personal", "calendar.holidays"}) || !reflect.DeepEqual(saved.TodoEntities, []string{"todo.reminders"}) {
+		t.Errorf("got %+v, %v", saved, err)
+	}
+	for _, wrong := range []string{"home", "sensor.home", "weather.", "weather.home/../config", "weather.home?a=b", "weather.home\nweather.other", "Weather.Home", "weather.home.other", "weather.%2e"} {
+		p := saved
+		p.WeatherEntity = wrong
+		if err := l.Store.SavePreferences(t.Context(), p); !errors.Is(err, store.ErrWeather) {
+			t.Errorf("%q: got %v", wrong, err)
+		}
+	}
+	for want, change := range map[error]func(*store.Preferences){
+		store.ErrCalendars: func(p *store.Preferences) { p.CalendarEntities = []string{"calendar.personal", "todo.reminders"} },
+		store.ErrTodos:     func(p *store.Preferences) { p.TodoEntities = []string{"calendar.personal"} },
+	} {
+		p := saved
+		change(&p)
+		if err := l.Store.SavePreferences(t.Context(), p); !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
+		}
+	}
+	if after, err := l.Store.Preferences(t.Context()); err != nil || !reflect.DeepEqual(after, saved) {
+		t.Errorf("got %+v, %v", after, err)
+	}
+}

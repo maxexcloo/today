@@ -10,6 +10,7 @@ import (
 	"github.com/maxexcloo/today/internal/integrations/ai"
 	"github.com/maxexcloo/today/internal/integrations/bookorbit"
 	"github.com/maxexcloo/today/internal/integrations/hn"
+	"github.com/maxexcloo/today/internal/integrations/homeassistant"
 	"github.com/maxexcloo/today/internal/integrations/karakeep"
 	"github.com/maxexcloo/today/internal/integrations/miniflux"
 	"github.com/maxexcloo/today/internal/integrations/pocketcasts"
@@ -22,14 +23,15 @@ import (
 type All struct {
 	Registry *integration.Registry
 
-	AI          *ai.Service
-	BookOrbit   *bookorbit.Service
-	HackerNews  *hn.Service
-	Karakeep    *karakeep.Service
-	Miniflux    *miniflux.Service
-	PocketCasts *pocketcasts.Service
-	Reddit      *reddit.Service
-	YouTube     *youtube.Service
+	AI            *ai.Service
+	BookOrbit     *bookorbit.Service
+	HackerNews    *hn.Service
+	HomeAssistant *homeassistant.Service
+	Karakeep      *karakeep.Service
+	Miniflux      *miniflux.Service
+	PocketCasts   *pocketcasts.Service
+	Reddit        *reddit.Service
+	YouTube       *youtube.Service
 }
 
 // New makes every integration, whether it is set up or not. Nothing runs until the registry is started. The
@@ -37,14 +39,15 @@ type All struct {
 func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	r := &integration.Registry{}
 	a := &All{
-		Registry:    r,
-		AI:          ai.New(conf.OpenAI, st, r.Section),
-		BookOrbit:   bookorbit.New(conf.BookOrbit, client, st),
-		HackerNews:  hn.New(client, st),
-		Karakeep:    karakeep.New(conf.Karakeep, client, st),
-		Miniflux:    miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
-		PocketCasts: pocketcasts.New(st),
-		Reddit:      reddit.New(conf.Redlib, client, st),
+		Registry:      r,
+		AI:            ai.New(conf.OpenAI, st, r.Section),
+		BookOrbit:     bookorbit.New(conf.BookOrbit, client, st),
+		HackerNews:    hn.New(client, st),
+		HomeAssistant: homeassistant.New(conf.HomeAssistant, client, st),
+		Karakeep:      karakeep.New(conf.Karakeep, client, st),
+		Miniflux:      miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
+		PocketCasts:   pocketcasts.New(st),
+		Reddit:        reddit.New(conf.Redlib, client, st),
 	}
 	var feeds youtube.Feeds // Left nil without Miniflux, as subscriptions then have nowhere to go.
 	if conf.Miniflux.URL != "" {
@@ -55,6 +58,6 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	st.SendsLikes = conf.Google.ID != ""
 
 	// This is the sidebar's order: from A to Z by section, then by label.
-	r.Add(a.BookOrbit, a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI)
+	r.Add(a.BookOrbit, a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI, a.HomeAssistant)
 	return a
 }

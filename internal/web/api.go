@@ -183,17 +183,18 @@ func (s *server) briefingJSON(r *http.Request) (any, error) {
 	return s.overview(r.Context(), n)
 }
 
-// overview is a whole screen in one answer: the briefing, the best unread items of today and yesterday,
+// overview is a whole screen in one answer: the briefing, what the day holds, the best unread items of today and yesterday,
 // counts as in the sidebar, and how syncs are going.
 func (s *server) overview(ctx context.Context, limit int) (any, error) {
 	now := time.Now()
 	shown := struct {
-		GeneratedAt *time.Time      `json:"generated_at"`
-		Briefing    *briefingAnswer `json:"briefing"`
-		Top         []entry         `json:"top"`
-		Counts      counts          `json:"counts"`
-		Status      []statusAnswer  `json:"status"`
-	}{GeneratedAt: stamp(now), Status: []statusAnswer{}}
+		GeneratedAt *time.Time              `json:"generated_at"`
+		Briefing    *briefingAnswer         `json:"briefing"`
+		Day         *integration.DaySummary `json:"day,omitempty"`
+		Top         []entry                 `json:"top"`
+		Counts      counts                  `json:"counts"`
+		Status      []statusAnswer          `json:"status"`
+	}{GeneratedAt: stamp(now), Day: s.day(ctx), Status: []statusAnswer{}}
 
 	b, err := s.briefing(ctx, now.Add(-24*time.Hour), false)
 	if err != nil {

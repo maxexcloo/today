@@ -76,7 +76,7 @@ func (s *server) services(ctx context.Context) []service {
 // typed are the preferences as their form has them.
 type typed struct {
 	store.Preferences
-	Hours, Apart string
+	Hours, Apart, Calendars, Todos string
 }
 
 func typedFrom(p store.Preferences) typed {
@@ -84,7 +84,10 @@ func typedFrom(p store.Preferences) typed {
 	for _, hour := range p.BriefingHours {
 		hours = append(hours, strconv.Itoa(hour))
 	}
-	return typed{p, strings.Join(hours, ", "), strings.Join(p.KeptApart, "\n")}
+	return typed{
+		Preferences: p, Hours: strings.Join(hours, ", "), Apart: strings.Join(p.KeptApart, "\n"),
+		Calendars: strings.Join(p.CalendarEntities, "\n"), Todos: strings.Join(p.TodoEntities, "\n"),
+	}
 }
 
 func (s *server) settings(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +130,7 @@ func (s *server) showSettings(w http.ResponseWriter, r *http.Request, code int, 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	s.render(w, "settings.gohtml", map[string]any{
-		"AI": s.registry.Has(integration.AI), "Failed": failed, "Look": look, "Notice": s.notice(r.URL.Query()),
+		"AI": s.registry.Has(integration.AI), "Failed": failed, "Home": s.registry.Has(integration.HomeAssistant), "Look": look, "Notice": s.notice(r.URL.Query()),
 		"Places": places, "Preferences": p, "Services": s.services(r.Context()), "Title": "Settings · Today",
 	})
 }
@@ -185,10 +188,27 @@ func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 			p.BriefingHours = append(p.BriefingHours, hour)
 		}
 	}
+	home := s.registry.Has(integration.HomeAssistant)
+	if home { // As above.
+		p.WeatherEntity, p.Calendars, p.Todos = r.FormValue("weather"), r.FormValue("calendars"), r.FormValue("todos")
+		p.CalendarEntities, p.TodoEntities = strings.Split(p.Calendars, "\n"), strings.Split(p.Todos, "\n")
+	}
+	refuse := func(why string) {
+		s.showSettings(w, r, http.StatusBadRequest, p, "Preferences weren't saved. "+why)
+	}
 	err = s.store.SavePreferences(r.Context(), p.Preferences)
 	switch {
 	case errors.Is(err, store.ErrHours):
-		s.showSettings(w, r, http.StatusBadRequest, p, "Preferences weren't saved. Choose briefing hours from 0 to 23, such as 5, 11, 17.")
+		refuse("Choose briefing hours from 0 to 23, such as 5, 11, 17.")
+		return
+	case errors.Is(err, store.ErrWeather):
+		refuse("Weather Entity needs an entity ID such as weather.home.")
+		return
+	case errors.Is(err, store.ErrCalendars):
+		refuse("Calendar Entities needs an entity ID such as calendar.personal on each line.")
+		return
+	case errors.Is(err, store.ErrTodos):
+		refuse("Reminder Lists needs an entity ID such as todo.reminders on each line.")
 		return
 	case errors.Is(err, store.ErrOrder):
 		http.Error(w, "Bad request", http.StatusBadRequest)
@@ -204,6 +224,9 @@ func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 	// What was turned on or is now due needn't wait for the next hour.
 	if ai && fmt.Sprint(before.Ranking, before.Briefing, before.BriefingHours) != fmt.Sprint(after.Ranking, after.Briefing, after.BriefingHours) {
 		s.registry.SyncNow(integration.AI)
+	}
+	if home {
+		s.registry.SyncNow(integration.HomeAssistant)
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 type shownBriefing struct {
 	At     time.Time
+	Day    *integration.DaySummary // Nil when there is nothing in it.
 	Folded bool
 	Points []shownPoint
 }
@@ -28,10 +30,35 @@ func (s *server) showBriefing(r *http.Request, v view, last time.Time) (*shownBr
 		return nil, nil
 	}
 	shown, err := s.briefing(r.Context(), today.AddDate(0, 0, -1), v.Unread)
-	if shown != nil {
-		shown.Folded = folded(r, "briefing")
+	if err != nil {
+		return nil, err
 	}
-	return shown, err
+	day := s.day(r.Context())
+	if shown == nil && day != nil {
+		shown = &shownBriefing{At: day.At}
+	}
+	if shown != nil {
+		shown.Day, shown.Folded = day, folded(r, "briefing")
+	}
+	return shown, nil
+}
+
+// day is what the reader's day holds, or nil when that isn't known or is nothing. A failure is only logged, as
+// everything else can do without it.
+func (s *server) day(ctx context.Context) *integration.DaySummary {
+	home, ok := integration.Find[integration.DayContext](s.registry, integration.HomeAssistant)
+	if !ok {
+		return nil
+	}
+	day, err := home.Day(ctx)
+	if err != nil {
+		log.Printf("Day: %v", err)
+		return nil
+	}
+	if day.Empty() {
+		return nil
+	}
+	return &day
 }
 
 // briefing is the last one made, or nil when it is off, from before a time or has no points to show.

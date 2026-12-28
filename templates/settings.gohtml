@@ -45,6 +45,13 @@
         <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Heads Hacker News and Reddit with a few of the day's best. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
         <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
       {{end}}
+      {{if $.Home}}
+        <label><b>Weather Entity</b><small>From Home Assistant, such as weather.home. It heads the Daily Briefing with the events and reminders below, with or without AI.</small><span class="field"><input name="weather" value="{{.WeatherEntity}}" autocapitalize="none" autocomplete="off" maxlength="255" spellcheck="false" /></span></label>
+        <label><b>Calendar Entities</b><small>One on each line, such as calendar.personal. Today's events and public holidays are shown.</small><span class="field"><textarea name="calendars" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
+{{.Calendars}}</textarea></span></label>
+        <label><b>Reminder Lists</b><small>One on each line, such as todo.reminders. Only what is due today or overdue is shown.</small><span class="field"><textarea name="todos" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
+{{.Todos}}</textarea></span></label>
+      {{end}}
       <label><b>Default Subscription Sort</b><small>The sidebar's order on a device where you haven't chosen one.</small><span class="field"><select name="follows"><option value="liked" {{if eq .FollowsOrder "liked"}}selected{{end}}>Most Liked</option><option value="title" {{if eq .FollowsOrder "title"}}selected{{end}}>A–Z</option></select></span></label>
       <label><b>Playlists Kept Apart from Queue</b><small>One name on each line, such as Music. They stay in Queue's sidebar, but what is only in them stays out of the rest of Queue.</small><span class="field"><textarea name="apart" rows="3" maxlength="5000" autocomplete="off">
 {{.Apart}}</textarea></span></label>

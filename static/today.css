@@ -958,6 +958,26 @@ main > h2:first-child {
   height: 1.4em;
 }
 
+/* What the day holds, in a line or two. A dot stays with what is before it. */
+.day {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding: 0 12px 8px;
+}
+
+.day p {
+  margin: 0;
+}
+
+.day b {
+  color: var(--text);
+}
+
+.day p > :not(:last-child)::after {
+  content: "\a0·";
+}
+
 .briefing ul {
   list-style: none;
   margin: 0;

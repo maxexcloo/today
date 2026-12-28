@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -17,12 +18,21 @@ type Preferences struct {
 	BriefingHours []int    `json:"briefing_hours"` // When, in order. There is always one.
 	FollowsOrder  string   `json:"follows_order"`  // The sidebar's order on a device that hasn't chosen one: liked or title.
 	KeptApart     []string `json:"kept_apart"`     // The names of playlists whose entries only their own pages in Queue show.
+
+	// What of Home Assistant is in the Daily Briefing, by its entities' IDs.
+	WeatherEntity    string   `json:"weather_entity,omitempty"`
+	CalendarEntities []string `json:"calendar_entities,omitempty"`
+	TodoEntities     []string `json:"todo_entities,omitempty"`
 }
 
 // Preferences that can't be kept.
 var (
 	ErrHours = errors.New("a briefing's hours are from 0 to 23, with at least one")
 	ErrOrder = errors.New("the order of subscriptions is liked or title")
+
+	ErrWeather   = errors.New("a weather entity is such as weather.home")
+	ErrCalendars = errors.New("calendar entities are such as calendar.personal")
+	ErrTodos     = errors.New("reminder lists are such as todo.reminders")
 )
 
 const preferences = "preferences"
@@ -60,7 +70,25 @@ func (s *Store) SavePreferences(ctx context.Context, p Preferences) error {
 	return s.SetSetting(ctx, preferences, string(encoded))
 }
 
-// tidy sorts the hours and has each hour and playlist only once.
+// entityID is an entity's ID in Home Assistant. It is part of an address there, so nothing else is let through.
+var entityID = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+
+// entities are the IDs without blanks and repeats, and whether all are in a domain.
+func entities(domain string, ids []string) (kept []string, ok bool) {
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || slices.Contains(kept, id) {
+			continue
+		}
+		if !entityID.MatchString(id) || !strings.HasPrefix(id, domain+".") {
+			return nil, false
+		}
+		kept = append(kept, id)
+	}
+	return kept, true
+}
+
+// tidy sorts the hours and has each hour, playlist and entity only once.
 func (p Preferences) tidy() (Preferences, error) {
 	p.BriefingHours = slices.Compact(slices.Sorted(slices.Values(p.BriefingHours)))
 	if n := len(p.BriefingHours); n == 0 || p.BriefingHours[0] < 0 || p.BriefingHours[n-1] > 23 {
@@ -79,5 +107,16 @@ func (p Preferences) tidy() (Preferences, error) {
 		return cmp.Or(cmp.Compare(strings.ToLower(x), strings.ToLower(y)), cmp.Compare(x, y))
 	})
 	p.KeptApart = slices.CompactFunc(apart, strings.EqualFold)
+	weather, ok := entities("weather", []string{p.WeatherEntity})
+	if !ok {
+		return p, ErrWeather
+	}
+	p.WeatherEntity = strings.Join(weather, "")
+	if p.CalendarEntities, ok = entities("calendar", p.CalendarEntities); !ok {
+		return p, ErrCalendars
+	}
+	if p.TodoEntities, ok = entities("todo", p.TodoEntities); !ok {
+		return p, ErrTodos
+	}
 	return p, nil
 }
