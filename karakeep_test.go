@@ -103,7 +103,7 @@ func TestBookmarks(t *testing.T) {
 		handler := a.handler()
 		press := func(id, value string) {
 			t.Helper()
-			request := httptest.NewRequest(http.MethodPost, "/item/"+id+"/bookmark", strings.NewReader(url.Values{"value": {value}}.Encode()))
+			request := httptest.NewRequest(http.MethodPost, "/item/"+id+"/save", strings.NewReader(url.Values{"value": {value}}.Encode()))
 			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
@@ -124,12 +124,12 @@ func TestBookmarks(t *testing.T) {
 		fake, a, press, sync := setup(t)
 		press("1", "1")
 		sync(false)
-		if items, err := a.bookmarked(t.Context()); err != nil || len(items) != 1 || fake.bookmarks["new"] != link {
+		if items, err := a.saved(t.Context()); err != nil || len(items) != 1 || fake.bookmarks["new"] != link {
 			t.Errorf("got %v, %v and %v", items, err, fake.bookmarks)
 		}
 		press("1", "0")
 		sync(false)
-		if items, err := a.bookmarked(t.Context()); err != nil || len(items) != 0 || len(fake.bookmarks) != 0 {
+		if items, err := a.saved(t.Context()); err != nil || len(items) != 0 || len(fake.bookmarks) != 0 {
 			t.Errorf("got %v, %v and %v", items, err, fake.bookmarks)
 		}
 	})
@@ -174,7 +174,7 @@ func TestBookmarks(t *testing.T) {
 		if len(fake.bookmarks) != 1 {
 			t.Error("deleted while the other item needs it")
 		}
-		press("1", "0") // Bookmark is on for both, so this takes it off both.
+		press("1", "0") // Save is on for both, so this takes it off both.
 		sync(false)
 		if len(fake.bookmarks) != 0 {
 			t.Errorf("got %v", fake.bookmarks)
@@ -186,7 +186,7 @@ func TestBookmarks(t *testing.T) {
 		fake.down = true
 		press("1", "1")
 		sync(true)
-		if items, _ := a.bookmarked(t.Context()); len(items) != 1 {
+		if items, _ := a.saved(t.Context()); len(items) != 1 {
 			t.Error("the choice was lost")
 		}
 		press("1", "0")

@@ -23,9 +23,9 @@ func until(read time.Time, every time.Duration) time.Duration {
 	return every
 }
 
-// queue notes a press on item ?1 that a service is still to be sent. Until then, it wins over what
+// unsent notes a press on item ?1 that a service is still to be sent. Until then, it wins over what
 // the service says.
-func queue(kind, where string) string {
+func unsent(kind, where string) string {
 	return `INSERT OR REPLACE INTO unsent (item_id, kind) SELECT id, '` + kind + `' FROM items WHERE id = ?1 AND ` + where
 }
 
@@ -71,16 +71,16 @@ func (s *store) each(ctx context.Context, id int64, statements ...string) error 
 
 // press sets a column of an item to what the reader chose, for the services to be sent.
 func (a *app) press(ctx context.Context, id int64, column string, value any) error {
-	queued := []string{queue("later", "TRUE"), queue("star", "source = 'youtube'"), `DELETE FROM moves WHERE list_id = 0 AND url IN (SELECT url FROM items WHERE id = ?1)`}
+	statements := []string{unsent("later", "TRUE"), unsent("star", "source = 'youtube'"), `DELETE FROM moves WHERE list_id = 0 AND url IN (SELECT url FROM items WHERE id = ?1)`}
 	if column == "rating" {
-		queued = nil
+		statements = nil
 		if a.youtube != nil {
-			queued = []string{queue("like", "source = 'youtube'")}
+			statements = []string{unsent("like", "source = 'youtube'")}
 		}
 	}
 	if err := a.store.together(ctx, func(exec func(string, ...any) (int64, error)) error {
 		_, err := exec(`UPDATE items SET `+column+` = ? WHERE id = ?`, value, id)
-		for _, statement := range queued {
+		for _, statement := range statements {
 			if err == nil {
 				_, err = exec(statement, id)
 			}
@@ -100,7 +100,7 @@ func (a *app) press(ctx context.Context, id int64, column string, value any) err
 func (a *app) like(exec execute, id int64) error {
 	liked, err := exec(`UPDATE items SET rating = 1 WHERE id = ? AND rating != 1`, id)
 	if err == nil && liked > 0 && a.youtube != nil {
-		_, err = exec(queue("like", "source = 'youtube'"), id)
+		_, err = exec(unsent("like", "source = 'youtube'"), id)
 	}
 	return err
 }

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,9 +67,10 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/playlist?list=mine":              "mine · Today",
 		"/lists/90":                        "Unsent · Today",
 		"/feeds":                           "Feeds · Today",
-		"/bookmarked":                      "Bookmarked · Today",
-		"/later":                           "Later · Today",
-		"/later/playlist":                  "Later · Today",
+		"/saved":                           "Saved · Today",
+		"/queue":                           "Queue · Today",
+		"/queue/youtube":                   "YouTube Queue · Today",
+		"/queue/playlist":                  "Today Playlist · Today",
 		"/lists/90/delete":                 "Delete Unsent · Today",
 		"/lists/90/rename":                 "Rename Unsent · Today",
 		"/lists/" + karakeep + "?sort=old": "mine · Today",
@@ -83,7 +85,7 @@ func TestAddressesShowTheirPages(t *testing.T) {
 	for path, want := range map[string]string{
 		"/r/Example/comments/abc1":    "/r/Example/comments/abc1/",
 		"/lists/" + youtube:           "/playlist?list=mine",
-		"/playlist?list=behind-later": "/later/playlist",
+		"/playlist?list=behind-queue": "/queue/playlist",
 	} {
 		if code, location, _ := get(path); code < 300 || code >= 400 || location != want {
 			t.Errorf("%s: got %d to %q", path, code, location)
@@ -124,8 +126,9 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 		{view{Source: "list", List: playlist}.With("source", "reddit"), "/reddit"},
 		{view{List: playlist, Sort: "old"}.address(), "/playlist?list=PL_1&sort=old"},
 		{view{List: playlist, Sort: "new"}.address(), "/playlist?list=PL_1&sort=new"},
-		{view{Source: "later", Sort: "new"}.address(), "/later"},
-		{view{Source: "own", Sort: "new"}.address(), "/later/playlist"},
+		{view{Source: "queue", Sort: "new"}.address(), "/queue"},
+		{view{Source: "own", Sort: "new"}.address(), "/queue/playlist"},
+		{view{Source: "queue", Queued: "youtube", Sort: "old"}.address(), "/queue/youtube?sort=old"},
 		{view{List: &list{ID: 7, Service: "youtube"}}.address(), "/lists/7"},
 		{view{List: &list{ID: 8, Service: "karakeep"}, Sort: "old"}.address(), "/lists/8?sort=old"},
 	} {
@@ -171,7 +174,7 @@ func TestEveryIconIsDrawn(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/", "/reddit", "/youtube", "/feeds", "/bookmarked", "/later", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
+	for _, path := range []string{"/", "/reddit", "/youtube", "/feeds", "/saved", "/queue", "/queue/youtube", "/playlist?list=mine", "/item?id=1", "/search?q=a"} {
 		_, _, page := get(path)
 		for _, used := range regexp.MustCompile(`<use href="#([^"]*)"`).FindAllStringSubmatch(page, -1) {
 			if !strings.Contains(page, `<symbol id="`+used[1]+`"`) {
@@ -225,8 +228,8 @@ func shownView(page string) string {
 var (
 	pill    = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
 	marked  = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
-	sidebar = regexp.MustCompile(`(?s)<nav aria-label="Sources">.*?</nav>`)
-	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|reddit|youtube)"`)
+	sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue)">.*?</nav>`)
+	listed  = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|queue|reddit|youtube)"`)
 )
 
 func TestNewsAndMediaArePagesApart(t *testing.T) {
@@ -237,7 +240,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := l.app.handler()
-	const news, media, both = "hn feed reddit", "youtube", "Media youtube News hn feed reddit"
+	const news, media, both, queue = "hn feed reddit", "youtube", "Media youtube News hn feed reddit", "queue youtube"
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
 		"/front?day=2026-01-31":            {"News", news},
@@ -249,11 +252,12 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		"/item?id=7":                       {"News", news}, // A Saved Link
 		"/r/Example/comments/abc1/a_post/": {"News", news},
 		"/youtube":                         {"Media", media},
-		"/bookmarked":                      {"Bookmarked", both},
-		"/later":                           {"Later", both},
-		"/later/playlist":                  {"Later", both},
-		"/playlist?list=mine":              {"Later", both},
-		"/lists/90/rename":                 {"Later", both},
+		"/saved":                           {"Saved", both},
+		"/queue":                           {"Queue", queue},
+		"/queue/youtube":                   {"Queue", queue},
+		"/queue/playlist":                  {"Queue", queue},
+		"/playlist?list=mine":              {"Queue", queue},
+		"/lists/90/rename":                 {"Queue", queue},
 		"/search?q=story":                  {"", both},
 	} {
 		response := httptest.NewRecorder()
@@ -284,13 +288,14 @@ func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 		"/r/Example/comments/abc1/a_post/": "cards",
 		"/r/other/comments/zzz9/a_thread/": "cards", // Not Found
 		"/youtube":                         "thumbnails",
-		"/later":                           "thumbnails",
-		"/later/playlist":                  "thumbnails",
+		"/queue":                           "thumbnails",
+		"/queue/youtube":                   "thumbnails",
+		"/queue/playlist":                  "thumbnails",
 		"/playlist?list=mine":              "thumbnails",
 		"/lists/90":                        "thumbnails",
 		"/lists/90/rename":                 "cards",
 		"/feeds":                           "cards",
-		"/bookmarked":                      "cards",
+		"/saved":                           "cards",
 		karakeepList:                       "cards",
 		"/search?q=story":                  "cards",
 	} {
@@ -309,8 +314,8 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 	groups := map[string][]string{
 		"hn":      {"/", "/front?day=2026-01-31"},
 		"reddit":  {"/reddit?t=week", "/r/example"},
-		"youtube": {"/youtube", "/later", "/playlist?list=mine"},
-		"saved":   {"/feeds", "/bookmarked", karakeepList, "/search?q=story"},
+		"youtube": {"/youtube", "/queue", "/queue/youtube", "/playlist?list=mine"},
+		"saved":   {"/feeds", "/saved", karakeepList, "/search?q=story"},
 	}
 	for group, pages := range groups {
 		for _, chosen := range []string{"cards", "list", "thumbnails"} {
@@ -480,6 +485,71 @@ func TestZoomStopsAtItsEnds(t *testing.T) {
 			if !strings.Contains(page, link) {
 				t.Errorf("at %s%% there is no %s", zoom, link)
 			}
+		}
+	}
+}
+
+var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small>(\d+)</small></a>`)
+
+func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
+	l, _ := testAddresses(t)
+	l.watch("2", "later")
+	if err := l.app.store.save(t.Context(), item{Source: "youtube", ExternalID: "5", Title: "Another video", URL: videoURL("another"), At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	l.watch("5", "later")
+	unsent := itoa(l.list("Unsent").ID)
+	want := []string{"/queue Everything 2", "/queue/youtube YouTube 2", "/queue/playlist Today 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	handler := l.app.handler()
+	for path, current := range map[string]string{
+		"/queue":                        "Everything",
+		"/queue/youtube":                "YouTube",
+		"/queue/playlist":               "Today",
+		"/playlist?list=mine":           "mine",
+		"/lists/" + unsent:              "Unsent",
+		"/lists/" + unsent + "/delete":  "Unsent",
+		"/lists/" + unsent + "/rename":  "Unsent",
+		"/queue/youtube?sort=new":       "YouTube",
+		"/playlist?list=mine&sort=none": "mine",
+	} {
+		for _, state := range []string{"open", "folded"} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "queue-youtube", Value: state})
+			request.AddCookie(&http.Cookie{Name: "reddit", Value: "folded"})
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			page := response.Body.String()
+			side := sidebar.FindString(page)
+			list, after, _ := strings.Cut(side, "</details>")
+			var got []string
+			for _, link := range sideLink.FindAllStringSubmatch(list, -1) {
+				got = append(got, html.UnescapeString(link[1])+" "+link[3]+" "+link[4])
+				if (link[2] != "") != (link[3] == current) {
+					t.Errorf("%s: %s is marked wrongly", path, link[3])
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: got %q", path, got)
+			}
+			if strings.Contains(side, `data-fold="queue-youtube" open`) != (state == "open") {
+				t.Errorf("%s: isn't %s", path, state)
+			}
+			// A folded playlist still shows when it is the current one.
+			if under := current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small>") != under {
+				t.Errorf("%s: got %s after the list", path, after)
+			}
+			if strings.Contains(page, `aria-label="Playlists"><a`) {
+				t.Errorf("%s still has a row of playlists", path)
+			}
+		}
+	}
+}
+
+func TestOldAddressesAreGone(t *testing.T) {
+	_, get := testAddresses(t)
+	for _, path := range []string{"/bookmarked", "/later", "/later/playlist"} {
+		if code, _, _ := get(path); code != http.StatusNotFound {
+			t.Errorf("%s gave %d", path, code)
 		}
 	}
 }

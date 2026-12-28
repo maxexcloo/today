@@ -91,10 +91,10 @@ CREATE TABLE IF NOT EXISTS media (
   hls TEXT NOT NULL,
   mp4 TEXT NOT NULL
 ) STRICT;
--- Entries on their way to another list, where list 0 is Later's own playlist.
+-- Entries on their way to another list, where list 0 is the Today playlist behind Queue.
 CREATE TABLE IF NOT EXISTS moves (list_id INTEGER NOT NULL, url TEXT NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (list_id, url)) STRICT;
 CREATE TABLE IF NOT EXISTS nested (list_id INTEGER PRIMARY KEY, parent TEXT NOT NULL) STRICT;
--- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Later.
+-- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Queue.
 CREATE TABLE IF NOT EXISTS refusals (
   list_id INTEGER NOT NULL,
   url TEXT NOT NULL,
@@ -301,10 +301,10 @@ func bookmark(exec execute, id int64) error {
 	if err != nil || marked == 0 {
 		return err
 	}
-	if _, err := exec(queue("star", "source = 'feed'"), id); err != nil {
+	if _, err := exec(unsent("star", "source = 'feed'"), id); err != nil {
 		return err
 	}
-	_, err = exec(queue("bookmark", "TRUE"), id)
+	_, err = exec(unsent("bookmark", "TRUE"), id)
 	return err
 }
 
@@ -326,12 +326,12 @@ func (s *store) setSetting(ctx context.Context, name, value string) error {
 	return s.exec(ctx, `INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
 }
 
-// refuse keeps that YouTube wouldn't add a video to a list, or to Later's playlist for 0.
+// refuse keeps that YouTube wouldn't add a video to a list, or to the Today playlist for 0.
 func (s *store) refuse(ctx context.Context, list int64, url string, err error) error {
 	return s.exec(ctx, `INSERT OR REPLACE INTO refusals (list_id, url, is_full, at) VALUES (?, ?, ?, ?)`, list, url, errors.Is(err, errFull), time.Now().Unix())
 }
 
-// refused says which videos YouTube wouldn't add to a list: all those still in Later, or a
+// refused says which videos YouTube wouldn't add to a list: all those still in Queue, or a
 // playlist's of the last week.
 func (s *store) refused(ctx context.Context, list int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT is_full, GROUP_CONCAT(title, ', ') FROM refusals JOIN items USING (url)

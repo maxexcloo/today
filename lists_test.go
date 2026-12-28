@@ -158,7 +158,7 @@ func (y *testYouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(y.entries, r.FormValue("id"))
 		return
 	case r.URL.Path == "/playlists":
-		for _, id := range append([]string{"behind-later", "mine"}, y.others...) {
+		for _, id := range append([]string{"behind-queue", "mine"}, y.others...) {
 			size := 0
 			for entry := range y.entries {
 				if within(entry, id) {
@@ -213,7 +213,7 @@ func testLists(t *testing.T) listsTest {
 	if err := store.setSetting(t.Context(), "youtube-token", `{"access_token":"token"}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.setSetting(t.Context(), "youtube-playlist", "behind-later"); err != nil {
+	if err := store.setSetting(t.Context(), "youtube-playlist", "behind-queue"); err != nil {
 		t.Fatal(err)
 	}
 	return listsTest{t, &app{karakeep: newKarakeep(karakeepServer.Client(), "key", karakeepServer.URL), store: store, youtube: newYouTube("", "", "", store)}, k, y}
@@ -386,8 +386,8 @@ func TestListsThatCannotBeChanged(t *testing.T) {
 	if name := l.list("nested").Name(); name != "mine / nested" {
 		t.Errorf("got %q", name)
 	}
-	if lists, _ := l.app.store.lists(t.Context(), "title = 'behind-later'"); len(lists) != 0 {
-		t.Error("Later's playlist can be changed")
+	if lists, _ := l.app.store.lists(t.Context(), "title = 'behind-queue'"); len(lists) != 0 {
+		t.Error("the Today playlist can be changed")
 	}
 	response := httptest.NewRecorder()
 	l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -401,7 +401,7 @@ func TestBookmarkStaysWhileAListHoldsIt(t *testing.T) {
 	l.sync(false)
 	l.press("add")
 	l.sync(false)
-	if code := l.post("/item/1/bookmark", url.Values{"value": {"0"}}); code != http.StatusConflict {
+	if code := l.post("/item/1/save", url.Values{"value": {"0"}}); code != http.StatusConflict {
 		t.Errorf("got %d", code)
 	}
 	l.sync(false)
@@ -437,7 +437,7 @@ func TestListLabelsAndOrder(t *testing.T) {
 	}
 }
 
-func TestBookmarkedShowsWhatListsHold(t *testing.T) {
+func TestSavedShowsWhatListsHold(t *testing.T) {
 	l := testLists(t)
 	l.sync(false)
 	now := time.Now()
@@ -459,7 +459,7 @@ func TestBookmarkedShowsWhatListsHold(t *testing.T) {
 	fill("smart", away, story)
 	expect := func(want ...string) {
 		t.Helper()
-		items, err := l.app.bookmarked(t.Context())
+		items, err := l.app.saved(t.Context())
 		var titles []string
 		for _, i := range items {
 			titles = append(titles, i.Title)
@@ -469,14 +469,14 @@ func TestBookmarkedShowsWhatListsHold(t *testing.T) {
 		}
 	}
 	expect("Away", "A story", "Old")
-	l.post("/item/1/bookmark", url.Values{"value": {"1"}})
-	l.post("/item/2/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/1/save", url.Values{"value": {"1"}})
+	l.post("/item/2/save", url.Values{"value": {"1"}})
 	l.post("/item/0/lists", url.Values{"remove": {itoa(mine)}, "url": {old.URL}})
-	items, _ := l.app.bookmarked(t.Context())
+	items, _ := l.app.saved(t.Context())
 	if len(items) != 3 || items[2].Title != "Away" {
 		t.Errorf("got %+v", items)
 	}
-	l.post("/item/1/bookmark", url.Values{"value": {"0"}}) // A list holds it.
+	l.post("/item/1/save", url.Values{"value": {"0"}}) // A list holds it.
 	expect("A video", "A story", "Away")
 }
 
@@ -717,21 +717,21 @@ func TestMovingBetweenPlaylists(t *testing.T) {
 	}
 }
 
-func TestMovingFromLaterToAPlaylist(t *testing.T) {
+func TestMovingFromQueueToAPlaylist(t *testing.T) {
 	l, m := testSync(t)
 	l.youtube.holders = map[string]string{}
 	l.sync(false)
 	l.feeds(false)
 	l.tell("/item/2/watch", "later")
-	l.syncLater(false, 1)
+	l.syncQueue(false, 1)
 	round := func(changes int) {
 		t.Helper()
 		l.sync(false)
-		l.app.youtube.later.at = time.Time{}
-		if err := l.app.readLater(t.Context()); err != nil {
+		l.app.youtube.queue.at = time.Time{}
+		if err := l.app.readQueue(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		l.syncLater(false, changes)
+		l.syncQueue(false, changes)
 		l.feeds(false)
 	}
 	move := func() {
@@ -743,18 +743,18 @@ func TestMovingFromLaterToAPlaylist(t *testing.T) {
 	sent := m.changes
 	l.youtube.refuses = map[string]string{"video": "videoNotFound"}
 	move()
-	if page := l.page("/later/playlist"); strings.Contains(page, "<article") {
-		t.Error("still shown in Later's own playlist")
+	if page := l.page("/queue/playlist"); strings.Contains(page, "<article") {
+		t.Error("still shown in the Today playlist")
 	}
 	round(2)
-	if l.item(2).Watch != "later" || !m.entries[2].starred || m.changes != sent || !strings.Contains(l.page("/later/playlist"), "<article") {
-		t.Errorf("a refused video left Later: %+v", l.item(2))
+	if l.item(2).Watch != "later" || !m.entries[2].starred || m.changes != sent || !strings.Contains(l.page("/queue/playlist"), "<article") {
+		t.Errorf("a refused video left Queue: %+v", l.item(2))
 	}
 
-	// Pressing Later again meanwhile keeps it there.
+	// Pressing Queue again meanwhile keeps it there.
 	l.youtube.refuses = nil
 	move()
-	l.later("2", "later")
+	l.watch("2", "later")
 	round(3)
 	if l.item(2).Watch != "later" || len(l.youtube.entries) != 2 {
 		t.Errorf("got %+v and %v", l.item(2), l.youtube.entries)
@@ -770,7 +770,7 @@ func TestMovingFromLaterToAPlaylist(t *testing.T) {
 	if l.item(2).Watch != "" || len(l.youtube.entries) != 1 || m.entries[2].starred || m.changes != sent+1 {
 		t.Errorf("got %+v and %v after %d changes in Miniflux", l.item(2), l.youtube.holders, m.changes-sent)
 	}
-	if page := l.page("/later"); strings.Count(page, "<article") != 1 {
+	if page := l.page("/queue"); strings.Count(page, "<article") != 1 {
 		t.Errorf("got %s", page)
 	}
 }
@@ -780,12 +780,12 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 	l.karakeep.bookmarks["one"], l.karakeep.lists["mine"] = "https://example.com/one", []string{"one"}
 	l.youtube.entries["first"] = "elsewhere"
 	l.sync(false)
-	l.later("2", "later")
-	page := l.page("/later")
+	l.watch("2", "later")
+	page := l.page("/queue")
 	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 4 || strings.Contains(page, `>Move<`) {
 		t.Errorf("got %s", page)
 	}
-	l.page("/bookmarked")
+	l.page("/saved")
 	if n := l.count(`SELECT COUNT(*) FROM items`); n != 2 {
 		t.Errorf("showing them made %d items", n)
 	}
@@ -832,7 +832,7 @@ func TestPlaylistKeepsItsOrder(t *testing.T) {
 	expect("/playlist?list=mine", "middle", "newest", "oldest")
 	expect("/playlist?list=mine&sort=new", "newest", "middle", "oldest")
 	expect("/playlist?list=mine&sort=old", "oldest", "middle", "newest")
-	expect("/later", "newest", "middle", "oldest")
+	expect("/queue", "newest", "middle", "oldest")
 	l.post("/item/2/lists", url.Values{"add": {itoa(mine.ID)}})
 	expect("/playlist?list=mine", "A video", "middle", "newest", "oldest") // Just added.
 }

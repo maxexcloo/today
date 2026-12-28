@@ -78,7 +78,7 @@ func TestBriefing(t *testing.T) {
 	}
 	for path, want := range map[string]bool{
 		"/reddit": true, "/front?day=2026-01-31": false, "/?from=100": false, "/feeds": false,
-		"/reddit?t=week": false, "/r/one": false, "/later": false,
+		"/reddit?t=week": false, "/r/one": false, "/queue": false,
 	} {
 		if has(path) != want {
 			t.Errorf("%s: want the briefing %v", path, want)

@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	bookmarkOn     = `value="0" data-on="1" aria-pressed="true" title="Bookmark"`
-	bookmarkOff    = `value="1" data-on="1" aria-pressed="false" title="Bookmark"`
-	bookmarkPinned = `value="0" data-on="1" aria-pressed="true" title="Bookmarked, as a Karakeep List Holds It" aria-label="Bookmarked, as a Karakeep List Holds It" disabled`
+	bookmarkOn     = `value="0" data-on="1" aria-pressed="true" title="Save"`
+	bookmarkOff    = `value="1" data-on="1" aria-pressed="false" title="Save"`
+	bookmarkPinned = `value="0" data-on="1" aria-pressed="true" title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled`
 )
 
 // testKept has a feed entry as item 3, and Karakeep holding its link and item 1's, which weren't added here.
@@ -44,7 +44,7 @@ func (t listsTest) syncAll(wantError bool) {
 
 func (t listsTest) mark(value string) {
 	t.Helper()
-	if code := t.post("/item/1/bookmark", url.Values{"value": {value}}); code != http.StatusSeeOther {
+	if code := t.post("/item/1/save", url.Values{"value": {value}}); code != http.StatusSeeOther {
 		t.Fatalf("got %d", code)
 	}
 }
@@ -54,7 +54,7 @@ func (t listsTest) shows(want string) {
 	t.Helper()
 	for _, path := range []string{"/", "/item?id=1", "/search?q=story"} {
 		page := t.page(path)
-		if _, form, _ := strings.Cut(page, `action="/item/1/bookmark"`); !strings.Contains(strings.Split(form, "</form>")[0], want) {
+		if _, form, _ := strings.Cut(page, `action="/item/1/save"`); !strings.Contains(strings.Split(form, "</form>")[0], want) {
 			t.Errorf("%s: want %s, got %s", path, want, strings.Split(form, "</form>")[0])
 		}
 	}
@@ -86,10 +86,10 @@ func TestHeldBookmarkIsOnAndPressingItOffDeletesIt(t *testing.T) {
 	}
 	l.mark("0")
 	l.shows(bookmarkOff)
-	if page := l.page("/bookmarked"); strings.Contains(page, "https://example.com/story") || !strings.Contains(page, "https://example.com/entry") {
+	if page := l.page("/saved"); strings.Contains(page, "https://example.com/story") || !strings.Contains(page, "https://example.com/entry") {
 		t.Errorf("got %s", page)
 	}
-	if found := l.find("story", "bookmarked"); len(found) != 0 {
+	if found := l.find("story", "saved"); len(found) != 0 {
 		t.Errorf("search found %q", found)
 	}
 	l.holds("one", true)
@@ -99,12 +99,12 @@ func TestHeldBookmarkIsOnAndPressingItOffDeletesIt(t *testing.T) {
 	l.shows(bookmarkOff)
 }
 
-func TestHeldVideoIsOnInLater(t *testing.T) {
+func TestHeldVideoIsOnInQueue(t *testing.T) {
 	l, _ := testKept(t)
 	l.karakeep.bookmarks["video"] = videoURL("video")
 	l.syncAll(false)
-	l.later("2", "later")
-	if page := l.page("/later"); !strings.Contains(page, bookmarkOn) {
+	l.watch("2", "later")
+	if page := l.page("/queue"); !strings.Contains(page, bookmarkOn) {
 		t.Errorf("got %s", page)
 	}
 }
@@ -114,15 +114,15 @@ func TestEntryThatIsNoItemCanBeTakenOff(t *testing.T) {
 	l.karakeep.bookmarks["away"], l.karakeep.bookmarks["distant"] = "https://example.com/away", "https://example.com/distant"
 	l.syncAll(false)
 	// A story found on all of Hacker News isn't an item either.
-	for path, link := range map[string]string{"/bookmarked": "https://example.com/away", "/search?in=hn-all&q=distant": "https://example.com/distant"} {
+	for path, link := range map[string]string{"/saved": "https://example.com/away", "/search?in=hn-all&q=distant": "https://example.com/distant"} {
 		if page := l.page(path); !strings.Contains(page, `name="url" value="`+link+`"`) || !strings.Contains(page, bookmarkOn) {
 			t.Errorf("%s: got %s", path, page)
 		}
-		if code := l.post("/item/0/bookmark", url.Values{"source": {"hn"}, "url": {link}, "value": {"0"}}); code != http.StatusSeeOther {
+		if code := l.post("/item/0/save", url.Values{"source": {"hn"}, "url": {link}, "value": {"0"}}); code != http.StatusSeeOther {
 			t.Errorf("got %d", code)
 		}
 	}
-	if page := l.page("/bookmarked"); strings.Contains(page, "https://example.com/away") || strings.Contains(page, "https://example.com/distant") {
+	if page := l.page("/saved"); strings.Contains(page, "https://example.com/away") || strings.Contains(page, "https://example.com/distant") {
 		t.Errorf("got %s", page)
 	}
 	l.syncAll(false)
@@ -137,7 +137,7 @@ func TestBookmarkInAListCannotBeTakenOff(t *testing.T) {
 		l.karakeep.lists[title] = []string{"one"}
 		l.syncAll(false)
 		l.shows(bookmarkPinned)
-		if code := l.post("/item/1/bookmark", url.Values{"value": {"0"}}); code != http.StatusConflict {
+		if code := l.post("/item/1/save", url.Values{"value": {"0"}}); code != http.StatusConflict {
 			t.Errorf("got %d", code)
 		}
 		l.syncAll(false)
@@ -154,7 +154,7 @@ func TestSmartListDoesNotKeepABookmark(t *testing.T) {
 	l.shows(bookmarkOn)
 	l.mark("0")
 	l.shows(bookmarkOff)
-	if page := l.page("/bookmarked"); strings.Contains(page, "https://example.com/story") {
+	if page := l.page("/saved"); strings.Contains(page, "https://example.com/story") {
 		t.Errorf("got %s", page)
 	}
 	if err := l.app.syncBookmarks(t.Context()); err != nil {
@@ -212,16 +212,16 @@ func TestUnstarringKeepsABookmarkNotAddedHere(t *testing.T) {
 	}
 	star(true)
 	star(false)
-	// Nor once Bookmark was pressed off and on again.
-	l.tell("/item/3/bookmark", "0")
-	l.tell("/item/3/bookmark", "1")
+	// Nor once Save was pressed off and on again.
+	l.tell("/item/3/save", "0")
+	l.tell("/item/3/save", "1")
 	l.syncAll(false)
 	star(false)
 	// Nor when a star comes while a press off waits.
-	l.tell("/item/3/bookmark", "0")
+	l.tell("/item/3/save", "0")
 	star(true)
 	star(false)
-	l.tell("/item/3/bookmark", "0")
+	l.tell("/item/3/save", "0")
 	l.syncAll(false)
 	l.holds("entry", false)
 }
@@ -249,7 +249,7 @@ func TestPressingOnAgainCancelsTheDeletion(t *testing.T) {
 	l.karakeep.broken = nil
 	l.do(`INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at) SELECT 'link', 'same', title, url, '', '', 0, 0, '', at FROM items WHERE id = 1`)
 	l.mark("0")
-	l.post("/item/4/bookmark", url.Values{"value": {"1"}})
+	l.post("/item/4/save", url.Values{"value": {"1"}})
 	l.syncAll(false)
 	l.holds("one", true)
 	l.shows(bookmarkOn)
@@ -272,7 +272,7 @@ func TestSimilarAddressIsNeverDeleted(t *testing.T) {
 	l.syncAll(false)
 	l.holds("one", true)
 	l.shows(bookmarkOff)
-	if page := l.page("/bookmarked"); !strings.Contains(page, "https://example.com/story/") {
+	if page := l.page("/saved"); !strings.Contains(page, "https://example.com/story/") {
 		t.Errorf("got %s", page)
 	}
 }

@@ -335,7 +335,12 @@ svg {
   gap: 8px;
   justify-content: space-between;
   outline-offset: -2px;
+  overflow-wrap: anywhere;
   padding: 6px 10px;
+}
+
+.side small {
+  flex: none;
 }
 
 .side > summary {
@@ -594,10 +599,12 @@ main > h2:first-child {
   white-space: nowrap;
 }
 
-/* A nested list has no tab, so its name shows. */
+/* A nested list has no tab, so its name shows. A playlist's is in the sidebar. */
+.side:has([aria-current]) + main .row h1,
 .tools:has([aria-current]) + .row h1 {
   clip-path: inset(50%);
   position: absolute;
+  width: 1px;
 }
 
 .manage {
@@ -1252,8 +1259,8 @@ main > h2:first-child {
   }
 }
 
-/* Bookmark becomes Bookmarked. */
-[aria-pressed="false"] .ed {
+/* Save becomes Saved. */
+[aria-pressed="false"] .past {
   display: none;
 }
 
@@ -1653,7 +1660,7 @@ pre {
   }
 
   /* Filled in already, so the shorter word leaves room for a video's other links. */
-  .details .ed {
+  .details .past {
     display: none;
   }
 
@@ -1805,7 +1812,7 @@ main:has([data-swipe]) {
   width: calc(110px / var(--zoom));
 }
 
-[data-swipe="Bookmark"]::after {
+[data-swipe="Save"]::after {
   left: auto;
   right: 100%;
 }

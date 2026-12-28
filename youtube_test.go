@@ -18,15 +18,15 @@ func (t listsTest) page(path string) string {
 	return response.Body.String()
 }
 
-func (t listsTest) later(id, value string) {
+func (t listsTest) watch(id, value string) {
 	t.Helper()
 	if code := t.post("/item/"+id+"/watch", url.Values{"value": {value}}); code != http.StatusSeeOther {
 		t.Fatalf("got %d", code)
 	}
 }
 
-// syncLater syncs Later's playlist and checks how many changes were asked of YouTube in all.
-func (t listsTest) syncLater(wantError bool, changes int) {
+// syncQueue syncs the Today playlist and checks how many changes were asked of YouTube in all.
+func (t listsTest) syncQueue(wantError bool, changes int) {
 	t.Helper()
 	if err := t.app.syncPlaylist(t.Context()); (err != nil) != wantError {
 		t.Fatalf("got %v", err)
@@ -36,7 +36,7 @@ func (t listsTest) syncLater(wantError bool, changes int) {
 	}
 }
 
-func testLater(t *testing.T) listsTest {
+func testQueue(t *testing.T) listsTest {
 	l := testLists(t)
 	if err := l.app.store.save(t.Context(), item{Source: "youtube", ExternalID: "3", Title: "An older video", URL: "https://www.youtube.com/watch?v=older", At: time.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
@@ -44,63 +44,63 @@ func testLater(t *testing.T) listsTest {
 	return l
 }
 
-func TestLaterCarriesOnAfterARefusedVideo(t *testing.T) {
-	l := testLater(t)
+func TestQueueCarriesOnAfterARefusedVideo(t *testing.T) {
+	l := testQueue(t)
 	l.youtube.refuses = map[string]string{"video": "videoNotFound"}
-	l.later("2", "later")
-	l.later("3", "later")
-	l.syncLater(false, 2)
-	l.syncLater(false, 2)
+	l.watch("2", "later")
+	l.watch("3", "later")
+	l.syncQueue(false, 2)
+	l.syncQueue(false, 2)
 	if len(l.youtube.entries) != 1 {
 		t.Errorf("got %v", l.youtube.entries)
 	}
-	if page := l.page("/later"); !strings.Contains(page, "refused to add to the playlist: A video<") || strings.Count(page, "<article") != 2 {
+	if page := l.page("/queue"); !strings.Contains(page, "refused to add to the playlist: A video<") || strings.Count(page, "<article") != 2 {
 		t.Errorf("got %s", page)
 	}
 
 	l.youtube.refuses = nil
-	l.later("2", "")
-	l.syncLater(false, 2)
-	l.later("2", "later")
-	l.syncLater(false, 3)
-	if page := l.page("/later"); len(l.youtube.entries) != 2 || strings.Contains(page, "refused") {
+	l.watch("2", "")
+	l.syncQueue(false, 2)
+	l.watch("2", "later")
+	l.syncQueue(false, 3)
+	if page := l.page("/queue"); len(l.youtube.entries) != 2 || strings.Contains(page, "refused") {
 		t.Errorf("got %v and %s", l.youtube.entries, page)
 	}
 }
 
-func TestLaterFullPlaylist(t *testing.T) {
-	l := testLater(t)
-	l.later("3", "later")
-	l.syncLater(false, 1)
+func TestQueueFullPlaylist(t *testing.T) {
+	l := testQueue(t)
+	l.watch("3", "later")
+	l.syncQueue(false, 1)
 
 	// Taking one out makes room, so that goes first.
-	l.later("2", "later")
-	l.later("3", "watched")
-	l.syncLater(false, 3)
+	l.watch("2", "later")
+	l.watch("3", "watched")
+	l.syncQueue(false, 3)
 	if want := []string{"POST /playlistItems", "DELETE /playlistItems", "POST /playlistItems"}; !slices.Equal(l.youtube.changes, want) {
 		t.Errorf("asked YouTube for %v", l.youtube.changes)
 	}
 
 	l.youtube.full = true
-	l.later("3", "later")
-	l.syncLater(false, 4)
-	l.syncLater(false, 4)
-	if page := l.page("/later"); !strings.Contains(page, "playlist is full, so these were not added: An older video<") {
+	l.watch("3", "later")
+	l.syncQueue(false, 4)
+	l.syncQueue(false, 4)
+	if page := l.page("/queue"); !strings.Contains(page, "playlist is full, so these were not added: An older video<") {
 		t.Errorf("got %s", page)
 	}
 }
 
-func TestLaterWaitsForItsPlaylistAndTheAllowance(t *testing.T) {
-	l := testLater(t)
-	l.later("2", "later")
-	l.later("3", "later")
+func TestQueueWaitsForItsPlaylistAndTheAllowance(t *testing.T) {
+	l := testQueue(t)
+	l.watch("2", "later")
+	l.watch("3", "later")
 	l.youtube.spent = true
-	l.syncLater(true, 1)
+	l.syncQueue(true, 1)
 	l.youtube.spent, l.youtube.refuses = false, map[string]string{"video": "playlistNotFound"}
-	l.syncLater(true, 2)
+	l.syncQueue(true, 2)
 	l.youtube.refuses = nil
-	l.syncLater(false, 4)
-	if page := l.page("/later"); len(l.youtube.entries) != 2 || strings.Contains(page, "not added") || strings.Contains(page, "refused") {
+	l.syncQueue(false, 4)
+	if page := l.page("/queue"); len(l.youtube.entries) != 2 || strings.Contains(page, "not added") || strings.Contains(page, "refused") {
 		t.Errorf("got %v and %s", l.youtube.entries, page)
 	}
 }
@@ -191,7 +191,7 @@ func TestSubscriptionsRetryOnlyChannelsThatFailed(t *testing.T) {
 		}
 	}
 	sync(1, "busy", "gone", "works")
-	sync(1) // Pressing Later syncs at once, which is too soon.
+	sync(1) // Pressing Queue syncs at once, which is too soon.
 	s.tried = s.tried.Add(-retryEvery)
 	sync(1, "busy")
 	busy = false

@@ -38,8 +38,8 @@ func (k *karakeep) call(ctx context.Context, method, path string, body, into any
 	return json.Unmarshal(content, into)
 }
 
-// bookmark keeps the reader's choice, for syncKarakeep to carry out.
-func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
+// saveItem keeps whether the reader wants an item saved, for syncKarakeep to carry out.
+func (a *app) saveItem(w http.ResponseWriter, r *http.Request) {
 	value := r.FormValue("value")
 	if value != "0" && value != "1" {
 		http.Error(w, "Bad request", http.StatusBadRequest)
@@ -52,7 +52,7 @@ func (a *app) bookmark(w http.ResponseWriter, r *http.Request) {
 	}
 	held, already := kept[i.URL]
 	if value == "0" && held {
-		http.Error(w, "A Karakeep list holds this, so it stays bookmarked. Take it out of its lists first.", http.StatusConflict)
+		http.Error(w, "A Karakeep list holds this, so it stays saved. Take it out of its lists first.", http.StatusConflict)
 		return
 	}
 	if err == nil && value == "0" {
@@ -127,9 +127,9 @@ const (
 		UNION ALL SELECT 0, key, url, title, section, at FROM ` + stillKept + `)`
 )
 
-// bookmarked is everything bookmarked here or in Karakeep, each address once and the newest
+// saved is everything bookmarked here or in Karakeep, each address once and the newest
 // bookmark first. Entries that aren't items here have no ID.
-func (a *app) bookmarked(ctx context.Context) ([]item, error) {
+func (a *app) saved(ctx context.Context) ([]item, error) {
 	items, err := a.store.items(ctx, isBookmarked+` OR source != 'youtube' AND url IN
 		(SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep' UNION ALL SELECT url FROM `+stillKept+`)`)
 	if err != nil {
@@ -260,7 +260,7 @@ func (a *app) checkGone(ctx context.Context, i item) error {
 		if err != nil || removed == 0 {
 			return err
 		}
-		_, err = exec(queue("star", "source = 'feed' AND id NOT IN (SELECT item_id FROM bookmarks WHERE wanted = 1) AND "+isUnlikeStar), i.ID)
+		_, err = exec(unsent("star", "source = 'feed' AND id NOT IN (SELECT item_id FROM bookmarks WHERE wanted = 1) AND "+isUnlikeStar), i.ID)
 		return err
 	})
 }
@@ -319,7 +319,7 @@ func (a *app) addBookmark(ctx context.Context, i item) error {
 		created = EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = ?1 AND created = 1) WHERE item_id = ?2 AND created != 2`, held, i.ID)
 }
 
-// removeBookmark deletes an item's bookmark if it was created here or the reader pressed Bookmark off.
+// removeBookmark deletes an item's bookmark if it was created here or the reader pressed Save off.
 func (a *app) removeBookmark(ctx context.Context, i item) error {
 	var id string
 	var created int

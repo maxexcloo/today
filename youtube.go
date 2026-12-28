@@ -22,7 +22,7 @@ const (
 	channelFeed      = "https://www.youtube.com/feeds/videos.xml?channel_id="
 	likesPages       = 10 // Of 50 likes, the first time.
 	playlistTitle    = "Today"
-	playlistVideo    = "video:" // Starts the ID of an item that came from Later's playlist.
+	playlistVideo    = "video:" // Starts the ID of an item that came from the Today playlist.
 	retryEvery       = 30 * time.Minute
 	subscriptionsCat = "YouTube Subscriptions"
 )
@@ -34,12 +34,12 @@ type object map[string]any
 type youtube struct {
 	config *oauth2.Config
 	kick   chan struct{}
-	later  laterPlaylist
+	queue  queuePlaylist
 	store  *store
 }
 
-// laterPlaylist is what is known of the playlist behind Later.
-type laterPlaylist struct {
+// queuePlaylist is what is known of the Today playlist behind Queue.
+type queuePlaylist struct {
 	listed     bool // Whether it was among the playlists last time.
 	size, read int  // How many videos it has, and had when last read.
 	at         time.Time
@@ -107,7 +107,7 @@ func (a *app) syncYouTube(ctx context.Context) {
 	var subscribed subscriptions
 	for {
 		if a.youtube.connected(ctx) {
-			err := errors.Join(a.syncLists(ctx, "youtube", playlists{a}, &read), a.readLater(ctx), a.syncPlaylist(ctx), a.readLikes(ctx, &rated), a.sendLikes(ctx))
+			err := errors.Join(a.syncLists(ctx, "youtube", playlists{a}, &read), a.readQueue(ctx), a.syncPlaylist(ctx), a.readLikes(ctx, &rated), a.sendLikes(ctx))
 			if a.miniflux != nil {
 				err = errors.Join(err, a.syncSubscriptions(ctx, &subscribed))
 			}
@@ -161,9 +161,9 @@ func reason(err error) string {
 	return answer.Error.Errors[0].Reason
 }
 
-// syncPlaylist adds videos saved for later to the playlist and removes ones no longer saved.
+// syncPlaylist adds queued videos to the playlist and removes ones no longer queued.
 func (a *app) syncPlaylist(ctx context.Context) error {
-	// Pressing Later again tries a refused video again.
+	// Pressing Queue again tries a refused video again.
 	if err := a.store.exec(ctx, `DELETE FROM refusals WHERE list_id = 0 AND url NOT IN (SELECT url FROM items WHERE watch = 'later')`); err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 		var err error
 		if i.Watch == "later" {
 			if entry, err = (playlists{a}).add(ctx, playlist, i); errors.Is(err, errRefused) {
-				log.Printf("Later: %v", err)
+				log.Printf("Queue: %v", err)
 				if err := a.store.refuse(ctx, 0, i.URL, err); err != nil {
 					return err
 				}
@@ -226,21 +226,21 @@ func (a *app) syncPlaylist(ctx context.Context) error {
 	return nil
 }
 
-// readLater takes in what was added to Later's playlist or removed from it on YouTube, when its size
+// readQueue takes in what was added to the Today playlist or removed from it on YouTube, when its size
 // has changed or a day has passed. An item with no entry there was never sent, or was removed
 // from here, so only one whose entry has gone was removed on YouTube.
-func (a *app) readLater(ctx context.Context) error {
-	later := &a.youtube.later
+func (a *app) readQueue(ctx context.Context) error {
+	known := &a.youtube.queue
 	playlist, err := a.store.setting(ctx, "youtube-playlist")
-	if err != nil || playlist == "" || !later.listed {
+	if err != nil || playlist == "" || !known.listed {
 		return err
 	}
-	// Later was pressed again on a video that may have been removed there before that.
+	// Queue was pressed again on a video that may have been removed there before that.
 	var again bool
 	if err := a.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM unsent JOIN items ON id = item_id WHERE kind = 'later' AND watch = 'later' AND playlist_item_id != '')`).Scan(&again); err != nil {
 		return err
 	}
-	if !again && later.size == later.read && time.Since(later.at) < 24*time.Hour {
+	if !again && known.size == known.read && time.Since(known.at) < 24*time.Hour {
 		return nil
 	}
 	done, err := a.store.setting(ctx, "youtube-later-read")
@@ -251,13 +251,13 @@ func (a *app) readLater(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	size := later.size
+	size := known.size
 	entries, err := playlists{a}.entries(ctx, playlist)
 	if err != nil {
 		return err
 	}
 	if len(entries) == 0 && size > 0 {
-		return errors.New("kept Later as it is, as YouTube gave none of its playlist")
+		return errors.New("kept Queue as it is, as YouTube gave none of its playlist")
 	}
 	there, byURL, urls := map[string]bool{}, map[string]entry{}, []string{}
 	for _, e := range entries {
@@ -290,7 +290,7 @@ func (a *app) readLater(ctx context.Context) error {
 			return err
 		}
 		if len(still) > 0 {
-			return errors.New("kept Later as it is, as YouTube gave only part of its playlist")
+			return errors.New("kept Queue as it is, as YouTube gave only part of its playlist")
 		}
 	}
 	held := map[string]bool{}
@@ -340,7 +340,7 @@ func (a *app) readLater(ctx context.Context) error {
 			if err != nil || moved == 0 || watch == i.Watch || watch == "later" && done == "" {
 				return err
 			}
-			_, err = exec(queue("star", isUnlikeStar), i.ID)
+			_, err = exec(unsent("star", isUnlikeStar), i.ID)
 			return err
 		}); err != nil {
 			return err
@@ -349,22 +349,22 @@ func (a *app) readLater(ctx context.Context) error {
 	if waiting {
 		return nil // Read it again next time.
 	}
-	later.read, later.at = size, time.Now()
+	known.read, known.at = size, time.Now()
 	return errors.Join(a.store.exec(ctx, `DELETE FROM unsent WHERE kind = 'later' AND number <= ?`, latest), a.store.setSetting(ctx, "youtube-later-read", "1"))
 }
 
 func videoURL(id string) string { return "https://www.youtube.com/watch?v=" + id }
 
-// playlists are the reader's YouTube playlists, except the one behind Later. An entry's key is its
+// playlists are the reader's YouTube playlists, except the one behind Queue. An entry's key is its
 // ID in the playlist, which can hold a video twice.
 type playlists struct{ *app }
 
 func (p playlists) lists(ctx context.Context) ([]list, error) {
-	later, err := p.store.setting(ctx, "youtube-playlist")
+	own, err := p.store.setting(ctx, "youtube-playlist")
 	if err != nil {
 		return nil, err
 	}
-	p.youtube.later.listed = false
+	p.youtube.queue.listed = false
 	var lists []list
 	for page := ""; ; {
 		var found struct {
@@ -379,8 +379,8 @@ func (p playlists) lists(ctx context.Context) ([]list, error) {
 			return nil, err
 		}
 		for _, i := range found.Items {
-			if i.ID == later {
-				p.youtube.later.listed, p.youtube.later.size = true, i.ContentDetails.ItemCount
+			if i.ID == own {
+				p.youtube.queue.listed, p.youtube.queue.size = true, i.ContentDetails.ItemCount
 			} else {
 				lists = append(lists, list{Remote: i.ID, Title: i.Snippet.Title, Size: i.ContentDetails.ItemCount, Editable: true, Owned: true})
 			}

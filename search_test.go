@@ -92,7 +92,7 @@ func TestSearchIsNarrowedAndFindsListEntries(t *testing.T) {
 		{"away", "youtube", []string{"away-video"}},
 		{"away", "feed", nil},
 		{"away", itoa(mine), []string{"away"}},
-		{"a", "bookmarked", []string{"A story", "away"}},
+		{"a", "saved", []string{"A story", "away"}},
 		{"a", "hn", []string{"A story"}},
 	} {
 		got := lists.find(test.q, test.in)
@@ -124,7 +124,7 @@ func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
 		{item{Source: "hn", URL: "https://www.news.example/2"}, "/search?in=hn&q=news.example"},
 		{item{Source: "youtube", Section: `İnk & Co’s "50%_C++" #1`, URL: "https://www.youtube.com/watch?v=3"}, "/search?in=youtube&q=%C4%B0nk+%26+Co%E2%80%99s+%2250%25_C%2B%2B%22+%231"},
 		{item{Source: "feed", Section: "A Feed <of> Things", URL: "https://b.example/4"}, "/search?in=feed&q=A+Feed+%3Cof%3E+Things"},
-		{item{Source: "link", Section: "saved.example", URL: "https://saved.example/5"}, "/search?in=bookmarked&q=saved.example"},
+		{item{Source: "link", Section: "saved.example", URL: "https://saved.example/5"}, "/search?in=saved&q=saved.example"},
 		{item{Source: "youtube", URL: "https://www.youtube.com/watch?v=6"}, ""},
 	} {
 		test.ExternalID, test.Title, test.At = "from"+itoa(int64(n)), "Story", time.Now()
@@ -132,7 +132,7 @@ func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code := lists.post("/item/"+itoa(i.ID)+"/bookmark", url.Values{"value": {"1"}}); code != http.StatusSeeOther {
+		if code := lists.post("/item/"+itoa(i.ID)+"/save", url.Values{"value": {"1"}}); code != http.StatusSeeOther {
 			t.Fatalf("got %d", code)
 		}
 		if i.Origin() != test.want {

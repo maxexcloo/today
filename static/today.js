@@ -25,7 +25,7 @@ document.addEventListener("submit", async (event) => {
   }
   const on = button.getAttribute("aria-pressed") !== "true";
   show(button, on);
-  if (on && event.target.matches('[action$="/bookmark"]')) showLiked(event.target);
+  if (on && event.target.matches('[action$="/save"]')) showLiked(event.target);
 });
 
 // show turns a button on or off, and the others in its form off.
@@ -61,16 +61,16 @@ async function file(button) {
   article
     .querySelector(".lists")
     .setAttribute("aria-pressed", !!menu.querySelector("[name=remove]"));
-  // Karakeep's lists hold only bookmarks, so adding to one bookmarks the story too, and keeps it so.
+  // Karakeep's lists hold only bookmarks, so adding to one saves the story too, and keeps it so.
   if (menu.dataset.service !== "karakeep") return;
   if (adding) showLiked(menu);
-  const bookmark = article.querySelector('[action$="/bookmark"] button');
-  bookmark.setAttribute("aria-pressed", true);
-  bookmark.value = "0";
-  bookmark.disabled = !!menu.querySelector("[name=remove][data-holds]");
-  bookmark.title = bookmark.disabled ? "Bookmarked, as a Karakeep List Holds It" : "Bookmark";
-  if (bookmark.disabled) bookmark.setAttribute("aria-label", bookmark.title);
-  else bookmark.removeAttribute("aria-label");
+  const save = article.querySelector('[action$="/save"] button');
+  save.setAttribute("aria-pressed", true);
+  save.value = "0";
+  save.disabled = !!menu.querySelector("[name=remove][data-holds]");
+  save.title = save.disabled ? "Saved, as a Karakeep List Holds It" : "Save";
+  if (save.disabled) save.setAttribute("aria-label", save.title);
+  else save.removeAttribute("aria-label");
 }
 
 function opened(event) {

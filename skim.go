@@ -13,19 +13,19 @@ const isOpened = `read = 1 AND id NOT IN (SELECT item_id FROM skipped)`
 
 // open marks an item as read by opening it, even if it was skipped over before.
 func (s *store) open(ctx context.Context, id int64) error {
-	return s.each(ctx, id, `UPDATE items SET read = 1 WHERE id = ?1`, `DELETE FROM skipped WHERE item_id = ?1`, queue("read", isEntry))
+	return s.each(ctx, id, `UPDATE items SET read = 1 WHERE id = ?1`, `DELETE FROM skipped WHERE item_id = ?1`, unsent("read", isEntry))
 }
 
 // skip marks an unread item as read without opening it. Nothing reads batch, which older databases need.
 func (s *store) skip(ctx context.Context, id int64) error {
 	return s.each(ctx, id, `INSERT OR REPLACE INTO skipped (item_id, batch) SELECT id, 0 FROM items WHERE id = ?1 AND read = 0`,
-		`UPDATE items SET read = 1 WHERE id = ?1`, queue("read", isEntry))
+		`UPDATE items SET read = 1 WHERE id = ?1`, unsent("read", isEntry))
 }
 
 // unskip undoes a skip, unless the item was opened since.
 func (s *store) unskip(ctx context.Context, id int64) error {
 	return s.each(ctx, id, `UPDATE items SET read = 0 WHERE id IN (SELECT item_id FROM skipped WHERE item_id = ?1)`,
-		`DELETE FROM skipped WHERE item_id = ?1`, queue("read", isEntry))
+		`DELETE FROM skipped WHERE item_id = ?1`, unsent("read", isEntry))
 }
 
 // mark changes whether an item is read, then tells Miniflux.

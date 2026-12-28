@@ -21,14 +21,14 @@ const (
 	maxListTitle = 100 // Karakeep's limit; YouTube's is longer.
 	// The list shown, for cards on pages that aren't a list's. Lists from the services start at 1.
 	noList   = int64(-1)
-	laterOwn = int64(0) // Later's own playlist, which isn't among the lists.
+	queueOwn = int64(0) // The Today playlist behind Queue, which isn't among the lists.
 )
 
 // newList is an ID no list has had, so that a page left open can't change another list.
 const newList = `(SELECT MAX(id) + 1 FROM (SELECT id FROM lists UNION ALL SELECT list_id FROM deleted))`
 
-// inLater are the videos in Later as the reader last left it, without those on their way to a playlist.
-const inLater = `watch = 'later' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
+// inQueue are the videos in the Today playlist as the reader last left it, without those on their way to a playlist.
+const inQueue = `watch = 'later' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
 
 // held are the entries of every list as the reader last left them, whether or not they are sent yet.
 const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes UNION ALL SELECT list_id, url FROM moves) AND ` + stillShown + `
@@ -210,7 +210,7 @@ type choice struct {
 // Holds is whether the list keeps what is in it bookmarked. Karakeep's smart lists don't.
 func (l list) Holds() bool { return l.Editable || !l.Owned }
 
-// file gives cards whether they are bookmarked, and the lists their menus show: those they can go
+// file gives cards whether they are saved, and the lists their menus show: those they can go
 // in, and others that hold them. Those in the list shown also get the ones they can move to.
 func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 	var urls []string
@@ -258,7 +258,7 @@ func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 	for _, g := range groups {
 		for n := range g.Cards {
 			c := &g.Cards[n]
-			if in[place{laterOwn, c.URL}] && c.Watch == "later" {
+			if in[place{queueOwn, c.URL}] && c.Watch == "later" {
 				c.Watch = "" // It is on its way to a playlist.
 			}
 			var holders []int64
@@ -273,8 +273,8 @@ func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 					holders = append(holders, l.ID)
 				}
 			}
-			if shown == laterOwn && c.Watch == "later" && c.Shelf() == "youtube" {
-				holders = append(holders, laterOwn)
+			if shown == queueOwn && c.Watch == "later" && c.Shelf() == "youtube" {
+				holders = append(holders, queueOwn)
 			}
 			for _, l := range c.Lists {
 				if len(holders) > 0 && l.Editable && !slices.Equal(holders, []int64{l.ID}) {
@@ -284,6 +284,78 @@ func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 		}
 	}
 	return rows.Err()
+}
+
+// queueService is a service whose videos or episodes Queue holds.
+type queueService struct {
+	Label, Name string
+	Kind        string // What its places are, in the plural.
+	items       func(*app, context.Context) ([]item, error)
+	places      func(*app, context.Context, view, []list) ([]place, error)
+}
+
+// queueServices are the sections of Queue's sidebar, in its order.
+var queueServices = []queueService{
+	{"YouTube", "youtube", "Playlists", (*app).watching, (*app).playlistPlaces},
+}
+
+func queueLabel(name string) string {
+	for _, s := range queueServices {
+		if s.Name == name {
+			return s.Label
+		}
+	}
+	return "Queue"
+}
+
+// queue is what is kept in one service, or in every one for "", the newest first, and its heading.
+func (a *app) queue(ctx context.Context, only string) (items []item, heading string, err error) {
+	for _, s := range queueServices {
+		if only != "" && s.Name != only {
+			continue
+		}
+		kept, err := s.items(a, ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		items = append(items, kept...)
+	}
+	newest(items)
+	return items, queueLabel(only), nil
+}
+
+// queuePlaces is Queue's sidebar: everything, then each service with its own places under it.
+func (a *app) queuePlaces(r *http.Request, v view, lists []list) ([]sideSection, error) {
+	at := func(service string) option {
+		return option{queueLabel(service), view{Source: "queue", Queued: service, Sort: v.Sort}.address(), v.Source == "queue" && v.Queued == service}
+	}
+	everything := place{option: at(""), Source: "queue"}
+	everything.Label = "Everything"
+	var services []place
+	for _, s := range queueServices {
+		items, err := s.items(a, r.Context())
+		if err != nil {
+			return nil, err
+		}
+		p := place{option: at(s.Name), Count: len(items), Source: s.Name, Kind: s.Kind, Fold: "queue-" + s.Name}
+		p.Folded = folded(r, p.Fold)
+		if p.Places, err = s.places(a, r.Context(), v, lists); err != nil {
+			return nil, err
+		}
+		everything.Count += p.Count
+		services = append(services, p)
+	}
+	return []sideSection{{Label: "Queue", Places: append([]place{everything}, services...)}}, nil
+}
+
+// playlistPlaces are the Today playlist and then the others.
+func (a *app) playlistPlaces(ctx context.Context, v view, lists []list) ([]place, error) {
+	own, err := a.ownQueue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	today := place{option: option{playlistTitle, view{Source: "own", Sort: v.Sort}.address(), v.Source == "own"}, Count: len(own)}
+	return append([]place{today}, listPlaces(lists, "youtube", v)...), nil
 }
 
 // contents are the entries of a list and those nested in it, each address once, after those just
@@ -329,7 +401,7 @@ func newest(items []item) {
 	slices.SortStableFunc(items, func(x, y item) int { return y.At.Compare(x.At) })
 }
 
-// watching is everything in Later and in the playlists, each video once and the newest first. Those
+// watching is every video in Queue: those in the Today playlist and in the others, each video once and the newest first. Those
 // that aren't items here have no ID.
 func (a *app) watching(ctx context.Context) ([]item, error) {
 	if a.youtube == nil || !a.youtube.connected(ctx) {
@@ -360,7 +432,7 @@ func (a *app) watching(ctx context.Context) ([]item, error) {
 }
 
 // eachVideo keeps one item for each video: a video from YouTube over a story linking to it, and
-// then one in Later.
+// then one that Queue was pressed on.
 func eachVideo(items []item) []item {
 	rank := func(i item) int {
 		n := 0
@@ -381,9 +453,9 @@ func eachVideo(items []item) []item {
 	})
 }
 
-// ownLater is what is in Later's own playlist, the newest first.
-func (a *app) ownLater(ctx context.Context) ([]item, error) {
-	items, err := a.store.items(ctx, inLater)
+// ownQueue is what is in the Today playlist, the newest first.
+func (a *app) ownQueue(ctx context.Context) ([]item, error) {
+	items, err := a.store.items(ctx, inQueue)
 	items = eachVideo(items)
 	newest(items)
 	return items, err
@@ -460,7 +532,7 @@ func bookmarkListed(exec execute, i item) error {
 		bookmark_id = CASE WHEN bookmark_id = '' THEN excluded.bookmark_id ELSE bookmark_id END`, i.ID, i.URL); err != nil {
 		return err
 	}
-	if _, err := exec(queue("star", "source = 'feed' AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) = 0"), i.ID); err != nil {
+	if _, err := exec(unsent("star", "source = 'feed' AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) = 0"), i.ID); err != nil {
 		return err
 	}
 	return bookmark(exec, i.ID)
@@ -492,8 +564,8 @@ func (a *app) moveItem(w http.ResponseWriter, r *http.Request) {
 		err = sql.ErrNoRows
 	}
 	var holders []int64
-	if from == laterOwn && i.Source == "youtube" && i.Watch == "later" {
-		holders = append(holders, laterOwn)
+	if from == queueOwn && i.Source == "youtube" && i.Watch == "later" {
+		holders = append(holders, queueOwn)
 	}
 	if err == nil {
 		var lists []list
@@ -512,7 +584,7 @@ func (a *app) moveItem(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, id := range holders {
 			// Any still on their way to a list it now leaves go straight to the new one.
-			if err == nil && id != laterOwn {
+			if err == nil && id != queueOwn {
 				err = a.store.exec(r.Context(), `UPDATE moves SET to_id = ? WHERE to_id = ? AND url = ?`, to.ID, id, i.URL)
 			}
 			if err == nil {
@@ -556,14 +628,14 @@ func (a *app) settleMoves(ctx context.Context, service string) error {
 		}
 	}
 	if service == "youtube" {
-		return a.leaveLater(ctx)
+		return a.leaveQueue(ctx)
 	}
 	return nil
 }
 
-// leaveLater takes videos out of Later that are now in the playlist they moved to. Its own playlist
+// leaveQueue takes videos out of the Today playlist that are now in the one they moved to. YouTube
 // and Miniflux hear of it only then, as from a press.
-func (a *app) leaveLater(ctx context.Context) error {
+func (a *app) leaveQueue(ctx context.Context) error {
 	const moved = `url IN (SELECT url FROM moves WHERE list_id = 0 AND (to_id, url) NOT IN (SELECT list_id, url FROM changes))`
 	items, err := a.store.items(ctx, `watch = 'later' AND `+moved)
 	if err != nil || len(items) == 0 {
@@ -571,7 +643,7 @@ func (a *app) leaveLater(ctx context.Context) error {
 	}
 	if err := a.store.together(ctx, func(exec func(string, ...any) (int64, error)) error {
 		for _, i := range items {
-			// The reader may have pressed Later or Watched since.
+			// The reader may have pressed Queue or Watched since.
 			left, err := exec(`UPDATE items SET watch = '' WHERE id = ? AND watch = 'later' AND `+moved, i.ID)
 			if err != nil {
 				return err
@@ -579,7 +651,7 @@ func (a *app) leaveLater(ctx context.Context) error {
 			if left == 0 {
 				continue
 			}
-			for _, statement := range []string{queue("later", "TRUE"), queue("star", "source = 'youtube'")} {
+			for _, statement := range []string{unsent("later", "TRUE"), unsent("star", "source = 'youtube'")} {
 				if _, err := exec(statement, i.ID); err != nil {
 					return err
 				}
@@ -680,7 +752,13 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	if done {
 		return
 	}
-	places, err := a.places(r, view{}, "", midnight(time.Now()))
+	var places []sideSection
+	lists, err := a.lists(r.Context())
+	if err == nil && l.Service == "youtube" {
+		places, err = a.queuePlaces(r, view{List: &l}, lists)
+	} else if err == nil {
+		places, err = a.places(r, view{}, "", midnight(time.Now()))
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -692,14 +770,14 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	a.render(w, "list.gohtml", map[string]any{
-		"Bookmarked": l.Service == "karakeep", "Deleting": deleting, "Failed": failed, "Later": l.Service == "youtube",
-		"List": l, "Look": look, "Places": places, "Title": title + l.Title + " · Today",
+		"Deleting": deleting, "Failed": failed, "List": l, "Look": look, "Places": places,
+		"Queue": l.Service == "youtube", "Saved": l.Service == "karakeep", "Title": title + l.Title + " · Today",
 	})
 }
 
 // deleteList deletes a list there and then here, or says why it is still in both.
 func (a *app) deleteList(w http.ResponseWriter, r *http.Request) {
-	home := map[string]string{"karakeep": "/bookmarked", "youtube": "/later"}
+	home := map[string]string{"karakeep": "/saved", "youtube": "/queue"}
 	l, err := a.ownList(r)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Pressing twice deletes it once.

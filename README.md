@@ -4,7 +4,7 @@ A daily reading page for Hacker News, Reddit, YouTube and any other feed, for on
 person to host themselves.
 
 - **News & Media:** Hacker News, Feeds and Reddit are under News, and YouTube is under Media, so videos don't mix
-  with stories. The sidebar lists one or the other, and both on Bookmarked, Later and Search.
+  with stories. The sidebar lists one or the other, and both on Saved and Search.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and top 10, 20 and 50% filters.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
@@ -17,7 +17,7 @@ person to host themselves.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
-  like Redlib's, and YouTube, Later and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, and YouTube, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
@@ -25,7 +25,7 @@ person to host themselves.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
-  bookmark it, or left to mark it as read, which can be undone.
+  save it, or left to mark it as read, which can be undone.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. Those whose page or posts you opened most come first, going by visits and posts of the last 90 days, and
   the rest are from A to Z. They fold away there, remembered on each device.
@@ -34,35 +34,36 @@ person to host themselves.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
   one, such as `/item?id=1`, `/r/name/top?t=week` and `/playlist?list=ID`, so you can swap the site's name for
   this one's. A thread that isn't held here links to the original.
-- **Bookmarked:** stories, videos and feed entries you bookmark go to
-  [Karakeep](https://karakeep.app), and Bookmark is on for every link there, whether or not Today added it.
-  Bookmarking something, or adding it to a Karakeep list, likes it too, on YouTube as well for a video. Taking
-  the bookmark off, or the link out of the list, leaves the like. Turning Bookmark off deletes the link from
+- **Saved:** stories, videos and feed entries you save are bookmarked in
+  [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
+  Saving something, or adding it to a Karakeep list, likes it too, on YouTube as well for a video. Turning
+  Save off, or taking the link out of the list, leaves the like. Turning Save off deletes the link from
   Karakeep, but it stays on while one of your lists holds the link: use Lists to take it out first. Unstarring
-  an entry in Miniflux deletes only a bookmark Today added. Sort Bookmarked, or any Karakeep list, by newest or
+  an entry in Miniflux deletes only a bookmark Today added. Sort Saved, or any Karakeep list, by newest or
   oldest added, or by title.
-- **Add Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
+- **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
-- **Later:** videos kept for later go to a private YouTube playlist called Today, and
-  leave it once watched. Everything there includes the videos in your other playlists, which have tabs beside
-  it. Sort them by newest or oldest, going by when each video was published, or by title. A playlist keeps its
+- **Queue:** videos you queue go to a private YouTube playlist called Today, and
+  leave it once watched. The sidebar there has Everything, then YouTube with that playlist and your others under
+  it. Everything and YouTube both show the videos of all of them. The playlists fold away, remembered on each
+  device. Sort videos by newest or oldest, going by when each video was published, or by title. A playlist keeps its
   order on YouTube unless you choose another.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
-  lists, which bookmarks it too. Add List and Add Playlist also show every list you have, to rename or delete, as
+  lists, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
   notes and files. A list's page, count and search also cover
   the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
-  nested one by its own name, with its parent's when another shares it. On a list's page, or Later's own tab,
+  nested one by its own name, with its parent's when another shares it. On a list's page, or the Today playlist's,
   Move takes a story or video to another list, leaving the old one only once the new one has it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
-  channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
+  channel, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends
   your words to [Algolia](https://hn.algolia.com).
-- **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
-  keep for later and add to lists. It judges each story and video by itself, as you may like only some of a
+- **Ranking:** an AI model learns from what you like, dislike, open, watch, save,
+  queue and add to lists. It judges each story and video by itself, as you may like only some of a
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
@@ -101,7 +102,7 @@ subreddit that had no posts among them.
 ### AI
 
 Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
-then from bookmarks, lists and videos watched or kept for later, and a little from stories opened; not opening
+then from stories saved, lists and videos watched or queued, and a little from stories opened; not opening
 one, or marking it as read without opening it, means nothing. It sends the titles, sources and sections of up to 40 stories of each
 kind and of the last two days' new stories, with the titles of up to eight more of each kind from each new story's
 subreddit, channel or feed. A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15
@@ -121,7 +122,7 @@ Karakeep, including deleted bookmarks, show up within five minutes.
 ### Miniflux
 
 What you read or star in Miniflux shows here within five minutes, and what you do here is sent
-straight away. A starred entry is bookmarked, and a starred video is kept for Later. Reading there
+straight away. A starred entry is saved, and a starred video is queued. Reading there
 says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
 
 ### YouTube
@@ -135,10 +136,10 @@ says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
 4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
 
-Changes to playlists, Later, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
+Changes to playlists, Queue, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
 allows a day, or about 100 for a move, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
 a playlist still has as many videos. Dislikes there show within an hour, for videos of the last two days or rated
-before. Looking for changes takes about 700 units a day. Later's own playlist isn't among the others, and
+before. Looking for changes takes about 700 units a day. The Today playlist comes before the others, and
 YouTube shows apps nothing in its own Watch Later.
 
 Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
