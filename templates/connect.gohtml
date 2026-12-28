@@ -1,13 +1,23 @@
 {{template "head" .}}
 <main>
-  <section class="card empty" aria-live="polite" {{if eq .Pairing.State "waiting"}}data-waiting{{end}}>
+  <section class="card empty connect" aria-live="polite" {{if eq .Pairing.State "waiting"}}data-waiting{{end}}>
     {{with .Pairing}}
       {{if eq .State "waiting"}}
         <h2>Connect Pocket Casts</h2>
-        <p>Open Pocket Casts, sign in there if it asks, and enter this code:</p>
-        <output class="code" aria-label="Code">{{.Code}}</output>
-        <div class="buttons"><a class="on" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open Pocket Casts</a><a href="/podcasts/connect">Check Again</a></div>
-        <p>Waiting for you to approve it. The code works until {{.Until.Local.Format "3:04 pm"}}.</p>
+        <ol>
+          <li>
+            <p>Open Pocket Casts, and sign in there if it asks.</p>
+            <div class="buttons"><a class="on" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Open Pocket Casts</a></div>
+          </li>
+          <li>
+            <p>Enter this code:</p>
+            <div class="buttons"><output class="code" aria-label="Code">{{.Code}}</output><button type="button" data-copy hidden>Copy Code</button></div>
+          </li>
+        </ol>
+        <div class="waiting">
+          <p><b>Waiting for Approval</b><br />Today is checking by itself. The code works until {{.Until.Local.Format "3:04 pm"}}.</p>
+          <div class="buttons"><a href="/podcasts/connect">Check Again</a></div>
+        </div>
       {{else if eq .State "connected"}}
         <h2>Pocket Casts Is Connected</h2>
         <p>Your new episodes, Up Next and playlists will be here within a few minutes.</p>
@@ -15,10 +25,10 @@
       {{else}}
         {{if eq .State "expired"}}
           <h2>The Code Expired</h2>
-          <p>It wasn't approved in time. Connect again for another.</p>
+          <p>It wasn't approved in time. Try again for a new one.</p>
         {{else if eq .State "refused"}}
           <h2>The Sign-In Was Refused</h2>
-          <p>It was turned down in Pocket Casts. Connect again if you didn't mean that.</p>
+          <p>It was turned down in Pocket Casts. Try again if you didn't mean that.</p>
         {{else if eq .State "failed"}}
           <h2>Pocket Casts Didn't Connect</h2>
           <p>It didn't answer as expected. Try again shortly.</p>
@@ -26,7 +36,7 @@
           <h2>Connect Pocket Casts</h2>
           <p>You get a code to approve in Pocket Casts, so Today never sees your password.</p>
         {{end}}
-        <form class="buttons" method="post" action="/podcasts/connect"><button class="on">Connect Pocket Casts</button></form>
+        <form class="buttons" method="post" action="/podcasts/connect"><button class="on">{{if .State}}Try Again{{else}}Connect Pocket Casts{{end}}</button></form>
       {{end}}
     {{end}}
   </section>

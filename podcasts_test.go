@@ -232,7 +232,7 @@ func TestPodcastSignIn(t *testing.T) {
 				t.Fatalf("got %d", code)
 			}
 			page := l.page("/podcasts/connect")
-			for _, want := range []string{"ABCD-1234", `href="https://pocketcasts.com/pair"`, "data-waiting"} {
+			for _, want := range []string{"ABCD-1234", `href="https://pocketcasts.com/pair"`, "data-waiting", "data-copy hidden"} {
 				if !strings.Contains(page, want) {
 					t.Errorf("no %s in %s", want, page)
 				}
@@ -253,7 +253,7 @@ func TestPodcastSignIn(t *testing.T) {
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			if page := l.page("/podcasts/connect"); l.app.podcasts.pair().State != test.state || !strings.Contains(page, test.shows) || strings.Contains(page, "ABCD") || strings.Contains(page, "data-waiting") {
+			if page := l.page("/podcasts/connect"); l.app.podcasts.pair().State != test.state || !strings.Contains(page, test.shows) || strings.Contains(page, "ABCD") || strings.Contains(page, "data-waiting") || strings.Contains(page, "Try Again") != (test.state != "connected") {
 				t.Errorf("got %q and %s", l.app.podcasts.pair().State, page)
 			}
 			if want := map[bool]string{true: "refresh-1"}[test.state == "connected"]; l.token() != want {
