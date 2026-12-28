@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -42,11 +43,11 @@ func (s service) Upcoming() string {
 }
 
 // services are every integration, set up or not, from A to Z.
-func (s *server) services(r *http.Request) []service {
+func (s *server) services(ctx context.Context) []service {
 	var services []service
 	for _, each := range s.registry.All() {
 		m := each.Meta()
-		shown := service{Meta: m, Status: each.Status(), Connected: s.registry.Connected(r.Context(), m.ID)}
+		shown := service{Meta: m, Status: each.Status(), Connected: s.registry.Connected(ctx, m.ID)}
 		connector, connects := each.(integration.Connector)
 		_, disconnects := each.(integration.Disconnector)
 		_, shown.Hides = each.(integration.Shelf)
@@ -127,7 +128,7 @@ func (s *server) showSettings(w http.ResponseWriter, r *http.Request, code int, 
 	w.WriteHeader(code)
 	s.render(w, "settings.gohtml", map[string]any{
 		"AI": s.registry.Has(integration.AI), "Failed": failed, "Look": look, "Notice": s.notice(r.URL.Query()),
-		"Places": places, "Preferences": p, "Services": s.services(r), "Title": "Settings · Today",
+		"Places": places, "Preferences": p, "Services": s.services(r.Context()), "Title": "Settings · Today",
 	})
 }
 

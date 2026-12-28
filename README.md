@@ -256,6 +256,21 @@ seconds or 0, and times are UTC, or null when unknown. `briefing` is null when t
 off. An error is `{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
 without Karakeep, and 405 for anything but `GET`.
 
+## MCP
+
+Chat clients and agents such as LibreChat can ask for the same answers at `/mcp`, over MCP's Streamable HTTP. Its tools
+are read-only, as the JSON API is: they change nothing, count no visits and ask no other service. It has no sign-in of its own,
+so give a client its way past the one in front of the app. Browsers can't call it from other sites.
+
+| Tool           | Gives                                                                                |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `get_briefing` | What `/api/briefing` does. `limit` is for `top`                                      |
+| `get_queue`    | What `/api/queue` does, with its `service` and `limit`                               |
+| `get_saved`    | What `/api/saved` does, with its `limit`, and `list_id` for the ID of a list         |
+| `search`       | What `/api/search` does, with its `in` and `limit`, and `query` for what to look for |
+
+It speaks versions 2025-03-26 and 2024-11-05 of MCP, without sessions, streams or batches: each `POST` has one message.
+
 ## Development
 
 Install the [shared Mise configuration](https://github.com/maxexcloo/dotfiles#shared-tools--tasks), then:

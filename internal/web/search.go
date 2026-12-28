@@ -139,9 +139,9 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 	return found, filed, nil
 }
 
-// typedQuery is what a request searches for, up to maxQuery long, and its words.
-func typedQuery(r *http.Request) (q string, words []string) {
-	typed := []rune(strings.TrimSpace(r.URL.Query().Get("q")))
+// typedQuery is what was typed to search for, up to maxQuery long, and its words.
+func typedQuery(text string) (q string, words []string) {
+	typed := []rune(strings.TrimSpace(text))
 	q = string(typed[:min(len(typed), maxQuery)])
 	return q, strings.Fields(fold(q))
 }
@@ -184,7 +184,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	q, words := typedQuery(r)
+	q, words := typedQuery(query.Get("q"))
 	in := query.Get("in")
 	lists, err := s.lists(r.Context())
 	if err != nil {
