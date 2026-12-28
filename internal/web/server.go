@@ -47,6 +47,11 @@ func New(o Options) http.Handler {
 func (s *server) handler(files fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.today(view{Source: "hn"}))
+	mux.HandleFunc("/api/", answer(func(*http.Request) (any, error) { return nil, sql.ErrNoRows }))
+	mux.HandleFunc("/api/briefing", answer(s.briefingJSON))
+	mux.HandleFunc("/api/queue", answer(s.queueJSON))
+	mux.HandleFunc("/api/saved", answer(s.savedJSON))
+	mux.HandleFunc("/api/search", answer(s.searchJSON))
 	mux.HandleFunc("GET /channel/{sub}", s.today(view{Source: "youtube"}))
 	mux.HandleFunc("GET /feeds", s.today(view{Source: "feed"}))
 	mux.HandleFunc("GET /front", s.today(view{Source: "hn"}))

@@ -37,6 +37,12 @@ type sideSection struct {
 	Places []place
 }
 
+// hasPage is whether an integration's items have a page. YouTube's also holds videos from feeds, so it is
+// there without being set up.
+func hasPage(m integration.Meta) bool {
+	return m.Source != "" && (m.Configured || m.ID == integration.YouTube)
+}
+
 // places are the sidebar's sections, or only the named one, with unread counts for the two days up to last.
 func (s *server) places(r *http.Request, v view, only string, last time.Time) ([]sideSection, error) {
 	tallies, err := s.store.Tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
@@ -64,8 +70,7 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 	var sections []sideSection
 	for _, each := range s.registry.All() {
 		m := each.Meta()
-		// YouTube's page also holds videos from feeds, so it is there without being set up.
-		if m.Source == "" || !m.Configured && m.ID != integration.YouTube || only != "" && m.Section != only {
+		if !hasPage(m) || only != "" && m.Section != only {
 			continue
 		}
 		p := place{option: option{m.Label, v.With("source", m.Source), m.Source == v.Source && v.Sub == ""}, Count: unread[m.Source], Source: m.Source}
