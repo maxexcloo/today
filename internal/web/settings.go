@@ -187,7 +187,7 @@ func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 	err = s.store.SavePreferences(r.Context(), p.Preferences)
 	switch {
 	case errors.Is(err, store.ErrHours):
-		s.showSettings(w, r, http.StatusBadRequest, p, "Choose briefing hours from 0 to 23, such as 5, 11, 17.")
+		s.showSettings(w, r, http.StatusBadRequest, p, "Preferences weren't saved. Choose briefing hours from 0 to 23, such as 5, 11, 17.")
 		return
 	case errors.Is(err, store.ErrOrder):
 		http.Error(w, "Bad request", http.StatusBadRequest)

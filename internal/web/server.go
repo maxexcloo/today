@@ -90,6 +90,10 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("POST /lists/{id}/rename", s.renameList)
 	mux.HandleFunc("GET /search", s.searchPage)
 	mux.HandleFunc("GET /settings", s.settings)
+	mux.HandleFunc("GET /settings/preferences", func(w http.ResponseWriter, r *http.Request) {
+		// The View menu's links lead here from a form that was refused.
+		http.Redirect(w, r, "/settings?"+r.URL.RawQuery, http.StatusSeeOther)
+	})
 	mux.HandleFunc("POST /settings/disconnect", s.disconnect)
 	mux.HandleFunc("POST /settings/preferences", s.savePreferences)
 	mux.HandleFunc("POST /settings/sync", s.syncNow)

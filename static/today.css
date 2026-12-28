@@ -563,7 +563,7 @@ main > h2:first-child {
 }
 
 .field button,
-.field input {
+.field :is(input, select, textarea) {
   outline-offset: -3px;
   padding: 6px 11px;
 }
@@ -573,14 +573,25 @@ main > h2:first-child {
   color: var(--muted);
 }
 
-.field input {
-  appearance: none;
+.field :is(input, select, textarea) {
   background: none;
   border: 0;
   color: var(--text);
   flex: 1;
   font: inherit;
   min-width: 0;
+}
+
+.field input {
+  appearance: none;
+}
+
+.field option {
+  background: var(--card);
+}
+
+.field textarea {
+  resize: vertical;
 }
 
 .field ::placeholder {
@@ -628,6 +639,10 @@ main > h2:first-child {
   /* Phones zoom in on smaller text being typed. */
   .field :is(input, select, textarea) {
     font-size: 16px;
+  }
+
+  .preferences .field {
+    min-height: 44px;
   }
 }
 
@@ -870,8 +885,8 @@ main > h2:first-child {
 }
 
 .badge.active {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--high);
+  color: var(--text);
 }
 
 .preferences {
@@ -909,25 +924,6 @@ main > h2:first-child {
   margin-top: 4px;
   max-width: 420px;
   width: 100%;
-}
-
-.field :is(select, textarea) {
-  background: none;
-  border: 0;
-  color: var(--text);
-  flex: 1;
-  font: inherit;
-  min-width: 0;
-  outline-offset: -3px;
-  padding: 6px 11px;
-}
-
-.field option {
-  background: var(--card);
-}
-
-.field textarea {
-  resize: vertical;
 }
 
 .briefing {
@@ -1896,6 +1892,10 @@ pre {
 
   .swatches a {
     height: 44px;
+  }
+
+  .settings-link {
+    min-height: 44px;
   }
 
   .silent a {

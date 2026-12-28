@@ -199,6 +199,13 @@ func TestSettingsPreferences(t *testing.T) {
 		t.Errorf("got %d", code)
 	}
 	expect(saved)
+
+	// The View menu still works beside a form that was refused.
+	response := httptest.NewRecorder()
+	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/settings/preferences?theme=dark", nil))
+	if to := response.Header().Get("Location"); response.Code != http.StatusSeeOther || to != "/settings?theme=dark" {
+		t.Errorf("got %d to %q", response.Code, to)
+	}
 }
 
 func TestSubscriptionsAreSortedAsPreferredUntilADeviceChooses(t *testing.T) {

@@ -2,6 +2,7 @@
 <main class="settings">
   <h1>Settings</h1>
   {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+  {{with .Failed}}<p class="notice error" role="alert">{{.}}</p>{{end}}
   <div class="heading">
     <h2>Integrations</h2>
     <form class="buttons" method="post" action="/settings/sync"><button>Sync All</button></form>
@@ -37,7 +38,6 @@
     </section>
   {{end}}
   <h2 id="preferences">Preferences</h2>
-  {{with .Failed}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{with .Preferences}}
     <form class="card preferences" method="post" action="/settings/preferences">
       {{if $.AI}}
