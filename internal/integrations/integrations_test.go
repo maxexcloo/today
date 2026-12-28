@@ -20,7 +20,7 @@ func TestOnlyWhatIsSetUpIsConfigured(t *testing.T) {
 		configured, connected []string
 	}{
 		"nothing chosen": {bare, []string{"podcast", "hn", "reddit"}, []string{"hn", "reddit"}},
-		"everything":     {whole, []string{"podcast", "youtube", "hn", "miniflux", "reddit", "karakeep", "ai"}, []string{"youtube", "hn", "miniflux", "reddit", "karakeep", "ai"}},
+		"everything":     {whole, []string{"podcast", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai"}, []string{"youtube", "miniflux", "hn", "reddit", "karakeep", "ai"}},
 	} {
 		r := test.app.App.Registry
 		var configured, connected []string

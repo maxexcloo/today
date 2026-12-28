@@ -66,7 +66,7 @@ func TestVisitsAreCountedOnce(t *testing.T) {
 	}
 }
 
-func TestSidebarIsSortedByVisits(t *testing.T) {
+func TestSidebarIsSortedByWhatIsLiked(t *testing.T) {
 	l, open := testVisits(t)
 	expect := func(page string, want ...string) {
 		t.Helper()
@@ -109,6 +109,12 @@ func TestSidebarIsSortedByVisits(t *testing.T) {
 	if got := l.Count(`SELECT COUNT(*) FROM visits WHERE count >= 7`); got != 1 {
 		t.Errorf("kept %d old days, want 1", got)
 	}
+
+	// A like outweighs opening posts, and a dislike puts one below those left alone.
+	l.Do(`UPDATE items SET rating = 1 WHERE id = 100`)
+	expect(open("/", ""), "Beta", "alpha", "delta", "Example")
+	l.Do(`UPDATE items SET rating = -1, watch = 'later' WHERE id IN (100, 101)`)
+	expect(open("/", ""), "alpha", "delta", "Example", "Beta")
 }
 
 func TestVisitThatIsNotRecordedStillShowsThePage(t *testing.T) {
@@ -128,7 +134,7 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 	l.Watch("5", "later")
 	unsent := apptest.Itoa(l.List("Unsent").ID)
-	want := []string{"/queue Everything 2", "/queue/youtube YouTube 2", "/queue/playlist Today 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/up-next Up Next 0", "/queue/youtube YouTube 2", "/queue/playlist Today 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
 	handler := l.Handler()
 	for path, current := range map[string]string{
 		"/queue":                        "Everything",
@@ -149,7 +155,8 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 			handler.ServeHTTP(response, request)
 			page := response.Body.String()
 			side := apptest.Sidebar.FindString(page)
-			list, after, _ := strings.Cut(side, "</details>")
+			end := strings.LastIndex(side, "</details>")
+			list, after := side[:end], side[end:]
 			var got []string
 			for _, link := range sideLink.FindAllStringSubmatch(list, -1) {
 				got = append(got, html.UnescapeString(link[1])+" "+link[3]+" "+link[4])
@@ -174,7 +181,7 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 }
 
-func TestChannelsAndShowsAreSortedByVisits(t *testing.T) {
+func TestChannelsAndShowsAreSortedByWhatIsLiked(t *testing.T) {
 	l, _ := apptest.WithChannels(t)
 	l.Feeds(false)
 	l.Store.SetSetting(t.Context(), "subreddits", "alpha beta")
@@ -222,6 +229,9 @@ func TestChannelPageOffersItsChoices(t *testing.T) {
 func TestListsFoldApart(t *testing.T) {
 	l, _ := apptest.WithChannels(t)
 	l.Feeds(false)
+	if err := l.Store.SetFollows(t.Context(), "podcast", []store.Follow{{ID: apptest.UUID(100), Title: "A show"}}, true); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		path, cookie, fold string
 		open               bool
@@ -229,8 +239,13 @@ func TestListsFoldApart(t *testing.T) {
 		{"/youtube", "", "youtube", true},
 		{"/youtube", "youtube=folded; podcast=open", "youtube", false},
 		{"/youtube", "podcast=folded; queue-youtube=folded; all-youtube=folded", "youtube", true},
-		{"/saved", "youtube=open", "all-youtube", false},
-		{"/saved", "youtube=folded; all-youtube=open", "all-youtube", true},
+		{"/saved", "", "youtube", true},
+		{"/saved", "", "podcast", true},
+		{"/saved", "all-youtube=folded", "youtube", true},
+		{"/saved", "youtube=folded; all-youtube=open", "youtube", false},
+		{"/search", "", "youtube", true},
+		{"/search", "", "podcast", true},
+		{"/search?q=video", "youtube=folded", "youtube", false},
 	} {
 		request := httptest.NewRequest(http.MethodGet, test.path, nil)
 		request.Header.Set("Cookie", test.cookie)
@@ -239,6 +254,55 @@ func TestListsFoldApart(t *testing.T) {
 		if match := regexp.MustCompile(`data-fold="` + test.fold + `" (open)?`).FindStringSubmatch(response.Body.String()); match == nil || (match[1] == "open") != test.open {
 			t.Errorf("%s with %q: got %q", test.path, test.cookie, match)
 		}
+	}
+}
+
+func TestSidebarOrderIsRemembered(t *testing.T) {
+	l, open := testVisits(t)
+	open("/r/delta", "")
+	get := func(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, c := range cookies {
+			request.AddCookie(c)
+		}
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, request)
+		return response
+	}
+	order := regexp.MustCompile(`(?s)<div class="order".*?</div>`)
+	const liked, title = `aria-current="true">Most Liked<`, `aria-current="true">A–Z<`
+	for _, test := range []struct{ value, current, first string }{{"", liked, "delta"}, {"liked", liked, "delta"}, {"title", title, "alpha"}, {"other", liked, "delta"}} {
+		cookie := &http.Cookie{Name: "follows", Value: test.value}
+		for _, path := range []string{"/", "/saved", "/search?q=story", "/item?id=1", "/item?id=5"} {
+			page := get(path, cookie).Body.String()
+			shown := order.FindString(page)
+			if first := sidebarSub.FindStringSubmatch(page); first == nil || first[1] != test.first || !strings.Contains(shown, test.current) || strings.Count(shown, "aria-current") != 1 {
+				t.Errorf("%s with %q: got %q first, and %s", path, test.value, first, shown)
+			}
+		}
+	}
+
+	// A choice goes back to the same page with the rest of its address.
+	path := "/r/example/top?day=2026-01-31&unread=1"
+	if page := html.UnescapeString(get(path).Body.String()); !strings.Contains(page, `<a href="?day=2026-01-31&follows=title&unread=1" >A–Z</a>`) {
+		t.Errorf("got %s", order.FindString(page))
+	}
+	for _, value := range []string{"title", "liked"} {
+		response := get(path + "&follows=" + value)
+		cookies := response.Result().Cookies()
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != path || len(cookies) != 1 || cookies[0].Name != "follows" || cookies[0].Value != value || cookies[0].MaxAge <= 0 {
+			t.Errorf("%s: got %d to %q with %v", value, response.Code, response.Header().Get("Location"), cookies)
+		}
+	}
+
+	// Playlists keep their own order.
+	if page := get("/queue").Body.String(); order.MatchString(page) {
+		t.Error("Queue offers an order for what is followed")
+	}
+	l.Do(`DELETE FROM settings WHERE name = 'subreddits'`)
+	l.Do(`DELETE FROM items WHERE source = 'reddit'`)
+	if page := get("/").Body.String(); order.MatchString(page) {
+		t.Error("an order is offered with nothing followed")
 	}
 }
 

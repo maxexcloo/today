@@ -8,26 +8,29 @@ import (
 )
 
 // setting is something the reader can choose about how pages look, kept in a cookie and shown as a
-// row of the View menu.
+// row of the View menu, or in the sidebar.
 type setting struct {
 	Name    string
 	Values  []string
 	Default string
 	Each    bool // Whether each group of pages keeps its own.
+	Side    bool // Whether the sidebar offers it.
 }
 
 var settings = []setting{
-	{"view", []string{"cards", "list", "thumbnails"}, "cards", true},
-	{"zoom", []string{"75", "100", "125", "150"}, "100", true},
-	{"width", []string{"fixed", "full"}, "fixed", false},
-	{"theme", []string{"automatic", "light", "dark"}, "automatic", false},
-	{"colour", []string{"automatic", "red", "orange", "green", "blue", "purple"}, "automatic", false},
+	{"view", []string{"cards", "list", "thumbnails"}, "cards", true, false},
+	{"zoom", []string{"75", "100", "125", "150"}, "100", true, false},
+	{"width", []string{"fixed", "full"}, "fixed", false, false},
+	{"theme", []string{"automatic", "light", "dark"}, "automatic", false, false},
+	{"colour", []string{"automatic", "red", "orange", "green", "blue", "purple"}, "automatic", false, false},
+	{"follows", []string{"liked", "title"}, "liked", false, true}, // The order of subreddits, channels and shows.
 }
 
 // look is how a page is shown.
 type look struct {
 	Chosen map[string]string // The value of each setting.
 	Rows   []row
+	Side   row // The order of what is followed.
 }
 
 type row struct {
@@ -89,7 +92,11 @@ func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...strin
 		if current < len(s.Values)-1 {
 			each.More = each.Options[current+1].URL
 		}
-		l.Rows = append(l.Rows, each)
+		if s.Side {
+			l.Side = each
+		} else {
+			l.Rows = append(l.Rows, each)
+		}
 	}
 	if done {
 		http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
@@ -97,8 +104,14 @@ func chooseLook(w http.ResponseWriter, r *http.Request, v view, without ...strin
 	return l, done
 }
 
-// folded is whether part of the page was last left closed on this device.
-func folded(r *http.Request, name string) bool {
+// chosen is a cookie's value, or "" without it.
+func chosen(r *http.Request, name string) string {
 	cookie, err := r.Cookie(name)
-	return err == nil && cookie.Value == "folded"
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
 }
+
+// folded is whether part of the page was last left closed on this device.
+func folded(r *http.Request, name string) bool { return chosen(r, name) == "folded" }

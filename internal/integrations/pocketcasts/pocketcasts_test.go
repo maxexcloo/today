@@ -512,7 +512,7 @@ func TestPodcastPlaylists(t *testing.T) {
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		places = append(places, link[3]+" "+link[4])
 	}
-	if want := []string{"Everything 4", "YouTube 1", "Today 1", "Pocket Casts 3", "Up Next 2", "Mine 2"}; !slices.Equal(places, want) {
+	if want := []string{"Everything 4", "Pocket Casts 3", "Up Next 2", "Mine 2", "YouTube 1", "Today 1"}; !slices.Equal(places, want) {
 		t.Errorf("got %q", places)
 	}
 

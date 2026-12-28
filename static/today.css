@@ -318,11 +318,7 @@ svg {
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
-  max-height: calc(100vh - 80px);
-  overflow: auto;
-  overscroll-behavior: contain;
   position: sticky;
-  scrollbar-width: thin;
   top: 66px;
 }
 
@@ -353,8 +349,30 @@ svg {
   gap: 10px;
 }
 
+/* The list scrolls by itself when it is taller than the window, less the header and what is around it. */
 .side nav {
+  --around: 82px;
+  max-height: calc(100vh - var(--around));
+  max-height: calc(100dvh - var(--around));
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 8px;
+  scrollbar-width: thin;
+}
+
+.order {
+  display: flex;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.side .order a {
+  padding-bottom: 3px;
+  padding-top: 3px;
+}
+
+.order a:not([aria-current], :hover) {
+  color: var(--muted);
 }
 
 .side h2 {
@@ -373,7 +391,8 @@ svg {
   font-weight: 600;
 }
 
-/* A source's row stays in sight while its list scrolls under it, to go back to or close. */
+/* A source's row stays in sight while its list scrolls under it, to go back to or close. It covers the padding
+   above, so that nothing shows there. */
 .source {
   --row: 34px;
 }
@@ -381,7 +400,7 @@ svg {
 .source > a {
   height: var(--row);
   position: sticky;
-  top: 0;
+  top: -8px;
   z-index: 1;
 }
 
@@ -396,7 +415,7 @@ svg {
   margin: calc(-1 * var(--row)) 40px 0 auto;
   padding: 0;
   position: sticky;
-  top: 0;
+  top: -8px;
   width: var(--row);
   z-index: 1;
 }
@@ -437,22 +456,6 @@ svg {
 
     .side > summary {
       display: none;
-    }
-
-    /* Rows fade out at the bottom while there are more. */
-    .side nav {
-      padding-bottom: 0;
-    }
-
-    .side nav::after {
-      background: linear-gradient(transparent, var(--raised));
-      bottom: 0;
-      content: "";
-      display: block;
-      height: 20px;
-      pointer-events: none;
-      position: sticky;
-      z-index: 1;
     }
   }
 }
@@ -600,7 +603,7 @@ main > h2:first-child {
 }
 
 /* A nested list has no tab, so its name shows. A playlist's is in the sidebar. */
-.side:has([aria-current]) + main .row h1,
+.side:has([aria-current="page"]) + main .row h1,
 .tools:has([aria-current]) + .row h1 {
   clip-path: inset(50%);
   position: absolute;
@@ -1558,8 +1561,12 @@ pre {
 
   .side {
     margin-bottom: 10px;
-    max-height: none;
     position: static;
+  }
+
+  /* The menu's own row stays above the list, to close it. */
+  .side nav {
+    --around: 127px;
   }
 
   .side a,
@@ -1569,18 +1576,8 @@ pre {
     padding-top: 12px;
   }
 
-  .side {
-    overflow: visible;
-  }
-
   .source {
     --row: 44px;
-  }
-
-  /* Below the header, which stays too. */
-  .source > a,
-  .source summary {
-    top: 60px;
   }
 
   /* One row that scrolls sideways, so the filters don't push the posts down. */

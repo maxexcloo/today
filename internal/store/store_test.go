@@ -54,7 +54,7 @@ func TestOlderDatabaseKeepsItsVisits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if visited, err := s.Visited(t.Context()); err != nil || visited["alpha"] != 4 {
-		t.Errorf("got %v, %v", visited, err)
+	if affinity, err := s.Affinity(t.Context()); err != nil || affinity["alpha"] != 4 {
+		t.Errorf("got %v, %v", affinity, err)
 	}
 }
