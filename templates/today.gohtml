@@ -3,7 +3,7 @@
   {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
   {{if and .Bookmarked .Lists}}
     <nav class="tools" aria-label="Lists">
-      <div class="choices"><a href="/?source=bookmarked" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</div>
+      <div class="choices"><a href="/?source=bookmarked{{with .View.Sort}}&amp;sort={{.}}{{end}}" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</div>
     </nav>
   {{end}}
   {{if .Creates}}
@@ -27,6 +27,7 @@
       {{end}}
     </div>
   {{end}}
+  {{if and .Bookmarked .Groups}}<div class="tools">{{template "choices" .Sorts}}</div>{{end}}
   {{if and .Connect .Groups}}
     <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Later as one</form>
   {{end}}

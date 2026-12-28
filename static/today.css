@@ -639,6 +639,10 @@ main > h2:first-child {
   margin-bottom: 8px;
 }
 
+.manage + .tools {
+  margin-bottom: 8px;
+}
+
 .tools + .manage {
   margin-top: 8px;
 }

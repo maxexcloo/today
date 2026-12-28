@@ -20,7 +20,7 @@ person to host themselves.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
   and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not
-  Karakeep's bookmarks in no list.
+  Karakeep's bookmarks in no list. Sort it, or any Karakeep list, by newest or oldest added, or by title.
 - **Save Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and

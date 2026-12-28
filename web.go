@@ -79,8 +79,9 @@ func fail(w http.ResponseWriter, err error) {
 
 type view struct {
 	Day    string // The newest day shown, or today when empty.
+	List   string // The Karakeep list shown, which its filters keep.
 	Period string // "" for days, or one of the longer periods on Reddit
-	Sort   string // "" for the source's default, top, or new on Reddit
+	Sort   string // "" for the source's default, top, new on Reddit, or old or title for what is saved
 	Source string // A source, bookmarked, later or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
@@ -101,7 +102,11 @@ func (v view) With(name, value string) string {
 		set("period", v.Period)
 	}
 	set("sort", v.Sort)
-	set("source", v.Source)
+	if v.List != "" && name != "source" && name != "sub" {
+		set("list", v.List)
+	} else {
+		set("source", v.Source)
+	}
 	if name == "source" || name == "sub" {
 		set("day", v.Day)
 	}
@@ -248,7 +253,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	v := view{query.Get("day"), query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
+	v := view{query.Get("day"), "", query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
 	if v.Source != "reddit" {
 		v.Period, v.Sub = "", ""
 	}
@@ -264,16 +269,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		v.Period = ""
 	} else {
 		v.Day = ""
-	}
-	sorts := []string{"Newest", "", "Most Points", "top"}
-	if v.Source == "reddit" {
-		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
-		if v.Sub != "" {
-			sorts = []string{"Most Points", "", "Newest", "new"}
-		}
-	}
-	if !slices.Contains(sorts, v.Sort) {
-		v.Sort = ""
 	}
 	last := midnight(time.Now())
 	if v.Day != "" {
@@ -304,6 +299,28 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	if shown != nil {
 		current, service = shown.ID, shown.Service
 	}
+	sorts := []string{"Newest", "", "Most Points", "top"}
+	if v.Source == "reddit" {
+		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
+		if v.Sub != "" {
+			sorts = []string{"Most Points", "", "Newest", "new"}
+		}
+	}
+	if service == "karakeep" {
+		sorts = []string{"Newest", "", "Oldest", "old", "Title", "title"}
+		if shown != nil {
+			v.List = itoa(shown.ID)
+		}
+	}
+	if !slices.Contains(sorts, v.Sort) {
+		v.Sort = ""
+	}
+	tabs := listPlaces(lists, "karakeep", current)
+	if v.Sort != "" {
+		for n := range tabs {
+			tabs[n].URL += "&sort=" + v.Sort
+		}
+	}
 	playlists := listPlaces(lists, "youtube", current)
 	places, err := a.places(r.Context(), v, last, playlists)
 	if err != nil {
@@ -318,7 +335,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		shownCards := cards(items, 1)
+		shownCards := cards(v.arrange(items), 1)
 		for n := range shownCards {
 			if shownCards[n].ID == 0 && shown.Editable {
 				shownCards[n].List = shown.ID
@@ -338,7 +355,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Bookmarked", Cards: cards(items, 1)})
+		groups = append(groups, group{day: "Bookmarked", Cards: cards(v.arrange(items), 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
 			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
@@ -410,7 +427,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Layout":     layout(r),
 		"Later":      v.Source == "later",
 		"List":       shown,
-		"Lists":      listPlaces(lists, "karakeep", current),
+		"Lists":      tabs,
 		"More":       more,
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
@@ -521,6 +538,17 @@ func (v view) order(items []item) []item {
 		slices.SortStableFunc(ranked, func(x, y item) int { return cmp.Compare(rounds[x.ID], rounds[y.ID]) })
 	}
 	return ranked
+}
+
+// arrange sorts what is saved, given with the newest added first.
+func (v view) arrange(items []item) []item {
+	switch v.Sort {
+	case "old":
+		slices.Reverse(items)
+	case "title":
+		slices.SortStableFunc(items, func(x, y item) int { return cmp.Compare(fold(x.Title), fold(y.Title)) })
+	}
+	return items
 }
 
 // choose filters and sorts items from one source, given newest first. The top is the first of the

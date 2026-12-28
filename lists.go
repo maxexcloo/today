@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -323,7 +324,11 @@ func (a *app) editList(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	http.Redirect(w, r, "/?list="+itoa(l.ID), http.StatusSeeOther)
+	back := "/?list=" + itoa(l.ID)
+	if sort := cameFrom(r).Query().Get("sort"); sort != "" {
+		back += "&" + url.Values{"sort": {sort}}.Encode()
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (a *app) createList(w http.ResponseWriter, r *http.Request) {

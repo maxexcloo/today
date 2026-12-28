@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -120,5 +121,44 @@ func TestSearchingAllOfHackerNewsStoresNothing(t *testing.T) {
 	l.app.client = &http.Client{Timeout: time.Nanosecond}
 	if got := l.find("story", ""); !slices.Equal(got, []string{"A story"}) {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestSavedIsSorted(t *testing.T) {
+	l := testSave(t)
+	mine, err := l.app.store.lists(t.Context(), "service = 'karakeep' AND title = 'mine'")
+	if err != nil || len(mine) != 1 {
+		t.Fatalf("got %v, %v", mine, err)
+	}
+	// They were added in this order, which isn't that of when they were posted.
+	for n, title := range []string{"banana", "Cherry", "apple"} {
+		i := item{Source: "hn", ExternalID: title, Title: title, URL: "https://example.com/" + title, At: time.Now().Add(-time.Duration(n) * time.Hour)}
+		if i, err = l.app.keep(t.Context(), i); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.app.store.exec(t.Context(), `INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)`, i.ID, (n+1)*1000); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.app.store.exec(t.Context(), `INSERT INTO entries (list_id, key, url, title, section, at, position) VALUES (?, ?, ?, ?, '', ?, ?)`,
+			mine[0].ID, title, i.URL, title, n+1, 3-n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, place := range []string{"source=bookmarked", "list=" + itoa(mine[0].ID)} {
+		for sort, want := range map[string][]string{
+			"":      {"apple", "Cherry", "banana"},
+			"old":   {"banana", "Cherry", "apple"},
+			"title": {"apple", "banana", "Cherry"},
+		} {
+			response := httptest.NewRecorder()
+			l.app.handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+place+"&sort="+sort, nil))
+			var got []string
+			for _, found := range cardTitle.FindAllStringSubmatch(response.Body.String(), -1) {
+				got = append(got, found[1])
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s by %q: got %q", place, sort, got)
+			}
+		}
 	}
 }
