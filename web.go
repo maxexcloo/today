@@ -272,8 +272,33 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// places are the sidebar's sources, Reddit last as its list runs on, with unread counts for the two days up to last.
-func (a *app) places(r *http.Request, v view, last time.Time) ([]place, error) {
+// sources are what the sidebar lists, in its order, each on the pages of its section. Reddit is
+// last as its list runs on, which would push what followed out of sight.
+var sources = []struct{ Label, Name, Section string }{
+	{"YouTube", "youtube", "Media"},
+	{"Hacker News", "hn", "News"},
+	{"Feeds", "feed", "News"},
+	{"Reddit", "reddit", "News"},
+}
+
+// sectionOf is the section a source is in, or "" for pages that belong to neither, such as Bookmarked.
+func sectionOf(source string) string {
+	for _, s := range sources {
+		if s.Name == source {
+			return s.Section
+		}
+	}
+	return ""
+}
+
+// sideSection is a section of the sidebar with its sources.
+type sideSection struct {
+	Label  string
+	Places []place
+}
+
+// places are the sidebar's sections, or only the named one, with unread counts for the two days up to last.
+func (a *app) places(r *http.Request, v view, only string, last time.Time) ([]sideSection, error) {
 	tallies, err := a.store.tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
 		return nil, err
@@ -301,19 +326,23 @@ func (a *app) places(r *http.Request, v view, last time.Time) ([]place, error) {
 	for _, name := range names {
 		subreddits = append(subreddits, place{option: option{"r/" + name, v.With("sub", name), current(name)}, Count: waiting[strings.ToLower(name)]})
 	}
-	var places []place
-	for _, source := range [][2]string{{"Hacker News", "hn"}, {"YouTube", "youtube"}, {"Feeds", "feed"}, {"Reddit", "reddit"}} {
-		if source[1] == "feed" && a.miniflux == nil {
+	var sections []sideSection
+	for _, s := range sources {
+		if s.Name == "feed" && a.miniflux == nil || only != "" && s.Section != only {
 			continue
 		}
-		p := place{option: option{source[0], v.With("source", source[1]), source[1] == v.Source && v.Sub == ""}, Count: unread[source[1]], Source: source[1], Folded: folded(r, source[1])}
-		if source[1] == "reddit" {
+		p := place{option: option{s.Label, v.With("source", s.Name), s.Name == v.Source && v.Sub == ""}, Count: unread[s.Name], Source: s.Name, Folded: folded(r, s.Name)}
+		if s.Name == "reddit" {
 			p.Kind, p.Places = "Subreddits", subreddits
 		}
 		slices.SortStableFunc(p.Places, func(x, y place) int { return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label)) })
-		places = append(places, p)
+		if n := len(sections); n == 0 || sections[n-1].Label != s.Section {
+			sections = append(sections, sideSection{Label: s.Section})
+		}
+		under := &sections[len(sections)-1]
+		under.Places = append(under.Places, p)
 	}
-	return places, nil
+	return sections, nil
 }
 
 // listPlaces are links to a service's lists, in the view's order, except nested ones, which their
@@ -516,7 +545,7 @@ func (a *app) show(w http.ResponseWriter, r *http.Request, v view) {
 		v.Sort = ""
 	}
 	service := v.service()
-	places, err := a.places(r, v, last)
+	places, err := a.places(r, v, sectionOf(v.Source), last)
 	if err != nil {
 		fail(w, err)
 		return
@@ -943,7 +972,7 @@ func (a *app) discussion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	places, err := a.places(r, view{Source: i.Source}, midnight(time.Now()))
+	places, err := a.places(r, view{Source: i.Source}, "News", midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -964,7 +993,7 @@ func (a *app) missing(w http.ResponseWriter, r *http.Request, original string) {
 	if done {
 		return
 	}
-	places, err := a.places(r, view{}, midnight(time.Now()))
+	places, err := a.places(r, view{}, "News", midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return

@@ -13,8 +13,11 @@
 {{template "icons"}}
 <header>
   <a class="home" href="/">Today.</a>
+  {{/* A page of news or media has only that section. The rest have both. */}}
+  {{$section := ""}}{{if eq (len .Places) 1}}{{$section = (index .Places 0).Label}}{{end}}
   <nav class="pill" aria-label="Pages">
-    <a href="/" aria-label="News" title="News" {{if not (or .Bookmarked .Later .Search)}}aria-current="page"{{end}}>{{template "icon" "news"}}</a>
+    <a href="/" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}</a>
+    <a href="/youtube" aria-label="Media" title="Media" {{if eq $section "Media"}}aria-current="page"{{end}}>{{template "icon" "media"}}</a>
     {{if karakeep}}<a href="/bookmarked" aria-label="Bookmarked" title="Bookmarked" {{if .Bookmarked}}aria-current="page"{{end}}>{{template "icon" "bookmark"}}</a>{{end}}
     <a href="/later" aria-label="Later" title="Later" {{if .Later}}aria-current="page"{{end}}>{{template "icon" "later"}}</a>
   </nav>
@@ -33,20 +36,23 @@
 </header>
 <div class="page">
 <details class="side">
-  {{$current := "Sources"}}{{$source := ""}}{{range .Places}}{{$held := .Source}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}
+  {{$current := "Sources"}}{{$source := ""}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
   <nav aria-label="Sources">
     {{range .Places}}
-      <div class="source">
-        {{template "place" .}}
-        {{if .Places}}
-          <details data-fold="{{.Source}}" {{if not .Folded}}open{{end}}>
-            <summary aria-label="{{.Kind}}" title="{{.Kind}}">{{template "icon" "chevron"}}</summary>
-            <div class="places">{{range .Places}}{{template "place" .}}{{end}}</div>
-          </details>
-          {{range .Places}}{{if .Current}}<div class="places">{{template "place" .}}</div>{{end}}{{end}}
-        {{end}}
-      </div>
+      {{if not $section}}<h2>{{.Label}}</h2>{{end}}
+      {{range .Places}}
+        <div class="source">
+          {{template "place" .}}
+          {{if .Places}}
+            <details data-fold="{{.Source}}" {{if not .Folded}}open{{end}}>
+              <summary aria-label="{{.Kind}}" title="{{.Kind}}">{{template "icon" "chevron"}}</summary>
+              <div class="places">{{range .Places}}{{template "place" .}}{{end}}</div>
+            </details>
+            {{range .Places}}{{if .Current}}<div class="places">{{template "place" .}}</div>{{end}}{{end}}
+          {{end}}
+        </div>
+      {{end}}
     {{end}}
   </nav>
 </details>{{end}}
