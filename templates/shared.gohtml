@@ -84,11 +84,14 @@
 {{end}}
 {{end}}
 
-{{define "lists"}}{{if .Lists}}<button type="button" class="lists {{if .Listed}}on{{end}}" popovertarget="lists-{{.ID}}">Lists</button>{{end}}{{end}}
+{{define "lists"}}{{if .Lists}}<button type="button" class="lists {{if .Listed}}on{{end}}" popovertarget="lists-{{template "key" .}}">Lists</button>{{end}}{{end}}
+
+{{define "key"}}{{if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
 
 {{define "menu"}}
 {{if .Lists}}
-  <form popover id="lists-{{.ID}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists">
+  <form popover id="lists-{{template "key" .}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists">
+    {{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" />{{end}}
     {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
   </form>
 {{end}}

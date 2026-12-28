@@ -2,7 +2,7 @@
 // videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
-  if (button.closest(".menu")) {
+  if (button.closest(".menu:not(.move)")) {
     event.preventDefault();
     file(button);
     return;
@@ -30,7 +30,7 @@ async function file(button) {
   const menu = button.form;
   const adding = button.name === "add";
   const response = await fetch(menu.action, {
-    body: new URLSearchParams({ [button.name]: button.value }),
+    body: new URLSearchParams(new FormData(menu, button)),
     method: "POST",
   }).catch(() => null);
   if (!response?.ok) {
@@ -157,10 +157,11 @@ async function summarise(link) {
 const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
 
-// Show the last filter that was changed from its default. Phones scroll all the filters together.
-const filter = [...document.querySelectorAll(".choices :not(:first-child)[aria-current]")].at(-1);
-if (filter) {
-  for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
+// Show the last filter in each row that was changed from its default. Phones scroll all the filters together.
+for (const tools of document.querySelectorAll(".tools")) {
+  const filter = [...tools.querySelectorAll(".choices :not(:first-child)[aria-current]")].at(-1);
+  if (!filter) continue;
+  for (const row of [filter.closest(".choices"), tools]) {
     const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
     row.scrollLeft = end - row.clientWidth + 24;
   }

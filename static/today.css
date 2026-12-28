@@ -633,7 +633,13 @@ main > h2:first-child {
   gap: 8px;
 }
 
+/* Opening one leaves the others in line. */
 .manage {
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.manage + .tools {
   margin-bottom: 8px;
 }
 
@@ -671,6 +677,10 @@ main > h2:first-child {
   cursor: text;
   flex: 1;
   font-weight: 400;
+  min-width: 0;
+}
+
+.manage details {
   min-width: 0;
 }
 

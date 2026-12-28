@@ -17,6 +17,8 @@ type testKarakeep struct {
 	bookmarks map[string]string
 	down      bool
 	lists     map[string][]string // The bookmarks in each.
+	refuses   string              // A list that takes no more.
+	titles    []string            // Those sent with new bookmarks.
 }
 
 func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,11 +50,11 @@ func (k *testKarakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost:
 		var added struct{ Type, Title, URL string }
 		json.NewDecoder(r.Body).Decode(&added)
-		if added.Type != "link" || added.Title == "" {
+		if added.Type != "link" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		k.bookmarks["new"] = added.URL
+		k.bookmarks["new"], k.titles = added.URL, append(k.titles, added.Title)
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(map[string]any{"id": "new", "alreadyExists": false})
 	case r.Method == http.MethodDelete && k.bookmarks[id] != "":

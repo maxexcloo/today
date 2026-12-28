@@ -20,17 +20,22 @@ person to host themselves.
 - **Bookmarked:** stories, videos and feed entries you bookmark go to
   [Karakeep](https://karakeep.app). Removing one here deletes it there only if Today added it
   and none of your lists hold it. Everything there includes what your Karakeep lists hold, but not
-  Karakeep's bookmarks in no list.
+  Karakeep's bookmarks in no list. Sort it, or any Karakeep list, by newest or oldest added, or by title.
+- **Save Link:** on Bookmarked, keeps any link there and in Karakeep, and on one of your Karakeep
+  lists adds it to that too. A Hacker News thread's link saves its story, with its comments.
 - **Later:** videos kept for later go to a private YouTube playlist called Today, and
   leave it once watched.
 - **Lists:** every video can go in your YouTube playlists, and everything else in your Karakeep
   lists, which bookmarks it too. Each list has a page, where you can rename it. Karakeep's smart
   lists, and shared ones you can't edit, are read only. Deleting and reordering lists stay in
-  YouTube and Karakeep, as do a list's notes and files. A nested list goes by its own name, with
-  its parent's when another shares it.
+  YouTube and Karakeep, as do a list's notes and files. A list's page, count and search also cover
+  the lists nested in it, which have no tab of their own. A story's Lists menu offers every list, a
+  nested one by its own name, with its parent's when another shares it. On a Karakeep list's page, Move
+  takes a story to another list, leaving the old one only once Karakeep has it in the new one.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit or
   channel, best matches first. Narrow it to a source, Bookmarked or a list. Searching doesn't affect
-  ranking.
+  ranking. All of Hacker News searches every story there, and only choosing it sends
+  your words to [Algolia](https://hn.algolia.com).
 - **Ranking:** an AI model learns from what you like, dislike, open, watch, bookmark,
   keep for later and add to lists. Stories you probably won't like sort lower in their day or longer period;
   nothing is hidden.

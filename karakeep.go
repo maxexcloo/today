@@ -147,7 +147,11 @@ func (a *app) addBookmark(ctx context.Context, i item) error {
 			ID            string
 			AlreadyExists bool
 		}
-		if err := a.karakeep.call(ctx, http.MethodPost, "/bookmarks", map[string]string{"type": "link", "title": i.Title, "url": i.URL}, &added); err != nil {
+		body := map[string]string{"type": "link", "title": i.Title, "url": i.URL}
+		if i.Title == i.URL {
+			delete(body, "title") // Karakeep finds one itself.
+		}
+		if err := a.karakeep.call(ctx, http.MethodPost, "/bookmarks", body, &added); err != nil {
 			return err
 		}
 		if !added.AlreadyExists {
@@ -229,7 +233,7 @@ func (k karakeepLists) lists(ctx context.Context) ([]list, error) {
 			parents = p.Name + " / " + parents
 		}
 		lists = append(lists, list{
-			Remote: l.ID, Parents: parents, Title: l.Name, Size: -1, Owned: l.UserRole == "owner",
+			Remote: l.ID, Parent: l.ParentID, Parents: parents, Title: l.Name, Size: -1, Owned: l.UserRole == "owner",
 			Editable: l.Type == "manual" && (l.UserRole == "owner" || l.UserRole == "editor"),
 		})
 	}
@@ -279,8 +283,15 @@ func (k karakeepLists) rename(ctx context.Context, remote, title string) error {
 
 // find bookmarks the item first if needed.
 func (k karakeepLists) find(ctx context.Context, remote string, i item) (string, error) {
-	if err := k.addBookmark(ctx, i); err != nil {
+	// One seen in a list is surely the item's, as Karakeep may give another with a similar address.
+	var known bool
+	if err := k.store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bookmarks JOIN entries ON key = bookmark_id WHERE item_id = ?)`, i.ID).Scan(&known); err != nil {
 		return "", err
+	}
+	if !known {
+		if err := k.addBookmark(ctx, i); err != nil {
+			return "", err
+		}
 	}
 	id, err := k.bookmarkOf(ctx, i)
 	if err != nil {

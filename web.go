@@ -37,6 +37,8 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /unskip", a.unskip)
 	if a.karakeep != nil {
 		mux.HandleFunc("POST /item/{id}/bookmark", a.bookmark)
+		mux.HandleFunc("POST /item/{id}/move", a.moveItem)
+		mux.HandleFunc("POST /save", a.save)
 	}
 	if a.karakeep != nil || a.youtube != nil {
 		mux.HandleFunc("POST /item/{id}/lists", a.fileItem)
@@ -78,8 +80,9 @@ func fail(w http.ResponseWriter, err error) {
 
 type view struct {
 	Day    string // The newest day shown, or today when empty.
+	List   string // The Karakeep list shown, which its filters keep.
 	Period string // "" for days, or one of the longer periods on Reddit
-	Sort   string // "" for the source's default, top, or new on Reddit
+	Sort   string // "" for the source's default, top, new on Reddit, or old or title for what is saved
 	Source string // A source, bookmarked, later or list
 	Sub    string // The only subreddit shown, or "" for all.
 	Top    string // "" for everything, 10, 20 or half
@@ -100,7 +103,11 @@ func (v view) With(name, value string) string {
 		set("period", v.Period)
 	}
 	set("sort", v.Sort)
-	set("source", v.Source)
+	if v.List != "" && name != "source" && name != "sub" {
+		set("list", v.List)
+	} else {
+		set("source", v.Source)
+	}
 	if name == "source" || name == "sub" {
 		set("day", v.Day)
 	}
@@ -121,8 +128,13 @@ type card struct {
 	item
 	List   int64 // The list shown, when this is an entry there that isn't an item here.
 	Lists  []choice
+	From   int64    // The Karakeep list shown, when the card can move from it.
+	Moves  []choice // The lists it can move to.
 	Number int
 }
+
+// Entry is whether this is a Karakeep list's entry that isn't an item here.
+func (c card) Entry() bool { return c.ID == 0 && c.Source == "feed" }
 
 // group is a run of a day's cards, a longer period's, Bookmarked's, Later's or a list's, under a heading when it is the first there.
 type group struct {
@@ -198,11 +210,11 @@ func (p *place) hold(kind string, places []place) {
 	p.Open = slices.ContainsFunc(p.More, func(p place) bool { return p.Current })
 }
 
-// listPlaces are links to a service's lists.
+// listPlaces are links to a service's lists, except nested ones, which their parents' pages cover.
 func listPlaces(lists []list, service string, current int64) []place {
 	var places []place
 	for _, l := range lists {
-		if l.Service == service {
+		if l.Service == service && len(l.Above) == 1 {
 			places = append(places, place{option: option{l.Label, "/?list=" + itoa(l.ID), l.ID == current}, Count: l.Count, Path: l.Name()})
 		}
 	}
@@ -247,7 +259,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	v := view{query.Get("day"), query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
+	v := view{query.Get("day"), "", query.Get("period"), query.Get("sort"), cmp.Or(query.Get("source"), "hn"), query.Get("sub"), query.Get("top"), query.Get("unread") == "1"}
 	if v.Source != "reddit" {
 		v.Period, v.Sub = "", ""
 	}
@@ -263,16 +275,6 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		v.Period = ""
 	} else {
 		v.Day = ""
-	}
-	sorts := []string{"Newest", "", "Most Points", "top"}
-	if v.Source == "reddit" {
-		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
-		if v.Sub != "" {
-			sorts = []string{"Most Points", "", "Newest", "new"}
-		}
-	}
-	if !slices.Contains(sorts, v.Sort) {
-		v.Sort = ""
 	}
 	last := midnight(time.Now())
 	if v.Day != "" {
@@ -303,6 +305,28 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	if shown != nil {
 		current, service = shown.ID, shown.Service
 	}
+	sorts := []string{"Newest", "", "Most Points", "top"}
+	if v.Source == "reddit" {
+		sorts = []string{"Balanced", "", "Most Points", "top", "Newest", "new"}
+		if v.Sub != "" {
+			sorts = []string{"Most Points", "", "Newest", "new"}
+		}
+	}
+	if service == "karakeep" {
+		sorts = []string{"Newest", "", "Oldest", "old", "Title", "title"}
+		if shown != nil {
+			v.List = itoa(shown.ID)
+		}
+	}
+	if !slices.Contains(sorts, v.Sort) {
+		v.Sort = ""
+	}
+	tabs := listPlaces(lists, "karakeep", current)
+	if v.Sort != "" {
+		for n := range tabs {
+			tabs[n].URL += "&sort=" + v.Sort
+		}
+	}
 	playlists := listPlaces(lists, "youtube", current)
 	places, err := a.places(r.Context(), v, last, playlists)
 	if err != nil {
@@ -317,9 +341,9 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		shownCards := cards(items, 1)
+		shownCards := cards(v.arrange(items), 1)
 		for n := range shownCards {
-			if shownCards[n].ID == 0 && shown.Editable {
+			if shownCards[n].ID == 0 {
 				shownCards[n].List = shown.ID
 			}
 		}
@@ -337,7 +361,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Bookmarked", Cards: cards(items, 1)})
+		groups = append(groups, group{day: "Bookmarked", Cards: cards(v.arrange(items), 1)})
 	} else {
 		add := func(heading, where string, args ...any) error {
 			items, err := a.store.items(r.Context(), "source = ? AND (? = '' OR section = ?) AND "+where, append([]any{v.Source, v.Sub, v.Sub}, args...)...)
@@ -370,7 +394,11 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
 	groups, further := page(groups, from)
-	if err := a.file(r.Context(), groups); err != nil {
+	moving := int64(0)
+	if service == "karakeep" {
+		moving = current
+	}
+	if err := a.file(r.Context(), groups, moving); err != nil {
 		fail(w, err)
 		return
 	}
@@ -409,7 +437,7 @@ func (a *app) today(w http.ResponseWriter, r *http.Request) {
 		"Layout":     layout(r),
 		"Later":      v.Source == "later",
 		"List":       shown,
-		"Lists":      listPlaces(lists, "karakeep", current),
+		"Lists":      tabs,
 		"More":       more,
 		"Other":      otherLayout(r),
 		"Periods":    v.options("period", v.Period, periods...),
@@ -434,12 +462,14 @@ func (a *app) empty(v view, l *list, connect bool, status []sourceStatus) empty 
 	switch {
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+	case l != nil && l.Nests:
+		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
 	case l != nil && l.Editable:
-		return empty{Title: "This List Is Empty", Line: "Use Lists on any story to add it here."}
+		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Save Link, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "bookmarked":
-		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story to keep it here and in Karakeep."}
+		return empty{Title: "No Bookmarks Yet", Line: "Press Bookmark on any story, or use Save Link, to keep it here and in Karakeep."}
 	case v.Source == "later" && connect:
 		return empty{Title: "Nothing for Later", Line: "Press Later on a video to keep it here, and connect YouTube to keep it in a playlist too."}
 	case v.Source == "later":
@@ -522,6 +552,17 @@ func (v view) order(items []item) []item {
 	return ranked
 }
 
+// arrange sorts what is saved, given with the newest added first.
+func (v view) arrange(items []item) []item {
+	switch v.Sort {
+	case "old":
+		slices.Reverse(items)
+	case "title":
+		slices.SortStableFunc(items, func(x, y item) int { return cmp.Compare(fold(x.Title), fold(y.Title)) })
+	}
+	return items
+}
+
 // choose filters and sorts items from one source, given newest first. The top is the first of the
 // chosen order on Reddit, and always the most points on Hacker News.
 func (v view) choose(items []item) []item {
@@ -588,7 +629,7 @@ func (a *app) discussion(summarise bool) http.HandlerFunc {
 			return
 		}
 		shown := []group{{Cards: cards([]item{i}, 1)}}
-		if err := a.file(r.Context(), shown); err != nil {
+		if err := a.file(r.Context(), shown, 0); err != nil {
 			fail(w, err)
 			return
 		}

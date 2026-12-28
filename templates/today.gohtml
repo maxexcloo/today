@@ -3,7 +3,7 @@
   {{if .View.Scored}}<div class="tools">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{template "choices" .Tops}}</div>{{end}}
   {{if and .Bookmarked .Lists}}
     <nav class="tools" aria-label="Lists">
-      <div class="choices"><a href="/?source=bookmarked" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</div>
+      <div class="choices"><a href="/?source=bookmarked{{with .View.Sort}}&amp;sort={{.}}{{end}}" {{if not .List}}aria-current="page"{{end}}>Everything</a>{{range .Lists}}{{template "place" .}}{{end}}</div>
     </nav>
   {{end}}
   {{if .Creates}}
@@ -17,14 +17,17 @@
             <form method="post" action="/lists/{{.ID}}">{{template "title" .Title}}<button>Save</button></form>
           </details>
         {{end}}
+        {{if and .Editable (not .Nests) (eq .Service "karakeep")}}{{template "save" .ID}}{{end}}
       {{else}}
         <details>
           <summary>New {{if .Bookmarked}}List{{else}}Playlist{{end}}</summary>
           <form method="post" action="/lists"><input type="hidden" name="service" value="{{.Service}}" />{{template "title" ""}}<button>Create</button></form>
         </details>
+        {{if .Bookmarked}}{{template "save" 0}}{{end}}
       {{end}}
     </div>
   {{end}}
+  {{if and .Bookmarked .Groups}}<div class="tools">{{template "choices" .Sorts}}</div>{{end}}
   {{if and .Connect .Groups}}
     <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Later as one</form>
   {{end}}
@@ -60,8 +63,9 @@
     <div class="under">{{template "meta" .}}{{if .ID}}{{template "above" .}}{{end}}</div>
   </div>
   {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
-  {{if .ID}}{{template "menu" .}}{{end}}
+  <div class="buttons">{{if .ID}}{{template "votes" .}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
+  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
+  {{template "destinations" .}}
 </article>
 {{end}}
 
@@ -72,9 +76,10 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>
     <small>({{template "origin" .}})</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}{{if .ID}}{{template "above" .}}{{end}}</span>{{if .ID}}{{template "actions" .}}{{else}}{{template "remove" .}}{{template "hit" .}}{{if .Entry}}{{template "lists" .}}{{end}}{{end}}{{template "move" .}}</div>
   </div>
-  {{if .ID}}{{template "menu" .}}{{end}}
+  {{if or .ID .Entry}}{{template "menu" .}}{{end}}
+  {{template "destinations" .}}
 </article>
 {{end}}
 
@@ -83,5 +88,31 @@
 {{define "actions"}}{{template "comments" .}}{{template "bookmark" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 
 {{define "remove"}}{{if .List}}<form method="post" action="/lists/{{.List}}"><button name="remove" value="{{.URL}}">Remove</button></form>{{end}}{{end}}
+
+{{define "move"}}{{if .Moves}}<button type="button" popovertarget="move-{{template "key" .}}">Move</button>{{end}}{{end}}
+
+{{define "destinations"}}
+{{if .Moves}}
+  <form popover id="move-{{template "key" .}}" class="menu move" method="post" action="/item/{{.ID}}/move" aria-label="Move To">
+    {{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" />{{end}}
+    <input type="hidden" name="from" value="{{.From}}" />
+    {{range .Moves}}<button name="to" value="{{.ID}}" title="{{.Name}}">{{.Label}}</button>{{end}}
+  </form>
+{{end}}
+{{end}}
+
+{{define "hit"}}
+{{with .DiscussionURL}}
+  <a class="comments" href="{{.}}" target="_blank" rel="noopener noreferrer">{{if $.Comments}}{{plural $.Comments "Comment"}}{{else}}Comments{{end}}</a>
+  {{if karakeep}}<form method="post" action="/save"><button name="url" value="{{.}}">Bookmark</button></form>{{end}}
+{{end}}
+{{end}}
+
+{{define "save"}}
+<details>
+  <summary>Save Link</summary>
+  <form method="post" action="/save">{{with .}}<input type="hidden" name="list" value="{{.}}" />{{end}}<input type="url" name="url" aria-label="Link" placeholder="https://" size="40" required /><button>Save</button></form>
+</details>
+{{end}}
 
 {{define "comments"}}{{if .Discussed}}<a href="/item/{{.ID}}" target="_blank" rel="noopener">{{if .Comments}}{{plural .Comments "Comment"}}{{else}}Comments{{end}}</a>{{end}}{{end}}

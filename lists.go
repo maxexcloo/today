@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,16 +22,23 @@ const (
 )
 
 // held are the entries of every list as the reader last left them, whether or not they are sent yet.
-const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes)
-	UNION SELECT list_id, url FROM changes WHERE wanted = 1)`
+const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes UNION ALL SELECT list_id, url FROM moves)
+	UNION SELECT list_id, url FROM changes WHERE wanted = 1 AND (list_id, url) NOT IN (SELECT list_id, url FROM moves))`
 
 const isListed = `url IN (SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE editable = 1)`
+
+// within pairs every list with itself and each list nested in it, at any depth.
+const within = `(WITH RECURSIVE within (top, id) AS (SELECT id, id FROM lists UNION
+	SELECT top, child.id FROM within JOIN lists holder ON holder.id = within.id
+	JOIN nested ON parent = holder.remote_id AND parent != '' JOIN lists child ON child.id = list_id AND child.service = holder.service)
+	SELECT top, id FROM within)`
 
 // list is one of the reader's YouTube playlists or Karakeep lists.
 type list struct {
 	ID       int64
 	Service  string // karakeep or youtube
 	Remote   string // Its ID there, or "" until it is made there.
+	Parent   string // The remote ID of the list it is nested in, only when just read from there.
 	Parents  string // The titles of the lists it is nested in.
 	Title    string
 	Renamed  bool // Whether the title is still to be sent.
@@ -38,8 +46,10 @@ type list struct {
 	Owned    bool // Whether it can be renamed.
 	Size     int  // How many entries the service said it had when last read, or -1 if it doesn't say.
 	ReadAt   int64
-	Count    int
-	Label    string // The shortest name telling it apart from the others.
+	Count    int     // How many addresses it and the lists nested in it hold.
+	Above    []int64 // It and every list it is nested in.
+	Nests    bool    // Whether others are nested in it.
+	Label    string  // The shortest name telling it apart from the others.
 }
 
 // Name is the list's title after those of the lists it is nested in.
@@ -80,8 +90,9 @@ type shelf interface {
 var errRefused = errors.New("refused")
 
 func (s *store) lists(ctx context.Context, where string, args ...any) ([]list, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, service, remote_id, parents, title, renamed, editable, owned, size, read_at, IFNULL(entries, 0)
-		FROM lists LEFT JOIN (SELECT list_id, COUNT(*) AS entries FROM `+held+` GROUP BY list_id) ON list_id = id
+	rows, err := s.db.QueryContext(ctx, `SELECT id, service, remote_id, parents, title, renamed, editable, owned, size, read_at, IFNULL(entries, 0),
+		(SELECT json_group_array(w.top) FROM `+within+` w WHERE w.id = lists.id), EXISTS (SELECT 1 FROM `+within+` w WHERE w.top = lists.id AND w.id != lists.id)
+		FROM lists LEFT JOIN (SELECT w.top, COUNT(DISTINCT url) AS entries FROM `+held+` JOIN `+within+` w ON w.id = list_id GROUP BY w.top) ON top = id
 		WHERE `+where+` ORDER BY parents || title COLLATE NOCASE, id`, args...)
 	if err != nil {
 		return nil, err
@@ -90,7 +101,11 @@ func (s *store) lists(ctx context.Context, where string, args ...any) ([]list, e
 	var lists []list
 	for rows.Next() {
 		var l list
-		if err := rows.Scan(&l.ID, &l.Service, &l.Remote, &l.Parents, &l.Title, &l.Renamed, &l.Editable, &l.Owned, &l.Size, &l.ReadAt, &l.Count); err != nil {
+		var above string
+		if err := rows.Scan(&l.ID, &l.Service, &l.Remote, &l.Parents, &l.Title, &l.Renamed, &l.Editable, &l.Owned, &l.Size, &l.ReadAt, &l.Count, &above, &l.Nests); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(above), &l.Above); err != nil {
 			return nil, err
 		}
 		lists = append(lists, l)
@@ -163,8 +178,10 @@ type choice struct {
 	In bool
 }
 
-// file gives cards the lists their menus show: those they can go in, and others that hold them.
-func (a *app) file(ctx context.Context, groups []group) error {
+// file gives cards the lists their menus show: those they can go in, and others that hold them. An
+// entry keeps the list it can be removed from only if one there that can be changed holds it.
+// Entries of the list shown, if one is given, also get those they can move to.
+func (a *app) file(ctx context.Context, groups []group, shown int64) error {
 	lists, err := a.lists(ctx)
 	if err != nil || len(lists) == 0 {
 		return err
@@ -199,10 +216,26 @@ func (a *app) file(ctx context.Context, groups []group) error {
 	for _, g := range groups {
 		for n := range g.Cards {
 			c := &g.Cards[n]
+			removable := false
+			var holders []int64
 			for _, l := range lists {
 				if in := in[place{l.ID, c.URL}]; l.Service == c.Shelf() && (l.Editable || in) {
 					c.Lists = append(c.Lists, choice{l, in})
 					c.Listed = c.Listed || in
+					removable = removable || in && l.Editable && slices.Contains(l.Above, c.List)
+				}
+			}
+			if !removable {
+				c.List = 0
+			}
+			for _, l := range c.Lists {
+				if l.In && l.Editable && slices.Contains(l.Above, shown) {
+					holders = append(holders, l.ID)
+				}
+			}
+			for _, l := range c.Lists {
+				if len(holders) > 0 && l.Editable && !slices.Equal(holders, []int64{l.ID}) {
+					c.From, c.Moves = shown, append(c.Moves, l)
 				}
 			}
 		}
@@ -210,10 +243,11 @@ func (a *app) file(ctx context.Context, groups []group) error {
 	return rows.Err()
 }
 
-// contents are a list's entries in its order, after those just added. Ones that aren't items here
-// have no ID.
+// contents are the entries of a list and those nested in it, each address once, after those just
+// added. One list's are in its order, and several's by when they were added. Ones that aren't items
+// here have no ID.
 func (a *app) contents(ctx context.Context, l list) ([]item, error) {
-	items, err := a.store.items(ctx, `url IN (SELECT url FROM `+held+` WHERE list_id = ?) AND (source = 'youtube') = ?`, l.ID, l.Service == "youtube")
+	items, err := a.store.items(ctx, `url IN (SELECT url FROM `+held+` WHERE list_id IN (SELECT id FROM `+within+` WHERE top = ?)) AND (source = 'youtube') = ?`, l.ID, l.Service == "youtube")
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +257,7 @@ func (a *app) contents(ctx context.Context, l list) ([]item, error) {
 	}
 	rows, err := a.store.db.QueryContext(ctx, `SELECT h.url, IFNULL(title, ''), IFNULL(section, ''), IFNULL(at, 0), MIN(IFNULL(position, -1))
 		FROM `+held+` h LEFT JOIN entries e ON e.list_id = h.list_id AND e.url = h.url
-		WHERE h.list_id = ? GROUP BY h.url ORDER BY 5, at DESC`, l.ID)
+		WHERE h.list_id IN (SELECT id FROM `+within+` WHERE top = ?) GROUP BY h.url ORDER BY MIN(IFNULL(position, -1)) >= 0, CASE WHEN ? THEN 0 ELSE MIN(IFNULL(position, -1)) END, at DESC`, l.ID, l.Nests)
 	if err != nil {
 		return nil, err
 	}
@@ -269,8 +303,123 @@ func (a *app) want(ctx context.Context, l list, url string, item int64, wanted b
 				SELECT DISTINCT list_id, url, 0, 0 FROM entries WHERE list_id = ? AND url = ?`, l.ID, url)
 		}
 	}
+	if err == nil {
+		err = a.store.exec(ctx, `DELETE FROM moves WHERE list_id = ? AND url = ?`, l.ID, url)
+	}
 	a.syncSoon(l.Service)
 	return err
+}
+
+// entryItem is the item for an entry of a Karakeep list, stored first if there is none. It keeps the
+// entry's address, as another would make a second bookmark.
+func (a *app) entryItem(ctx context.Context, url string) (item, error) {
+	items, err := a.store.items(ctx, "source != 'youtube' AND url = ?", url)
+	if err != nil {
+		return item{}, err
+	}
+	if len(items) > 0 {
+		return slices.MaxFunc(items, func(x, y item) int { return cmp.Compare(x.Bookmarked, y.Bookmarked) }), nil
+	}
+	i := item{Source: "link", ExternalID: url, URL: url}
+	var at int64
+	if err := a.store.db.QueryRowContext(ctx, `SELECT entries.title, section, at FROM entries JOIN lists ON lists.id = list_id
+		WHERE service = 'karakeep' AND url = ? ORDER BY at DESC`, url).Scan(&i.Title, &i.Section, &at); err != nil {
+		return item{}, err
+	}
+	i.At = time.Unix(at, 0)
+	return a.keep(ctx, i)
+}
+
+// bookmarkListed bookmarks an item going in a Karakeep list. One already in a list keeps its
+// bookmark there, and when that was added.
+func (a *app) bookmarkListed(ctx context.Context, i item) error {
+	if err := a.store.exec(ctx, `INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
+		SELECT ?1, 1, at * 1000, key, EXISTS (SELECT 1 FROM bookmarks WHERE bookmark_id = key AND created = 1)
+		FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND url = ?2 ORDER BY at DESC LIMIT 1
+		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN wanted THEN at ELSE excluded.at END,
+		created = CASE WHEN bookmark_id = '' THEN excluded.created ELSE created END,
+		bookmark_id = CASE WHEN bookmark_id = '' THEN excluded.bookmark_id ELSE bookmark_id END`, i.ID, i.URL); err != nil {
+		return err
+	}
+	return a.store.bookmark(ctx, i.ID)
+}
+
+// posted is the item a form is about: the one in its path, or for an ID of 0 the entry it names.
+func (a *app) posted(r *http.Request) (item, error) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if url := r.FormValue("url"); id == 0 && url != "" {
+		return a.entryItem(r.Context(), url)
+	}
+	return a.store.item(r.Context(), id)
+}
+
+// moveItem moves an item to another Karakeep list from the one shown and those nested in it. It
+// leaves them only once Karakeep has it in the other, as settleMoves checks.
+func (a *app) moveItem(w http.ResponseWriter, r *http.Request) {
+	from, _ := strconv.ParseInt(r.FormValue("from"), 10, 64)
+	i, err := a.posted(r)
+	var to list
+	if err == nil {
+		to, err = a.list(r.Context(), r.FormValue("to"))
+	}
+	if err == nil && (to.Service != "karakeep" || !to.Editable || i.Shelf() != "karakeep") {
+		err = sql.ErrNoRows
+	}
+	var holders []list
+	if err == nil {
+		holders, err = a.store.lists(r.Context(), `editable = 1 AND id != ? AND id IN (SELECT id FROM `+within+` WHERE top = ?)
+			AND id IN (SELECT list_id FROM `+held+` WHERE url = ?)`, to.ID, from, i.URL)
+	}
+	if err == nil && len(holders) > 0 {
+		if err = a.bookmarkListed(r.Context(), i); err == nil {
+			err = a.want(r.Context(), to, i.URL, i.ID, true)
+		}
+		for _, l := range holders {
+			// Any still on their way to a list it now leaves go straight to the new one.
+			if err == nil {
+				err = a.store.exec(r.Context(), `UPDATE moves SET to_id = ? WHERE to_id = ? AND url = ?`, to.ID, l.ID, i.URL)
+			}
+			if err == nil {
+				err = a.store.exec(r.Context(), `INSERT OR REPLACE INTO moves (list_id, url, to_id) VALUES (?, ?, ?)`, l.ID, i.URL, to.ID)
+			}
+		}
+		a.karakeep.sync()
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	changed(w, r, i.ID)
+}
+
+// settleMoves takes entries out of the lists they moved from once they are in the other. A move
+// ends without that if the other list lost its entry or went.
+func (a *app) settleMoves(ctx context.Context) error {
+	if err := a.store.exec(ctx, `DELETE FROM moves WHERE list_id NOT IN (SELECT id FROM lists WHERE editable = 1)
+		OR (to_id, url) NOT IN (SELECT list_id, url FROM entries UNION SELECT list_id, url FROM changes)`); err != nil {
+		return err
+	}
+	moved, err := a.store.lists(ctx, `id IN (SELECT list_id FROM moves)`)
+	if err != nil {
+		return err
+	}
+	for _, l := range moved {
+		var encoded string
+		var urls []string
+		if err := a.store.db.QueryRowContext(ctx, `SELECT json_group_array(url) FROM moves
+			WHERE list_id = ? AND (to_id, url) NOT IN (SELECT list_id, url FROM changes)`, l.ID).Scan(&encoded); err != nil {
+			return err
+		}
+		if err := json.Unmarshal([]byte(encoded), &urls); err != nil {
+			return err
+		}
+		for _, url := range urls {
+			if err := a.want(ctx, l, url, 0, false); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (a *app) syncSoon(service string) {
@@ -283,9 +432,8 @@ func (a *app) syncSoon(service string) {
 
 // fileItem adds an item to a list or removes it, from the item's menu.
 func (a *app) fileItem(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	add := r.FormValue("add")
-	i, err := a.store.item(r.Context(), id)
+	i, err := a.posted(r)
 	var l list
 	if err == nil {
 		l, err = a.list(r.Context(), cmp.Or(add, r.FormValue("remove")))
@@ -294,23 +442,40 @@ func (a *app) fileItem(w http.ResponseWriter, r *http.Request) {
 		err = sql.ErrNoRows
 	}
 	if err == nil && l.Service == "karakeep" && add != "" {
-		err = a.store.bookmark(r.Context(), id)
+		err = a.bookmarkListed(r.Context(), i)
 	}
 	if err == nil {
-		err = a.want(r.Context(), l, i.URL, id, add != "")
+		err = a.want(r.Context(), l, i.URL, i.ID, add != "")
 	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	changed(w, r, id)
+	changed(w, r, i.ID)
 }
 
-// editList renames a list, or removes an entry that isn't an item here.
+// remove takes an address out of a list and those nested in it, where they can be changed.
+func (a *app) remove(ctx context.Context, from list, url string) error {
+	lists, err := a.lists(ctx)
+	if err != nil {
+		return err
+	}
+	err = sql.ErrNoRows
+	for _, l := range lists {
+		if l.Editable && slices.Contains(l.Above, from.ID) {
+			if err = a.want(ctx, l, url, 0, false); err != nil {
+				return err
+			}
+		}
+	}
+	return err
+}
+
+// editList renames a list, or removes an entry that isn't an item here from it and any nested in it.
 func (a *app) editList(w http.ResponseWriter, r *http.Request) {
 	l, err := a.list(r.Context(), r.PathValue("id"))
 	if url := r.FormValue("remove"); err == nil && url != "" {
-		err = a.want(r.Context(), l, url, 0, false)
+		err = a.remove(r.Context(), l, url)
 	} else if err == nil {
 		title, ok := listTitle(w, r)
 		if !ok {
@@ -323,7 +488,11 @@ func (a *app) editList(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	http.Redirect(w, r, "/?list="+itoa(l.ID), http.StatusSeeOther)
+	back := "/?list=" + itoa(l.ID)
+	if sort := cameFrom(r).Query().Get("sort"); sort != "" {
+		back += "&" + url.Values{"sort": {sort}}.Encode()
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (a *app) createList(w http.ResponseWriter, r *http.Request) {
@@ -391,6 +560,9 @@ func (a *app) readLists(ctx context.Context, service string, s shelf) error {
 			err = a.store.exec(ctx, `UPDATE lists SET remote_id = ?, parents = ?, title = CASE WHEN renamed THEN title ELSE ? END, editable = ?, owned = ? WHERE id = ?`,
 				r.Remote, r.Parents, r.Title, r.Editable, r.Owned, local[n].ID)
 		}
+		if err == nil {
+			err = a.store.exec(ctx, `INSERT OR REPLACE INTO nested SELECT id, ? FROM lists WHERE service = ? AND remote_id = ?`, r.Parent, service, r.Remote)
+		}
 		if err != nil {
 			return err
 		}
@@ -412,6 +584,9 @@ func (a *app) readLists(ctx context.Context, service string, s shelf) error {
 		}
 	}
 	if err := a.store.exec(ctx, `DELETE FROM entries WHERE list_id NOT IN (SELECT id FROM lists)`); err != nil {
+		return err
+	}
+	if err := a.store.exec(ctx, `DELETE FROM nested WHERE list_id NOT IN (SELECT id FROM lists)`); err != nil {
 		return err
 	}
 	if err := a.store.exec(ctx, `DELETE FROM changes WHERE list_id NOT IN (SELECT id FROM lists WHERE editable = 1)`); err != nil {
@@ -489,6 +664,9 @@ func (a *app) sendChanges(ctx context.Context, service string, s shelf) error {
 			return err // The service is down.
 		}
 		failed = cmp.Or(failed, err)
+	}
+	if service == "karakeep" {
+		failed = errors.Join(failed, a.settleMoves(ctx))
 	}
 	return failed
 }
