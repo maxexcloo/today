@@ -28,11 +28,14 @@ const (
 const newList = `(SELECT MAX(id) + 1 FROM (SELECT id FROM lists UNION ALL SELECT list_id FROM deleted))`
 
 // inQueue are the videos in the Today playlist as the reader last left it, without those on their way to a playlist.
-const inQueue = `watch = 'later' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
+const inQueue = `watch = 'later' AND source != 'podcast' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
 
 // held are the entries of every list as the reader last left them, whether or not they are sent yet.
 const held = `(SELECT list_id, url FROM entries WHERE (list_id, url) NOT IN (SELECT list_id, url FROM changes UNION ALL SELECT list_id, url FROM moves) AND ` + stillShown + `
 	UNION SELECT list_id, url FROM changes WHERE wanted = 1 AND (list_id, url) NOT IN (SELECT list_id, url FROM moves))`
+
+// isMedia are the items whose service has lists of its own, so that Karakeep's lists don't hold them.
+const isMedia = `source IN ('podcast', 'youtube')`
 
 const isListed = `url IN (SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE editable = 1)`
 
@@ -42,10 +45,10 @@ const within = `(WITH RECURSIVE within (top, id) AS (SELECT id, id FROM lists UN
 	JOIN nested ON parent = holder.remote_id AND parent != '' JOIN lists child ON child.id = list_id AND child.service = holder.service)
 	SELECT top, id FROM within)`
 
-// list is one of the reader's YouTube playlists or Karakeep lists.
+// list is one of the reader's YouTube or Pocket Casts playlists or Karakeep lists.
 type list struct {
 	ID       int64
-	Service  string // karakeep or youtube
+	Service  string // karakeep, podcast or youtube
 	Remote   string // Its ID there, or "" until it is made there.
 	Parent   string // The remote ID of the list it is nested in, only when just read from there.
 	Parents  string // The titles of the lists it is nested in.
@@ -106,7 +109,10 @@ type shelf interface {
 }
 
 func (a *app) shelf(service string) shelf {
-	if service == "youtube" {
+	switch service {
+	case "podcast":
+		return &podcastLists{app: a}
+	case "youtube":
 		return playlists{a}
 	}
 	return karakeepLists{a}
@@ -144,7 +150,7 @@ func (s *store) lists(ctx context.Context, where string, args ...any) ([]list, e
 
 // lists are those of the services connected now, by label with the empty ones last.
 func (a *app) lists(ctx context.Context) ([]list, error) {
-	lists, err := a.store.lists(ctx, `service = 'karakeep' AND ? OR service = 'youtube' AND ?`, a.karakeep != nil, a.youtube != nil && a.youtube.connected(ctx))
+	lists, err := a.store.lists(ctx, `service = 'karakeep' AND ? OR service = 'podcast' AND ? OR service = 'youtube' AND ?`, a.karakeep != nil, a.podcasts.connected(ctx), a.youtube != nil && a.youtube.connected(ctx))
 	label(lists)
 	slices.SortStableFunc(lists, func(x, y list) int {
 		if (x.Count == 0) != (y.Count == 0) {
@@ -195,8 +201,8 @@ func (a *app) list(ctx context.Context, id string) (list, error) {
 
 // Shelf is the service whose lists can hold the item.
 func (i item) Shelf() string {
-	if i.Source == "youtube" {
-		return "youtube"
+	if i.Source == "podcast" || i.Source == "youtube" {
+		return i.Source
 	}
 	return "karakeep"
 }
@@ -297,6 +303,7 @@ type queueService struct {
 // queueServices are the sections of Queue's sidebar, in its order.
 var queueServices = []queueService{
 	{"YouTube", "youtube", "Playlists", (*app).watching, (*app).playlistPlaces},
+	{"Pocket Casts", "podcast", "Up Next & Playlists", (*app).listening, (*app).podcastPlaces},
 }
 
 func queueLabel(name string) string {
@@ -362,7 +369,7 @@ func (a *app) playlistPlaces(ctx context.Context, v view, lists []list) ([]place
 // added. One list's are in its order, and several's by when they were added. Ones that aren't items
 // here have no ID.
 func (a *app) contents(ctx context.Context, l list) ([]item, error) {
-	items, err := a.store.items(ctx, `url IN (SELECT url FROM `+held+` WHERE list_id IN (SELECT id FROM `+within+` WHERE top = ?)) AND (source = 'youtube') = ?`, l.ID, l.Service == "youtube")
+	items, err := a.store.items(ctx, `url IN (SELECT url FROM `+held+` WHERE list_id IN (SELECT id FROM `+within+` WHERE top = ?)) AND CASE WHEN `+isMedia+` THEN source ELSE 'karakeep' END = ?`, l.ID, l.Service)
 	if err != nil {
 		return nil, err
 	}
@@ -380,8 +387,8 @@ func (a *app) contents(ctx context.Context, l list) ([]item, error) {
 	var contents []item
 	for rows.Next() {
 		i := item{Source: "feed"}
-		if l.Service == "youtube" {
-			i.Source = "youtube"
+		if l.Service != "karakeep" {
+			i.Source = l.Service
 		}
 		var at, position int64
 		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at, &position); err != nil {
@@ -405,9 +412,9 @@ func newest(items []item) {
 // that aren't items here have no ID.
 func (a *app) watching(ctx context.Context) ([]item, error) {
 	if a.youtube == nil || !a.youtube.connected(ctx) {
-		return a.store.items(ctx, "watch = 'later'")
+		return a.store.items(ctx, "watch = 'later' AND source != 'podcast'")
 	}
-	items, err := a.store.items(ctx, `watch = 'later' OR source = 'youtube' AND url IN (SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'youtube')`)
+	items, err := a.store.items(ctx, `watch = 'later' AND source != 'podcast' OR source = 'youtube' AND url IN (SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'youtube')`)
 	if err != nil {
 		return nil, err
 	}
@@ -500,8 +507,8 @@ func want(exec execute, l list, url string, item int64, wanted bool) error {
 
 // entryItem is the item for a list's entry, stored first if there is none. It keeps the entry's
 // address, as another would make a second bookmark.
-func (a *app) entryItem(ctx context.Context, url string, video bool) (item, error) {
-	items, err := a.store.items(ctx, "(source = 'youtube') = ? AND url = ?", video, url)
+func (a *app) entryItem(ctx context.Context, url, service string) (item, error) {
+	items, err := a.store.items(ctx, "CASE WHEN "+isMedia+" THEN source ELSE 'karakeep' END = ? AND url = ?", service, url)
 	if err != nil {
 		return item{}, err
 	}
@@ -509,9 +516,12 @@ func (a *app) entryItem(ctx context.Context, url string, video bool) (item, erro
 		return slices.MaxFunc(items, func(x, y item) int { return cmp.Compare(x.Bookmarked, y.Bookmarked) }), nil
 	}
 	i, from := item{Source: "link", ExternalID: url, URL: url}, inKarakeep
-	if video {
-		i.Source, i.ExternalID = "youtube", playlistVideo+i.Video()
-		from = `(SELECT url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = 'youtube')`
+	if service != "karakeep" {
+		i.Source, i.ExternalID = service, playlistVideo+i.Video()
+		if service == "podcast" {
+			i.ExternalID = strings.TrimPrefix(url, episodeURL)
+		}
+		from = `(SELECT url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = '` + service + `')`
 	}
 	var at int64
 	if err := a.store.db.QueryRowContext(ctx, `SELECT title, section, at FROM `+from+` WHERE url = ? ORDER BY at DESC`, url).Scan(&i.Title, &i.Section, &at); err != nil {
@@ -542,7 +552,7 @@ func bookmarkListed(exec execute, i item) error {
 func (a *app) posted(r *http.Request) (item, error) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if url := r.FormValue("url"); id == 0 && url != "" {
-		return a.entryItem(r.Context(), url, r.FormValue("source") == "youtube")
+		return a.entryItem(r.Context(), url, item{Source: r.FormValue("source")}.Shelf())
 	}
 	return a.store.item(r.Context(), id)
 }
@@ -667,10 +677,13 @@ func (a *app) leaveQueue(ctx context.Context) error {
 }
 
 func (a *app) syncSoon(service string) {
-	if service == "youtube" {
-		a.youtube.sync()
-	} else {
+	switch service {
+	case "karakeep":
 		a.karakeep.sync()
+	case "podcast":
+		a.podcasts.sync()
+	case "youtube":
+		a.youtube.sync()
 	}
 }
 
@@ -754,7 +767,7 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	}
 	var places []sideSection
 	lists, err := a.lists(r.Context())
-	if err == nil && l.Service == "youtube" {
+	if err == nil && l.Service != "karakeep" {
 		places, err = a.queuePlaces(r, view{List: &l}, lists)
 	} else if err == nil {
 		places, err = a.places(r, view{}, "", midnight(time.Now()))
@@ -771,7 +784,7 @@ func (a *app) showManage(w http.ResponseWriter, r *http.Request, code int, l lis
 	w.WriteHeader(code)
 	a.render(w, "list.gohtml", map[string]any{
 		"Deleting": deleting, "Failed": failed, "List": l, "Look": look, "Places": places,
-		"Queue": l.Service == "youtube", "Saved": l.Service == "karakeep", "Title": title + l.Title + " · Today",
+		"Queue": l.Service != "karakeep", "Saved": l.Service == "karakeep", "Title": title + l.Title + " · Today",
 	})
 }
 
@@ -816,7 +829,7 @@ func (a *app) deleteList(w http.ResponseWriter, r *http.Request) {
 
 // Host names the list's service.
 func (l list) Host() string {
-	return map[string]string{"karakeep": "Karakeep", "youtube": "YouTube"}[l.Service]
+	return map[string]string{"karakeep": "Karakeep", "podcast": "Pocket Casts", "youtube": "YouTube"}[l.Service]
 }
 
 // forget drops a deleted list with all that was still to be sent for it. Entries on their way to it

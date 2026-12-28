@@ -27,6 +27,9 @@ func TestBriefing(t *testing.T) {
 	if err := store.save(t.Context(), item{Source: "youtube", ExternalID: "video", Title: "A video", URL: "https://www.youtube.com/watch?v=video", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.save(t.Context(), item{Source: "podcast", ExternalID: uuid(1), Title: "An episode", URL: episodeURL + uuid(1), At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	calls, reply, sent := 0, "", ""
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -62,8 +65,8 @@ func TestBriefing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if strings.Contains(sent, "A video") {
-		t.Error("sent a video")
+	if strings.Contains(sent, "A video") || strings.Contains(sent, "An episode") {
+		t.Error("sent a video or an episode")
 	}
 	var input struct{ Stories []candidate }
 	if err := json.Unmarshal([]byte(sent), &input); err != nil || calls != 1 || len(input.Stories) != briefingStories+1 {
@@ -78,7 +81,7 @@ func TestBriefing(t *testing.T) {
 	}
 	for path, want := range map[string]bool{
 		"/reddit": true, "/front?day=2026-01-31": false, "/?from=100": false, "/feeds": false,
-		"/reddit?t=week": false, "/r/one": false, "/queue": false,
+		"/reddit?t=week": false, "/r/one": false, "/queue": false, "/podcasts": false,
 	} {
 		if has(path) != want {
 			t.Errorf("%s: want the briefing %v", path, want)

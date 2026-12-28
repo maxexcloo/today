@@ -70,9 +70,7 @@ func (a *app) saveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.karakeep.sync()
-	if a.youtube != nil {
-		a.youtube.sync()
-	}
+	a.syncMedia()
 	go a.sendPresses()
 	changed(w, r, i.ID)
 }
@@ -130,7 +128,7 @@ const (
 // saved is everything bookmarked here or in Karakeep, each address once and the newest
 // bookmark first. Entries that aren't items here have no ID.
 func (a *app) saved(ctx context.Context) ([]item, error) {
-	items, err := a.store.items(ctx, isBookmarked+` OR source != 'youtube' AND url IN
+	items, err := a.store.items(ctx, isBookmarked+` OR NOT `+isMedia+` AND url IN
 		(SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep' UNION ALL SELECT url FROM `+stillKept+`)`)
 	if err != nil {
 		return nil, err

@@ -717,6 +717,15 @@ main > h2:first-child {
   font-size: 16px;
 }
 
+.empty .code {
+  color: var(--text);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
 .empty p:not(.error) {
   color: var(--muted);
 }
@@ -811,6 +820,11 @@ main > h2:first-child {
   width: 100%;
 }
 
+/* An episode's show has a square picture, which is shown whole beside the wide ones. */
+.still .artwork {
+  object-fit: contain;
+}
+
 .still svg {
   height: 36px;
   margin: auto;
@@ -842,6 +856,16 @@ main > h2:first-child {
   height: 60px;
   overflow: hidden;
   width: 96px;
+}
+
+.length {
+  white-space: nowrap;
+}
+
+/* An episode's show has a square picture. */
+.picture.artwork {
+  justify-self: end;
+  width: 60px;
 }
 
 .picture img {
@@ -1545,6 +1569,10 @@ pre {
     grid-row: 1;
     height: 62px;
     width: 88px;
+  }
+
+  .picture.artwork {
+    width: 62px;
   }
 
   .card .actions {

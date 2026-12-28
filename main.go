@@ -1,4 +1,4 @@
-// Today gathers Hacker News, Reddit, YouTube and other feeds into one daily reading page.
+// Today gathers Hacker News, Reddit, YouTube, Pocket Casts and other feeds into one daily reading page.
 package main
 
 import (
@@ -24,6 +24,7 @@ type app struct {
 	karakeep *karakeep
 	miniflux *miniflux
 	pages    *template.Template
+	podcasts *pocketCasts
 	redlib   redlib
 	store    *store
 	youtube  *youtube
@@ -61,11 +62,13 @@ func main() {
 
 	client := &http.Client{Timeout: 45 * time.Second}
 	a := &app{
-		client: client,
-		redlib: redlib{client: client, pause: 3 * time.Second, public: required("REDLIB_PUBLIC_URL"), url: required("REDLIB_URL")},
-		status: map[string]sourceStatus{},
-		store:  store,
+		client:   client,
+		podcasts: newPocketCasts(store),
+		redlib:   redlib{client: client, pause: 3 * time.Second, public: required("REDLIB_PUBLIC_URL"), url: required("REDLIB_URL")},
+		status:   map[string]sourceStatus{},
+		store:    store,
 	}
+	go a.syncPodcasts(ctx)
 	go a.poll(ctx, "Hacker News", 5*time.Minute, a.updateHackerNews)
 	go a.poll(ctx, "Reddit", time.Hour, a.updateReddit)
 	if os.Getenv("KARAKEEP_URL") != "" {
@@ -108,14 +111,7 @@ func (a *app) poll(ctx context.Context, name string, interval time.Duration, upd
 		if ctx.Err() != nil {
 			return
 		}
-		a.mu.Lock()
-		status := a.status[name]
-		status.Name, status.Failed, status.Next = name, err != nil, time.Now().Add(interval)
-		if err == nil {
-			status.Updated = time.Now()
-		}
-		a.status[name] = status
-		a.mu.Unlock()
+		a.note(name, interval, err)
 		if err != nil {
 			log.Printf("%s: %v", name, err)
 		}
@@ -123,6 +119,18 @@ func (a *app) poll(ctx context.Context, name string, interval time.Duration, upd
 			return
 		}
 	}
+}
+
+// note keeps how a source's update went for the page's footer.
+func (a *app) note(name string, interval time.Duration, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	status := a.status[name]
+	status.Name, status.Failed, status.Next = name, err != nil, time.Now().Add(interval)
+	if err == nil {
+		status.Updated = time.Now()
+	}
+	a.status[name] = status
 }
 
 func wait(ctx context.Context, d time.Duration) bool {

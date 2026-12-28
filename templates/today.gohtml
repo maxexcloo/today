@@ -6,10 +6,11 @@
       <nav class="choices" aria-label="Lists"><a href="{{.Everything}}" {{if eq .View.Source "saved"}}aria-current="page"{{end}}>Everything</a>{{range .Tabs}}{{template "place" .}}{{end}}</nav>
     </div>
   {{end}}
-  {{if and .Service (or .Creates .Groups .Tabs (eq .View.Source "own"))}}
+  {{if and .Service (or .Creates .Groups .Tabs .List (eq .View.Source "own" "upnext"))}}
     <div class="tools row">
-      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{end}}{{end}}
+      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "upnext"}}<h1>Up Next</h1>{{end}}{{end}}
       {{if .Groups}}{{template "choices" .Sorts}}{{end}}
+      {{if and .List (eq .Service "podcast")}}<div class="manage"><small>Read Only</small></div>{{end}}
       {{if .Creates}}
         <div class="manage">
           {{with .List}}{{if not .Editable}}<small>Read Only</small>{{end}}{{end}}
@@ -43,9 +44,7 @@
       {{end}}
     </div>
   {{end}}
-  {{if and .Connect .Groups}}
-    <form method="post" action="/youtube/connect"><button class="on">Connect YouTube</button> to add your subscriptions and playlists, and keep Queue in one</form>
-  {{end}}
+  {{if .Groups}}{{with .Connect}}{{if .Name}}<form method="post" action="{{.Address}}"><button class="on">Connect {{.Name}}</button> {{.Use}}</form>{{end}}{{end}}{{end}}
   {{range .Refused}}<p>{{.}}</p>{{end}}
   {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{range .Groups}}
@@ -56,9 +55,7 @@
     <section class="card empty">
       <h2>{{.Empty.Title}}</h2>
       {{with .Empty.Line}}<p>{{.}}</p>{{end}}
-      {{if .Connect}}
-        <form class="buttons" method="post" action="/youtube/connect"><button class="on">Connect YouTube</button></form>
-      {{end}}
+      {{with .Connect}}{{if .Name}}<form class="buttons" method="post" action="{{.Address}}"><button class="on">Connect {{.Name}}</button></form>{{end}}{{end}}
       {{with .Empty.Read}}<div class="buttons"><a href="{{.}}">Show Read</a></div>{{end}}
     </section>
   {{end}}
@@ -78,7 +75,7 @@
     {{template "meta" .}}
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
   </div>
-  {{if .Large}}{{template "media" .}}{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
+  {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork" href="{{.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" /></a>{{else}}{{with .Picture}}<a class="picture" href="{{$.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
@@ -91,7 +88,7 @@
   <div>
     <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
-    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+    <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
@@ -102,7 +99,7 @@
 <article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
   <a class="still" href="{{.URL}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
     {{template "icon" .Kind}}
-    {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />{{else}}{{with .Picture}}<img src="{{local .}}" alt="" loading="lazy" />{{end}}{{end}}
+    {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" loading="lazy" />{{else}}{{with .Picture}}<img src="{{local .}}" alt="" loading="lazy" />{{end}}{{end}}
   </a>
   <a class="title" href="{{.URL}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
   {{template "meta" .}}

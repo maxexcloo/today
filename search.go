@@ -95,8 +95,8 @@ func match(i item, words []string) int {
 	if i.Source == "reddit" {
 		origin = "r/" + origin
 	}
-	// Every video is on YouTube, and a text post is only on Reddit.
-	if site := domain(i.URL); i.Source != "youtube" && !(i.Source == "reddit" && site == domain(i.DiscussionURL)) {
+	// Every video is on YouTube and every episode at one site, and a text post is only on Reddit.
+	if site := domain(i.URL); i.Source != "podcast" && i.Source != "youtube" && !(i.Source == "reddit" && site == domain(i.DiscussionURL)) {
 		origin += " " + site
 	}
 	origin = fold(origin)
@@ -161,7 +161,7 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 	// Joining these to the ones above would take seconds, as entries have no index by address.
 	entries, err := a.store.db.QueryContext(ctx, `SELECT list_id, url, title, section, at FROM (SELECT list_id, url, entries.title, section, at, service FROM entries JOIN lists ON lists.id = list_id
 		UNION ALL SELECT 0, url, title, section, at, 'karakeep' FROM `+stillKept+`)
-		WHERE CASE service WHEN 'youtube' THEN url NOT IN (SELECT url FROM items WHERE source = 'youtube') ELSE url NOT IN (SELECT url FROM items WHERE source != 'youtube') END`)
+		WHERE CASE WHEN service IN ('podcast', 'youtube') THEN (service, url) NOT IN (SELECT source, url FROM items) ELSE url NOT IN (SELECT url FROM items WHERE NOT `+isMedia+`) END`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,8 +175,8 @@ func (a *app) search(ctx context.Context, words []string, lists []list) ([]item,
 			return nil, nil, err
 		}
 		service := services[f.list]
-		if service == "youtube" {
-			i.Source = "youtube"
+		if service != "karakeep" {
+			i.Source = service
 		}
 		if i.URL, i.At = f.url, time.Unix(at, 0); filed[f] && !seen[service+f.url] {
 			seen[service+f.url] = true
@@ -292,7 +292,7 @@ func (a *app) searchPage(w http.ResponseWriter, r *http.Request) {
 		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches), Path: path})
 	}
 	sources := scope(nil, "Everything", "", "", func(item) bool { return true })
-	for _, s := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Feeds", "feed"}} {
+	for _, s := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Feeds", "feed"}} {
 		// Karakeep's other entries came from no feed.
 		sources = scope(sources, s[0], "", s[1], func(i item) bool { return i.Source == s[1] && (i.ID != 0 || s[1] != "feed") })
 	}

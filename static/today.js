@@ -217,6 +217,24 @@ async function summarise(link) {
 const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
 
+// The page to connect Pocket Casts asks how it went until it isn't waiting any more.
+async function watchSignIn(box) {
+  for (;;) {
+    await new Promise((done) => setTimeout(done, 5000));
+    if (document.hidden) continue;
+    const text = await fetch(location)
+      .then((response) => (response.ok ? response.text() : ""))
+      .catch(() => "");
+    const next = new DOMParser().parseFromString(text, "text/html").querySelector("main .empty");
+    if (!next || next.matches("[data-waiting]")) continue;
+    box.replaceChildren(...next.childNodes);
+    return;
+  }
+}
+
+const signIn = document.querySelector("[data-waiting]");
+if (signIn) watchSignIn(signIn);
+
 // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
 for (const filter of document.querySelectorAll(
   ".tools .choices :not(:first-child)[aria-current]",

@@ -50,7 +50,7 @@ func request(ctx context.Context, client *http.Client, method, address string, h
 		return nil, err
 	}
 	if res.StatusCode >= 300 {
-		return nil, &statusError{res.StatusCode, fmt.Sprintf("%s %s: %s: %.300s", method, req.URL.Path, res.Status, content), content}
+		return nil, &statusError{res.StatusCode, fmt.Sprintf("%s %s: %s: %.300s", method, req.URL.Path, res.Status, content), content, res.Header}
 	}
 	return content, nil
 }
@@ -59,6 +59,7 @@ type statusError struct {
 	code    int
 	message string
 	body    []byte
+	header  http.Header
 }
 
 func (e *statusError) Error() string { return e.message }
@@ -528,6 +529,31 @@ func (a *app) hearMiniflux(ctx context.Context, entries []feedEntry) error {
 		a.youtube.sync()
 	}
 	return err
+}
+
+// Queues is whether the item can go in Queue.
+func (i item) Queues() bool { return i.Source == "podcast" || i.Video() != "" }
+
+// Artwork is the address of an episode's show's square picture, or "".
+func (i item) Artwork() string {
+	if i.Show == "" {
+		return ""
+	}
+	return "https://static.pocketcasts.com/discover/images/webp/480/" + i.Show + ".webp"
+}
+
+// Duration is an episode's length in hours and minutes, or "" when it isn't known.
+func (i item) Duration() string {
+	minutes := (i.Length + 30) / 60
+	switch {
+	case i.Length <= 0:
+		return ""
+	case minutes < 60:
+		return strconv.Itoa(max(1, minutes)) + " Min"
+	case minutes%60 == 0:
+		return strconv.Itoa(minutes/60) + " Hr"
+	}
+	return fmt.Sprintf("%d Hr %d Min", minutes/60, minutes%60)
 }
 
 // Large is whether the item's picture or video is shown large.

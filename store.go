@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS entries (
   position INTEGER NOT NULL,
   PRIMARY KEY (list_id, key)
 ) STRICT;
+-- What else is known of the episodes among the items: their show's ID and their length and the reader's
+-- position in seconds, where their audio is, whether they were among the last new ones read, and when
+-- their own state was last asked for.
+CREATE TABLE IF NOT EXISTS episodes (
+  item_id INTEGER PRIMARY KEY,
+  show TEXT NOT NULL,
+  length INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  audio TEXT NOT NULL,
+  fresh INTEGER NOT NULL DEFAULT 0,
+  asked INTEGER NOT NULL
+) STRICT;
 -- Every link in Karakeep, in a list or not.
 CREATE TABLE IF NOT EXISTS kept (
   key TEXT PRIMARY KEY,
@@ -94,7 +106,7 @@ CREATE TABLE IF NOT EXISTS media (
 -- Entries on their way to another list, where list 0 is the Today playlist behind Queue.
 CREATE TABLE IF NOT EXISTS moves (list_id INTEGER NOT NULL, url TEXT NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (list_id, url)) STRICT;
 CREATE TABLE IF NOT EXISTS nested (list_id INTEGER PRIMARY KEY, parent TEXT NOT NULL) STRICT;
--- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Queue.
+-- Videos YouTube wouldn't add to a playlist, where list 0 is the one behind Queue, or for an episode Up Next.
 CREATE TABLE IF NOT EXISTS refusals (
   list_id INTEGER NOT NULL,
   url TEXT NOT NULL,
@@ -106,7 +118,8 @@ CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NO
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
--- What a service last said of an item, or was last sent and when. The kind is later, like, read or star.
+-- What a service last said of an item, or was last sent and when. The kind is later, like, read or star,
+-- or for an episode played, starred or upnext.
 CREATE TABLE IF NOT EXISTS synced (
   item_id INTEGER NOT NULL,
   kind TEXT NOT NULL,
@@ -133,18 +146,19 @@ CREATE TABLE IF NOT EXISTS visits (
 const columns = `id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, rating, read, watch, playlist_item_id,
   IFNULL((SELECT score FROM scores WHERE item_id = items.id), 50),
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
-  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed
+  COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
+  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0)`
 
 const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
 type item struct {
 	ID            int64
-	Source        string // feed, hn, link, reddit or youtube
+	Source        string // feed, hn, link, podcast, reddit or youtube
 	ExternalID    string
 	Title         string
 	URL           string
 	DiscussionURL string
-	Section       string // The subreddit, channel, feed or a saved link's site.
+	Section       string // The subreddit, channel, feed, show or a saved link's site.
 	Points        int
 	Comments      int
 	Picture       string    // A Reddit post's picture on Redlib.
@@ -157,6 +171,8 @@ type item struct {
 	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
 	Listed        bool   // Whether a list the reader fills holds it.
 	Media         media
+	Show          string // The ID of an episode's show.
+	Length        int    // An episode's, in seconds, or 0 when it isn't known.
 }
 
 // media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -248,7 +264,7 @@ func (s *store) items(ctx context.Context, where string, args ...any) ([]item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed); err != nil {
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
@@ -326,17 +342,17 @@ func (s *store) setSetting(ctx context.Context, name, value string) error {
 	return s.exec(ctx, `INSERT INTO settings VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
 }
 
-// refuse keeps that YouTube wouldn't add a video to a list, or to the Today playlist for 0.
+// refuse keeps that a service wouldn't add an item to a list, or to the Today playlist or Up Next for 0.
 func (s *store) refuse(ctx context.Context, list int64, url string, err error) error {
 	return s.exec(ctx, `INSERT OR REPLACE INTO refusals (list_id, url, is_full, at) VALUES (?, ?, ?, ?)`, list, url, errors.Is(err, errFull), time.Now().Unix())
 }
 
-// refused says which videos YouTube wouldn't add to a list: all those still in Queue, or a
-// playlist's of the last week.
-func (s *store) refused(ctx context.Context, list int64) ([]string, error) {
+// refused says which videos or episodes a service wouldn't add to a list: all those still in Queue, or
+// a playlist's of the last week.
+func (s *store) refused(ctx context.Context, source string, list int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT is_full, GROUP_CONCAT(title, ', ') FROM refusals JOIN items USING (url)
-		WHERE list_id = ? AND source = 'youtube' AND CASE WHEN list_id = 0 THEN watch = 'later' ELSE refusals.at > ? END
-		AND (list_id, url) NOT IN (SELECT list_id, url FROM entries) GROUP BY is_full`, list, time.Now().AddDate(0, 0, -7).Unix())
+		WHERE list_id = ? AND source = ? AND CASE WHEN list_id = 0 THEN watch = 'later' ELSE refusals.at > ? END
+		AND (list_id, url) NOT IN (SELECT list_id, url FROM entries) GROUP BY is_full`, list, source, time.Now().AddDate(0, 0, -7).Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +365,9 @@ func (s *store) refused(ctx context.Context, list int64) ([]string, error) {
 			return nil, err
 		}
 		line := "YouTube refused to add to the playlist: "
-		if full {
+		if source == "podcast" {
+			line = "Pocket Casts refused to add to Up Next: "
+		} else if full {
 			line = "The YouTube playlist is full, so these were not added: "
 		}
 		lines = append(lines, line+titles)

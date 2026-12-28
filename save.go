@@ -73,7 +73,7 @@ func (a *app) linked(ctx context.Context, address string) (item, error) {
 			return a.keep(ctx, story)
 		}
 	}
-	items, err := a.store.items(ctx, "source != 'youtube' AND ? IN (url, discussion_url)", address)
+	items, err := a.store.items(ctx, "NOT "+isMedia+" AND ? IN (url, discussion_url)", address)
 	if err != nil {
 		return item{}, err
 	}

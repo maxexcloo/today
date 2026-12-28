@@ -10,9 +10,9 @@ import (
 )
 
 // readEvery is how often each service with lists is read. The reader's changes are sent at once.
-var readEvery = map[string]time.Duration{"karakeep": 5 * time.Minute, "youtube": 10 * time.Minute}
+var readEvery = map[string]time.Duration{"karakeep": 5 * time.Minute, "podcast": 10 * time.Minute, "youtube": 10 * time.Minute}
 
-// settles is how long YouTube can take to show a change sent to it.
+// settles is how long YouTube can take to show a change sent to it. Pocket Casts is given as long.
 const settles = 5 * time.Minute
 
 // until is how long to wait for the next reading, which one that just failed also waits for.
@@ -31,6 +31,7 @@ func unsent(kind, where string) string {
 
 const (
 	isEntry      = `source IN ('feed', 'youtube')`
+	isPodcast    = `source = 'podcast'`
 	isStarrable  = `CASE source WHEN 'youtube' THEN watch = 'later' ELSE id IN (SELECT item_id FROM bookmarks WHERE wanted = 1) END`
 	isUnlikeStar = isEntry + ` AND IFNULL((SELECT value FROM synced WHERE item_id = ?1 AND kind = 'star'), 0) != ` + isStarrable
 )
@@ -71,11 +72,11 @@ func (s *store) each(ctx context.Context, id int64, statements ...string) error 
 
 // press sets a column of an item to what the reader chose, for the services to be sent.
 func (a *app) press(ctx context.Context, id int64, column string, value any) error {
-	statements := []string{unsent("later", "TRUE"), unsent("star", "source = 'youtube'"), `DELETE FROM moves WHERE list_id = 0 AND url IN (SELECT url FROM items WHERE id = ?1)`}
+	statements := []string{unsent("later", "source != 'podcast'"), unsent("played", isPodcast), unsent("upnext", isPodcast), unsent("star", "source = 'youtube'"), `DELETE FROM moves WHERE list_id = 0 AND url IN (SELECT url FROM items WHERE id = ?1)`}
 	if column == "rating" {
-		statements = nil
+		statements = []string{unsent("starred", isPodcast)}
 		if a.youtube != nil {
-			statements = []string{unsent("like", "source = 'youtube'")}
+			statements = append(statements, unsent("like", "source = 'youtube'"))
 		}
 	}
 	if err := a.store.together(ctx, func(exec func(string, ...any) (int64, error)) error {
@@ -89,11 +90,19 @@ func (a *app) press(ctx context.Context, id int64, column string, value any) err
 	}); err != nil {
 		return err
 	}
+	a.syncMedia()
+	go a.sendPresses()
+	return nil
+}
+
+// syncMedia has YouTube and Pocket Casts sent what was pressed.
+func (a *app) syncMedia() {
 	if a.youtube != nil {
 		a.youtube.sync()
 	}
-	go a.sendPresses()
-	return nil
+	if a.podcasts != nil {
+		a.podcasts.sync()
+	}
 }
 
 // like goes with the reader's saving an item, as if they pressed Like too. One already liked isn't sent again.
@@ -101,6 +110,9 @@ func (a *app) like(exec execute, id int64) error {
 	liked, err := exec(`UPDATE items SET rating = 1 WHERE id = ? AND rating != 1`, id)
 	if err == nil && liked > 0 && a.youtube != nil {
 		_, err = exec(unsent("like", "source = 'youtube'"), id)
+	}
+	if err == nil && liked > 0 {
+		_, err = exec(unsent("starred", isPodcast), id)
 	}
 	return err
 }
@@ -116,13 +128,16 @@ type press struct {
 	Held   bool // Whether the service already has it so.
 }
 
+// presses are those of the kinds still to be sent, the oldest first. An episode Pocket Casts said nothing
+// of has none of what can be chosen for it.
 func (s *store) presses(ctx context.Context, kinds ...string) ([]press, error) {
 	encoded, err := json.Marshal(kinds)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, IFNULL(value = chosen, 0) FROM
-		(SELECT number, id, kind, external_id, url, CASE kind WHEN 'read' THEN read WHEN 'like' THEN rating ELSE `+isStarrable+` END AS chosen
+	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
+		(SELECT number, id, kind, external_id, url, CASE kind WHEN 'read' THEN read WHEN 'like' THEN rating
+			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN rating = 1 WHEN 'upnext' THEN watch = 'later' ELSE `+isStarrable+` END AS chosen
 		FROM unsent JOIN items ON id = item_id WHERE kind IN (SELECT value FROM json_each(?))) u
 		LEFT JOIN synced ON synced.item_id = id AND synced.kind = u.kind ORDER BY number`, string(encoded))
 	if err != nil {
@@ -176,6 +191,19 @@ var takings = map[string]map[int][]string{
 		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
 		0:  {`UPDATE items SET rating = 0 WHERE id = ?1 AND ?2`},
 		1:  {`UPDATE items SET rating = 1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
+	},
+	"played": {
+		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND watch = 'watched' AND ?2`},
+		// Playing an episode takes it out of Up Next there too.
+		1: {`UPDATE items SET watch = 'watched' WHERE id = ?1 AND ?2 IN (0, 1)`},
+	},
+	"starred": {
+		0: {`UPDATE items SET rating = 0 WHERE id = ?1 AND rating = 1 AND ?2`},
+		1: {`UPDATE items SET rating = 1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
+	},
+	"upnext": {
+		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND watch = 'later' AND ?2`},
+		1: {`UPDATE items SET watch = 'later' WHERE id = ?1 AND (watch = '' OR ?2)`},
 	},
 }
 
