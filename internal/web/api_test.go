@@ -357,14 +357,16 @@ func contents(t *testing.T, l *apptest.Test) string {
 	return all.String()
 }
 
-func TestAPIChangesNothingAndHidesSecrets(t *testing.T) {
-	l := apptest.WithPages(t)
-	asked := 0
+// withSecrets is the app with every key and token set and failures that quote them, all starting with hidden-.
+// It also counts what is asked of the services from then on.
+func withSecrets(t *testing.T) (l *apptest.Test, asked *int) {
+	t.Helper()
+	l, asked = apptest.WithPages(t), new(int)
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		asked++
+		*asked++
 		w.WriteHeader(http.StatusForbidden)
 	}))
-	defer service.Close()
+	t.Cleanup(service.Close)
 	l.YouTubeAPI = service.URL
 	l.Config.Google = config.Google{ID: "hidden-id", Secret: "hidden-secret"}
 	l.Config.Karakeep = config.Service{URL: service.URL, Key: "hidden-karakeep"}
@@ -382,8 +384,12 @@ func TestAPIChangesNothingAndHidesSecrets(t *testing.T) {
 	l.App.Karakeep.Note(time.Hour, refused)
 	l.App.YouTube.Note(time.Hour, refused)
 	l.App.PocketCasts.Note(time.Hour, refused)
-
 	l.Asked = nil
+	return l, asked
+}
+
+func TestAPIChangesNothingAndHidesSecrets(t *testing.T) {
+	l, asked := withSecrets(t)
 	before := contents(t, l)
 	for _, path := range []string{"/api/briefing", "/api/queue", "/api/saved", "/api/saved?list=" + apptest.Itoa(l.ListOf("karakeep", "mine").ID), "/api/search?q=a", "/api/search?q=hidden", "/api/search?q=a&in=hn-all"} {
 		if body := l.Page(path); !json.Valid([]byte(body)) || strings.Contains(body, "hidden-") {
@@ -393,7 +399,7 @@ func TestAPIChangesNothingAndHidesSecrets(t *testing.T) {
 	if after := contents(t, l); after != before {
 		t.Errorf("the database went from %s to %s", before, after)
 	}
-	if got := l.Count(`SELECT count(*) FROM visits`); got != 0 || asked != 0 || len(l.Asked) != 0 {
-		t.Errorf("counted %d visits, and asked %d times and for %q", got, asked, l.Asked)
+	if got := l.Count(`SELECT count(*) FROM visits`); got != 0 || *asked != 0 || len(l.Asked) != 0 {
+		t.Errorf("counted %d visits, and asked %d times and for %q", got, *asked, l.Asked)
 	}
 }

@@ -58,6 +58,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("GET /item", s.discussion)
 	mux.HandleFunc("GET /item/{id}", s.discussion)
+	mux.HandleFunc("/mcp", s.mcp)
 	mux.HandleFunc("GET /podcasts", s.today(view{Source: "podcast"}))
 	mux.HandleFunc("GET /podcasts/{sub}", s.today(view{Source: "podcast"}))
 	mux.HandleFunc("GET /podcasts/connect", s.pairPage)
