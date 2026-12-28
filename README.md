@@ -96,7 +96,7 @@ something that signs people in**: the app has no sign-in of its own.
 | `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                        |
 | `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                          |
 | `PORT`                                     | Defaults to 8080                                                        |
-| `TZ`                                       | Decides when a day starts                                               |
+| `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                   |
 
 Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`, and their
 pictures and videos are passed on from Redlib, so browsers needn't reach it for them. Reddit

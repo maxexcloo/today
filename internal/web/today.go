@@ -1,0 +1,407 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+// longer are the periods beside each day's posts on Reddit.
+var longer = []struct{ name, label, title string }{
+	{"week", "Week", "This Week"}, {"month", "Month", "This Month"}, {"year", "Year", "This Year"}, {"all", "All Time", "All Time"},
+}
+
+// today shows the page a view names, with the rest of its choices from the address.
+func (s *server) today(v view) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.show(w, r, v) }
+}
+
+func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
+	query := r.URL.Query()
+	v.Ranked = s.registry.Has(integration.AI)
+	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
+	if r.URL.Path != "/" {
+		v.Day = query.Get("day")
+	}
+	if v.Source == "reddit" {
+		v.Period = query.Get("t")
+	}
+	if v.Sub == "" || v.Source != "reddit" { // A subreddit's is in its path.
+		v.Sort = query.Get("sort")
+	}
+	if v.Sub != "" && v.Source != "reddit" {
+		var err error
+		if v.Name, err = s.store.OriginName(r.Context(), v.Source, v.Sub); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	title := ""
+	periods := []string{"Day", ""}
+	for _, p := range longer {
+		periods = append(periods, p.label, p.name)
+		if p.name == v.Period {
+			title = p.title
+		}
+	}
+	if title == "" {
+		v.Period = ""
+	} else {
+		v.Day = ""
+	}
+	last := store.Midnight(time.Now())
+	if v.Day != "" {
+		parsed, err := time.ParseInLocation(time.DateOnly, v.Day, time.Local)
+		if err != nil {
+			http.Error(w, "Choose a day such as 2026-01-31", http.StatusBadRequest)
+			return
+		}
+		last = parsed
+	}
+
+	lists, err := s.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if id := query.Get("list"); r.URL.Path == "/playlist" && id != "" {
+		own, err := s.store.Setting(r.Context(), "youtube-playlist")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if id == own {
+			http.Redirect(w, r, view{Source: "own"}.address(), http.StatusSeeOther)
+			return
+		}
+	}
+	if v.Source == "list" {
+		n := slices.IndexFunc(lists, func(l store.List) bool {
+			if id := r.PathValue("id"); id != "" {
+				return itoa(l.ID) == id
+			}
+			return l.Service == "youtube" && l.Remote != "" && l.Remote == query.Get("list")
+		})
+		if n < 0 {
+			fail(w, sql.ErrNoRows)
+			return
+		}
+		v.List = &lists[n]
+		// A playlist made here has YouTube's address only once it is there.
+		if r.PathValue("id") != "" && v.List.Service == "youtube" && v.List.Remote != "" {
+			http.Redirect(w, r, v.address(), http.StatusSeeOther)
+			return
+		}
+	}
+	look, done := chooseLook(w, r, v)
+	if done {
+		return
+	}
+	if !slices.Contains(v.sorts(), v.Sort) {
+		v.Sort = ""
+	}
+	service := v.service()
+	s.visit(r, v)
+	var places []sideSection
+	if v.inQueue() {
+		places, err = s.queuePlaces(r, v, lists)
+	} else {
+		places, err = s.places(r, v, s.registry.Section(v.Source), last)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var tabs []place
+	if service == "karakeep" {
+		tabs = listPlaces(lists, service, v)
+	}
+	var groups []group
+	older := ""
+	if v.List != nil {
+		items, err := s.store.Contents(r.Context(), *v.List)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "queue" {
+		items, heading, err := s.queue(r.Context(), v.Queued)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{day: heading, Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "own" {
+		items, err := s.store.OwnQueue(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "upnext" {
+		items, err := s.store.UpNext(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "saved" {
+		items, err := s.store.Saved(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		groups = append(groups, group{day: "Saved", Cards: cards(v.arrange(items), 1)})
+	} else {
+		add := func(heading string, items []store.Item, err error) error {
+			if err != nil {
+				return err
+			}
+			likely, unlikely := v.choose(items)
+			groups = append(groups, group{day: heading, Cards: cards(likely, 1)}, group{day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
+			return nil
+		}
+		if v.Period != "" {
+			items, failed := s.store.InPeriod(r.Context(), v.Source, v.Sub, v.Period)
+			err = add(title, items, failed)
+		} else {
+			for n := range 2 {
+				start := last.AddDate(0, 0, -n)
+				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, start, start.AddDate(0, 0, 1))
+				err = cmp.Or(err, add(start.Format("Monday, 2 January"), items, failed))
+			}
+			next, any := last.AddDate(0, 0, -2), true
+			if v.Name != "" && err == nil { // A channel or show can be quiet for weeks.
+				next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, next.AddDate(0, 0, 1))
+			}
+			if any {
+				older = v.With("day", next.Format(time.DateOnly))
+			}
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	from, _ := strconv.Atoi(query.Get("from"))
+	from = max(from, 0)
+	groups, further := page(groups, from)
+	shown := store.NoList
+	if v.List != nil {
+		shown = v.List.ID
+	} else if v.Source == "own" {
+		shown = store.QueueOwn
+	}
+	if err := s.file(r.Context(), groups, shown); err != nil {
+		fail(w, err)
+		return
+	}
+	more := older
+	if further {
+		query.Set("from", strconv.Itoa(from+pageSize))
+		more = "?" + query.Encode()
+	}
+
+	var refused []string
+	for _, each := range []string{"youtube", "podcast"} {
+		if each != service && (v.Source != "queue" || v.Queued != "") {
+			continue
+		}
+		lines, err := s.store.Refused(r.Context(), each, max(shown, store.QueueOwn))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		refused = append(refused, lines...)
+	}
+	briefing, err := s.showBriefing(r, v, last)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+
+	status := s.registry.Reports()
+	connect := s.connect(r.Context(), v)
+	var managed []store.List
+	for _, l := range lists {
+		if l.Service == service {
+			managed = append(managed, l)
+		}
+	}
+	slices.SortStableFunc(managed, func(x, y store.List) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
+	s.render(w, "today.gohtml", map[string]any{
+		"Briefing":   briefing,
+		"Connect":    connect,
+		"Empty":      s.empty(v, connect.Name != "", status),
+		"Creates":    s.edits(r.Context(), service),
+		"Everything": view{Source: "saved", Sort: v.Sort}.address(),
+		"Groups":     groups,
+		"List":       v.List,
+		"Look":       look,
+		"Managed":    managed,
+		"More":       more,
+		"Periods":    v.options("period", v.Period, periods...),
+		"Places":     places,
+		"Queue":      v.inQueue(),
+		"Refused":    refused,
+		"Saved":      service == "karakeep",
+		"Service":    service,
+		"Sorts":      v.options("sort", v.Sort, v.sorts()...),
+		"Status":     status,
+		"Tabs":       tabs,
+		"Title":      v.title(),
+		"Tops":       v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
+		"View":       v,
+	})
+}
+
+// empty is what a page without any cards says instead.
+type empty struct {
+	Title, Line string
+	Read        string // The address showing read stories too, when those are hidden.
+}
+
+func (s *server) empty(v view, connect bool, status []integration.Status) empty {
+	l := v.List
+	switch {
+	case l != nil && l.Service == "youtube":
+		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+	case l != nil && l.Service == "podcast":
+		return empty{Title: "This Playlist Is Empty", Line: "Episodes added to it in Pocket Casts show here."}
+	case l != nil && l.Nests:
+		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
+	case l != nil && l.Editable:
+		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Add Link, to add to it."}
+	case l != nil:
+		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
+	case v.Source == "saved":
+		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
+	case v.inQueue() && v.service() == "podcast" && connect:
+		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
+	case v.inQueue() && v.service() == "podcast":
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on an episode to add it to Up Next until you play it."}
+	case (v.Source == "queue" || v.Source == "own") && connect:
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
+	case v.Source == "queue" || v.Source == "own":
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here until you watch it."}
+	case v.Unread:
+		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
+	case v.Source == "podcast" && connect:
+		return empty{Title: "No Episodes Yet", Line: "Connect Pocket Casts to add new episodes of the shows you follow."}
+	case v.Source == "podcast":
+		return empty{Title: "No New Episodes", Line: "New episodes of the shows you follow in Pocket Casts show here."}
+	case v.Source == "youtube" && connect:
+		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions."}
+	case v.Source == "youtube" && s.registry.Has(integration.Miniflux):
+		return empty{Title: "No New Videos", Line: "Videos from your subscriptions show here."}
+	case v.Source == "youtube":
+		return empty{Title: "No New Videos"}
+	case v.Source == "feed" && s.registry.Has(integration.Miniflux):
+		return empty{Title: "No Feed Stories", Line: "Subscribe to feeds in Miniflux and they show here."}
+	case v.Source == "feed":
+		return empty{Title: "No Feed Stories"}
+	}
+	// Earlier days aren't fetched again, and the longer periods take turns.
+	if v.Day == "" && v.Period == "" {
+		name := map[string]string{"hn": "Hacker News", "reddit": "Reddit"}[v.Source]
+		for _, s := range status {
+			if s.Name == name && s.Next.After(time.Now()) {
+				return empty{Title: "No Stories Yet", Line: "The next stories are fetched at " + s.Next.Format("3:04 pm") + "."}
+			}
+		}
+	}
+	return empty{Title: "No Stories Yet"}
+}
+
+// file gives cards whether they are saved, and the lists their menus show: those they can go
+// in, and others that hold them. Those in the list shown also get the ones they can move to.
+func (s *server) file(ctx context.Context, groups []group, shown int64) error {
+	if err := s.nameChannels(ctx, groups); err != nil {
+		return err
+	}
+	var urls []string
+	for _, g := range groups {
+		for _, c := range g.Cards {
+			urls = append(urls, c.URL)
+		}
+	}
+	kept, err := s.store.Kept(ctx, urls...)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		for n := range g.Cards {
+			c := &g.Cards[n]
+			c.Held, c.Kept = kept[c.URL]
+		}
+	}
+	lists, err := s.lists(ctx)
+	if err != nil || len(lists) == 0 {
+		return err
+	}
+	in, err := s.store.Placed(ctx, urls)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		for n := range g.Cards {
+			c := &g.Cards[n]
+			if in[store.Filing{List: store.QueueOwn, URL: c.URL}] && c.Watch == "later" {
+				c.Watch = "" // It is on its way to a playlist.
+			}
+			var holders []int64
+			for _, l := range lists {
+				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in) {
+					c.Lists = append(c.Lists, choice{l, in})
+					c.Listed = c.Listed || in
+				}
+			}
+			for _, l := range c.Lists {
+				if l.In && l.Editable && slices.Contains(l.Above, shown) {
+					holders = append(holders, l.ID)
+				}
+			}
+			if shown == store.QueueOwn && c.Watch == "later" && c.Shelf() == "youtube" {
+				holders = append(holders, store.QueueOwn)
+			}
+			for _, l := range c.Lists {
+				if len(holders) > 0 && l.Editable && !slices.Equal(holders, []int64{l.ID}) {
+					c.From, c.Moves = shown, append(c.Moves, l)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// nameChannels adds the IDs of followed channels to the videos shown that aren't items, whose pages would
+// otherwise have nothing on them.
+func (s *server) nameChannels(ctx context.Context, groups []group) error {
+	unnamed := func(yield func(*card) bool) {
+		for _, g := range groups {
+			for n := range g.Cards {
+				if c := &g.Cards[n]; c.ID == 0 && c.Source == "youtube" && !yield(c) {
+					return
+				}
+			}
+		}
+	}
+	var addresses []string
+	for c := range unnamed {
+		addresses = append(addresses, c.URL)
+	}
+	channels, err := s.store.Channels(ctx, addresses)
+	for c := range unnamed {
+		c.Channel = channels[c.URL]
+	}
+	return err
+}

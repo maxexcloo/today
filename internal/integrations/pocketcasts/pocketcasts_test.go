@@ -1,0 +1,633 @@
+package pocketcasts_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/today/internal/apptest"
+	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/integrations/pocketcasts"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+// captureLog has what is logged.
+func captureLog(t *testing.T) *bytes.Buffer {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &logged
+}
+
+var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small>(\d+)</small></a>`)
+
+func TestPodcastSignIn(t *testing.T) {
+	for _, test := range []struct{ pairing, state, shows string }{
+		{"", "connected", "Pocket Casts Is Connected"},
+		{"access_denied", "refused", "The Sign-In Was Refused"},
+		{"expired_token", "expired", "The Code Expired"},
+		{"invalid_client", "failed", "Pocket Casts Didn"},
+	} {
+		t.Run(test.state, func(t *testing.T) {
+			l := apptest.WithPodcasts(t)
+			logged := captureLog(t)
+			l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
+			l.App.PocketCasts.Least = 20 * time.Millisecond
+			l.Casts.Pairing = "authorization_pending"
+			if page := l.Page("/podcasts"); !strings.Contains(page, `action="/podcasts/connect"`) || strings.Contains(page, "Connect YouTube") {
+				t.Errorf("got %s", page)
+			}
+			if code := l.Post("/podcasts/connect", nil); code != http.StatusSeeOther {
+				t.Fatalf("got %d", code)
+			}
+			page := l.Page("/podcasts/connect")
+			for _, want := range []string{"ABCD-1234", `href="https://pocketcasts.com/pair"`, "data-waiting", "data-copy hidden"} {
+				if !strings.Contains(page, want) {
+					t.Errorf("no %s in %s", want, page)
+				}
+			}
+			if strings.Contains(page, "secret-device") {
+				t.Error("the page has the device's code")
+			}
+			l.Post("/podcasts/connect", nil) // Pressing it again keeps the code already shown.
+			l.Casts.Lock()
+			if n := strings.Count(strings.Join(l.Casts.Asked, " "), "/device/authorize"); n != 1 {
+				t.Errorf("asked for %d codes", n)
+			}
+			l.Casts.Pairing = test.pairing
+			l.Casts.Unlock()
+			for range 200 {
+				if l.App.PocketCasts.Pairing().State != "waiting" {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if page := l.Page("/podcasts/connect"); l.App.PocketCasts.Pairing().State != test.state || !strings.Contains(page, test.shows) || strings.Contains(page, "ABCD") || strings.Contains(page, "data-waiting") || strings.Contains(page, "Try Again") != (test.state != "connected") {
+				t.Errorf("got %q and %s", l.App.PocketCasts.Pairing().State, page)
+			}
+			if want := map[bool]string{true: "refresh-1"}[test.state == "connected"]; l.Token() != want {
+				t.Errorf("kept %q", l.Token())
+			}
+			for _, secret := range []string{"secret-device", "ABCD", "refresh-", "access-", "reader@"} {
+				if strings.Contains(logged.String(), secret) {
+					t.Errorf("logged %s", logged)
+				}
+			}
+		})
+	}
+}
+
+func TestPodcastSignInEndsWithItsCode(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
+	l.App.PocketCasts.Least = 10 * time.Millisecond
+	l.Casts.Pairing = "authorization_pending"
+	l.Casts.Say("/device/authorize", `{"device_code":"d","user_code":"C","verification_uri":"https://pocketcasts.com/pair","expires_in":"1"}`, 0)
+	l.Post("/podcasts/connect", nil)
+	time.Sleep(1200 * time.Millisecond)
+	if page := l.Page("/podcasts/connect"); !strings.Contains(page, "The Code Expired") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestPodcastSignInOnlyLinksToPocketCasts(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
+	for _, link := range []string{"", "http://pocketcasts.com/pair", "https://pocketcasts.com.example/pair", "https://pocketcasts.com@example.com/pair", "https://example.com/pocketcasts.com", "javascript:alert(1)"} {
+		l.Casts.Say("/device/authorize", `{"device_code":"d","user_code":"C","verification_uri":"`+link+`"}`, 0)
+		l.Post("/podcasts/connect", nil)
+		page := l.Page("/podcasts/connect")
+		if !strings.Contains(page, "Pocket Casts Didn") || link != "" && strings.Contains(page, link) {
+			t.Errorf("%s: got %s", link, page)
+		}
+	}
+	for _, answer := range []string{`{}`, `[]`, `not JSON`, `{"device_code":7}`} {
+		l.Casts.Say("/device/authorize", answer, 0)
+		l.Post("/podcasts/connect", nil)
+		if state := l.App.PocketCasts.Pairing().State; state != "failed" {
+			t.Errorf("%s: got %q", answer, state)
+		}
+	}
+}
+
+func TestPodcastTokenIsReplaced(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	if l.Token() != "refresh-1" {
+		t.Errorf("kept %q", l.Token())
+	}
+	// An access token refused early is replaced, and what was asked is asked again.
+	l.Casts.Access = 50
+	l.Again(false)
+	if l.Token() != "refresh-2" {
+		t.Errorf("kept %q", l.Token())
+	}
+
+	// The reader needn't connect again when it only can't be reached.
+	l.App.PocketCasts.DropAccess()
+	for _, code := range []int{http.StatusBadGateway, http.StatusOK} {
+		l.Casts.Say("/user/token", "{}", code)
+		l.Again(true)
+	}
+	real := l.App.PocketCasts.API
+	l.App.PocketCasts.API = "http://127.0.0.1:1"
+	l.Again(true)
+	l.App.PocketCasts.API = real
+	if l.Token() != "refresh-2" || strings.Contains(l.Page("/podcasts"), "Connect Pocket Casts") {
+		t.Errorf("kept %q", l.Token())
+	}
+
+	// But must when it is refused, which leaves everything here.
+	l.Casts.Say("/user/token", `{"error":"invalid_grant"}`, http.StatusBadRequest)
+	if err := l.App.PocketCasts.Sync(t.Context()); !errors.Is(err, pocketcasts.ErrConnect) {
+		t.Errorf("got %v", err)
+	}
+	if page := l.Page("/podcasts"); l.Token() != "" || !strings.Contains(page, "Connect Pocket Casts") || !strings.Contains(page, "Episode 1") {
+		t.Errorf("kept %q and got %s", l.Token(), page)
+	}
+}
+
+func TestPodcastsSlowDown(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Say("/user/new_releases", "", http.StatusTooManyRequests)
+	l.Again(true)
+	asked := len(l.Casts.Asked)
+	l.Again(true)
+	if len(l.Casts.Asked) != asked {
+		t.Errorf("asked for %q", l.Casts.Asked[asked:])
+	}
+	p := l.App.PocketCasts
+	for _, test := range []struct {
+		after string
+		want  time.Duration
+	}{{"", 2 * time.Minute}, {"600", 10 * time.Minute}, {"soon", 8 * time.Minute}, {"99999999999", 24 * time.Hour}} {
+		p.SlowDown(test.after)
+		_, resume := p.Slowed()
+		if left := time.Until(resume); left > test.want || left < test.want-time.Second {
+			t.Errorf("%q: waits %s, want %s", test.after, left, test.want)
+		}
+	}
+	for range 10 {
+		p.SlowDown("")
+	}
+	if pause, _ := p.Slowed(); pause != pocketcasts.LongestPause {
+		t.Errorf("waits %s", pause)
+	}
+}
+
+func TestNewEpisodes(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Changed()
+	i := l.Item(3)
+	if i.Source != "podcast" || i.ExternalID != apptest.UUID(1) || i.URL != store.EpisodeURL+apptest.UUID(1) || i.Section != "A Show" || i.Show != apptest.UUID(100) || i.Length != 3720 {
+		t.Errorf("got %+v", i)
+	}
+	page := l.Page("/podcasts")
+	for _, want := range []string{"<title>Podcasts · Today</title>", `<body class="thumbnails `, "1 Hr 2 Min", "Episode 1", "Episode 2", `src="https://static.pocketcasts.com/discover/images/webp/480/` + apptest.UUID(100) + `.webp"`, `title="Played"`, `title="Queue"`, `title="Save"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	for _, not := range []string{"Connect", "Watched", "Add Playlist", "i.ytimg.com"} {
+		if strings.Contains(page, not) {
+			t.Errorf("%s in %s", not, page)
+		}
+	}
+	if page := l.Page("/youtube"); strings.Contains(page, "Episode 1") || !strings.Contains(page, "A video") {
+		t.Errorf("got %s", page)
+	}
+
+	// Later answers add nothing twice, and one missing something takes nothing away.
+	l.Casts.Set(1, "title", "Episode 1, Again")
+	l.Casts.Set(1, "duration", nil)
+	delete(l.Casts.Episodes[apptest.UUID(1)], "podcastTitle")
+	l.Again(false)
+	if i := l.Item(3); i.Title != "Episode 1, Again" || i.Length != 3720 || i.Section != "A Show" || l.Count(`SELECT COUNT(*) FROM items WHERE source = 'podcast'`) != 2 {
+		t.Errorf("got %+v", i)
+	}
+}
+
+func TestEpisodesWithWrongFields(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	good := fmt.Sprintf(`{"uuid":"%s","title":"Good","podcastUuid":"%s","podcastTitle":"A Show","published":"2026-01-02T03:04:05Z","duration":"90","playingStatus":"3"}`, apptest.UUID(7), apptest.UUID(100))
+	l.Casts.Say("/user/new_releases", `{"total":"many","episodes":[null,7,"text",{},{"uuid":"../../elsewhere"},{"uuid":"`+apptest.UUID(8)+`","title":["wrong"]},{"uuid":"`+apptest.UUID(9)+`"},
+		{"uuid":"`+apptest.UUID(6)+`","title":"A file","podcastUuid":"`+pocketcasts.UserFiles+`"},`+good+`]}`, 0)
+	l.Again(false)
+	items, err := l.Items(t.Context(), "source = 'podcast'")
+	if err != nil || len(items) != 1 || items[0].Title != "Good" || items[0].Length != 90 || items[0].Watch != "watched" {
+		t.Errorf("got %+v, %v", items, err)
+	}
+	for _, answer := range []string{`{}`, `[]`, `null`, `{"episodes":null}`, `{"episodes":{}}`, `<html>`, ``} {
+		for _, path := range []string{"/user/new_releases", "/up_next/list", "/user/starred", "/user/history"} {
+			if answer == `{"episodes":{}}` && path == "/up_next/list" {
+				continue // Up Next is empty.
+			}
+			l.Casts.Lock()
+			l.Casts.Answers = map[string]string{path: answer}
+			l.Casts.Unlock()
+			l.Again(true)
+		}
+	}
+	if l.Count(`SELECT COUNT(*) FROM items WHERE source = 'podcast' AND title = 'Good'`) != 1 {
+		t.Error("lost an episode")
+	}
+}
+
+func TestOnePartFailingLeavesTheRest(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(3)}
+	l.Casts.Say("/user/new_releases", "", http.StatusInternalServerError)
+	l.Casts.Say("/user/playlist/list", "", http.StatusBadGateway)
+	l.Again(true)
+	if page := l.Page("/queue/up-next"); !strings.Contains(page, "Episode 3") {
+		t.Errorf("got %s", page)
+	}
+	if page := l.Page("/"); !strings.Contains(page, "A story") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestUpNextOnlyTakesInAtFirst(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(3), apptest.UUID(1)}
+	l.Casts.Starred = []string{apptest.UUID(2)}
+	l.Casts.Set(2, "starred", true)
+	l.Casts.Set(2, "playingStatus", pocketcasts.StatusInProgress)
+	l.Casts.Set(4, "playingStatus", pocketcasts.StatusPlayed)
+	l.Casts.Fresh = append(l.Casts.Fresh, apptest.UUID(4))
+	l.Again(false)
+	l.Changed()
+	l.IsWatch(3, "later")
+	l.IsWatch(4, "") // One in progress is neither.
+	l.IsWatch(5, "watched")
+	l.Rated(4, 1)
+	page := l.Page("/queue/up-next")
+	if !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 3") || strings.Contains(page, "Episode 2") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestUpNextShapes(t *testing.T) {
+	row := func(n int, withID bool) string {
+		id := ""
+		if withID {
+			id = `"uuid":"` + apptest.UUID(n) + `",`
+		}
+		return fmt.Sprintf(`{%s"title":"Episode %d","podcast":"%s","url":"https://audio.example/%d.mp3","published":"2026-01-02T03:04:05Z"}`, id, n, apptest.UUID(100), n)
+	}
+	for name, answer := range map[string]string{
+		"by ID with an order":    `{"serverModified":"5","order":["` + apptest.UUID(1) + `","` + apptest.UUID(3) + `"],"episodes":{"` + apptest.UUID(1) + `":` + row(1, false) + `,"` + apptest.UUID(3) + `":` + row(3, false) + `}}`,
+		"by ID without an order": `{"serverModified":5,"episodes":{"` + apptest.UUID(1) + `":` + row(1, false) + `,"` + apptest.UUID(3) + `":` + row(3, false) + `}}`,
+		"a list":                 `{"serverModified":5,"episodes":[` + row(1, true) + `,` + row(3, true) + `]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := apptest.WithPodcasts(t)
+			l.Casts.Say("/up_next/list", answer, 0)
+			l.Again(false)
+			if page := l.Page("/queue/up-next"); strings.Count(page, "<article") != 2 || !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 3") {
+				t.Errorf("got %s", page)
+			}
+		})
+	}
+}
+
+func TestUpNextKeepsWhatAPartialAnswerLeavesOut(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(1), apptest.UUID(2)}
+	l.Again(false)
+	l.IsWatch(3, "later")
+	for _, answer := range []string{
+		`{"episodes":{},"order":[],"serverModified":2000}`,
+		`{"episodes":[],"serverModified":2000}`,
+		`{"episodes":{"` + apptest.UUID(2) + `":{"title":"Episode 2"}},"order":["` + apptest.UUID(1) + `","` + apptest.UUID(2) + `"],"serverModified":2000}`,
+		`{"episodes":[{"uuid":"` + apptest.UUID(2) + `"},7],"serverModified":2000}`,
+		`{"episodes":[{"uuid":"` + apptest.UUID(2) + `"}]}`,
+		`{"episodes":[{"uuid":"` + apptest.UUID(2) + `"}],"serverModified":1000}`,
+	} {
+		l.Casts.Say("/up_next/list", answer, 0)
+		l.Again(false)
+		l.IsWatch(3, "later")
+		l.IsWatch(4, "later")
+	}
+	l.Casts.Say("/up_next/list", "", 0)
+	l.Casts.Changes = []string{"something elsewhere"}
+	l.Casts.UpNext = []string{apptest.UUID(2)}
+	l.Again(false)
+	l.IsWatch(3, "")
+	l.IsWatch(4, "later")
+
+	// One played there leaves Queue, even when that empties Up Next.
+	l.Casts.UpNext = nil
+	l.Casts.Set(2, "playingStatus", pocketcasts.StatusPlayed)
+	l.Again(false)
+	l.IsWatch(4, "watched")
+}
+
+func TestQueueingAnEpisode(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.Set(1, "playedUpTo", 77)
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusInProgress)
+	published := l.Casts.Episodes[apptest.UUID(1)]["published"]
+	l.Watch("3", "later")
+	l.Send(false)
+	l.Changed(fmt.Sprintf(`/up_next/play_last {"episode":{"podcast":"%s","published":"%s","title":"Episode 1","url":"https://audio.example/1.mp3","uuid":"%s"},"version":2}`, apptest.UUID(100), published, apptest.UUID(1)))
+	l.Send(false)
+	l.Changed() // It is sent once.
+	if len(l.YouTube.Changes) != 0 || !strings.Contains(l.Page("/queue/up-next"), "Episode 1") {
+		t.Errorf("asked YouTube for %v", l.YouTube.Changes)
+	}
+
+	// Playing it keeps the position, and takes it out of Up Next.
+	l.Watch("3", "watched")
+	l.Send(false)
+	l.Changed(
+		fmt.Sprintf(`/sync/update_episode {"duration":3720,"podcast":"%s","position":77,"status":3,"uuid":"%s"}`, apptest.UUID(100), apptest.UUID(1)),
+		fmt.Sprintf(`/up_next/remove {"uuids":["%s"],"version":2}`, apptest.UUID(1)))
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusPlayed)
+	l.Watch("3", "")
+	l.Send(false)
+	l.Changed(fmt.Sprintf(`/sync/update_episode {"duration":3720,"podcast":"%s","position":77,"status":2,"uuid":"%s"}`, apptest.UUID(100), apptest.UUID(1)))
+}
+
+func TestEpisodeAlreadyInUpNextIsNotAddedAgain(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.UpNext = []string{apptest.UUID(1), apptest.UUID(2)} // It was added there since, and adding it again would move it.
+	l.Watch("3", "later")
+	l.Send(false)
+	l.Changed()
+	l.IsWatch(3, "later")
+}
+
+func TestQueueWaitsUntilUpNextIsKnown(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.Say("/up_next/list", "", http.StatusBadGateway)
+	l.Watch("3", "later")
+	l.Send(true)
+	l.Changed()
+	l.Casts.Say("/up_next/list", "", 0)
+	l.Casts.Say("/user/episode", `{"uuid":"`+apptest.UUID(1)+`"}`, 0)
+	l.Watch("4", "watched") // Its position isn't in the answer, so sending could lose it.
+	l.Send(true)
+	if l.Count(`SELECT COUNT(*) FROM unsent WHERE kind = 'played' AND item_id = 4`) != 1 {
+		t.Error("didn't keep the press")
+	}
+	l.IsWatch(4, "watched")
+}
+
+func TestRefusedEpisodeIsNotSentAgain(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.Say("/up_next/play_last", "", http.StatusBadRequest)
+	l.Watch("3", "later")
+	l.Watch("2", "later")
+	l.Send(false)
+	asked := len(l.Casts.Asked)
+	l.Send(false)
+	if len(l.Casts.Asked) != asked {
+		t.Errorf("asked for %q", l.Casts.Asked[asked:])
+	}
+	const line = "Pocket Casts refused to add to Up Next: Episode 1<"
+	for path, want := range map[string]bool{"/queue": true, "/queue/podcast": true, "/queue/up-next": true, "/queue/youtube": false, "/queue/playlist": false} {
+		if page := l.Page(path); strings.Contains(page, line) != want {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+}
+
+func TestPlayedAndStarredBothWays(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.Played = []string{apptest.UUID(1), apptest.UUID(2)}
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusPlayed)
+	l.Casts.Set(2, "playingStatus", pocketcasts.StatusInProgress)
+	l.Casts.Starred = []string{apptest.UUID(1)}
+	l.Casts.Set(1, "starred", true)
+	l.Again(false)
+	l.Changed()
+	l.IsWatch(3, "watched")
+	l.IsWatch(4, "")
+	l.Rated(3, 1)
+
+	// An empty list of stars says nothing, but the episode itself does.
+	l.Casts.Starred = nil
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusUnplayed)
+	l.Casts.Say("/user/episode", "", http.StatusInternalServerError)
+	l.Casts.Played, l.Casts.Fresh = nil, []string{apptest.UUID(2)}
+	l.Again(true)
+	l.Rated(3, 1)
+	l.IsWatch(3, "watched")
+	l.Casts.Say("/user/episode", "", 0)
+	l.Casts.Set(1, "starred", false)
+	l.Do(`UPDATE episodes SET asked = 0`)
+	l.Again(false)
+	l.Rated(3, 0)
+	l.IsWatch(3, "")
+
+	star := func(on bool) string {
+		return fmt.Sprintf(`/sync/update_episode_star {"podcast":"%s","star":%t,"uuid":"%s"}`, apptest.UUID(100), on, apptest.UUID(2))
+	}
+	l.Presses("/item/4/rating", url.Values{"value": {"1"}})
+	l.Send(false)
+	l.Changed(star(true))
+	l.Again(false) // Pocket Casts still says otherwise, as it can take a while.
+	l.Rated(4, 1)
+	l.Presses("/item/4/rating", url.Values{"value": {"-1"}})
+	l.Send(false)
+	l.Changed(star(false))
+	l.Settle()
+	l.Again(false)
+	l.Rated(4, -1) // A dislike is only here, and no star doesn't clear it.
+	l.Changed()
+}
+
+func TestPodcastPlaylists(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	in := func(ns ...int) (rows []integration.Object) {
+		for _, n := range ns {
+			rows = append(rows, integration.Object{"episode": apptest.UUID(n), "podcast": apptest.UUID(100), "title": fmt.Sprintf("Episode %d", n), "published": l.Casts.Episodes[apptest.UUID(n)]["published"]})
+		}
+		return rows
+	}
+	mine := integration.Object{"uuid": apptest.UUID(200), "title": "Mine", "manual": true, "episodes": in(1, 3), "episodeOrder": []string{apptest.UUID(3), apptest.UUID(1)}, "sortType": 9}
+	l.Casts.Playlists = []integration.Object{mine,
+		{"uuid": apptest.UUID(201), "title": "Smart", "manual": false, "allPodcasts": true, "unplayed": true},
+		{"uuid": apptest.UUID(202), "title": "Unmarked"},
+		{"uuid": apptest.UUID(203), "title": "Gone", "manual": true, "isDeleted": true}}
+	l.Casts.UpNext = []string{apptest.UUID(1), apptest.UUID(2)}
+	l.Again(false)
+	l.Changed()
+	path := l.List("Mine").Address()
+	names := func(page string) string {
+		var names []string
+		for _, line := range strings.Split(page, "<article")[1:] {
+			_, after, _ := strings.Cut(line, `title="Episode `)
+			names = append(names, after[:1])
+		}
+		return strings.Join(names, "")
+	}
+	page := l.Page(path)
+	if names(page) != "31" || !strings.Contains(page, "Read Only") {
+		t.Errorf("got %s", page)
+	}
+	for _, not := range []string{"Add Playlist", "Rename", "Delete", `aria-label="Move To"`, "Smart", "Unmarked", "Gone", "Connect"} {
+		if strings.Contains(page, not) {
+			t.Errorf("%s in %s", not, page)
+		}
+	}
+	for sort, want := range map[int]string{pocketcasts.SortNewest: "13", pocketcasts.SortOldest: "31"} {
+		mine["sortType"] = sort
+		l.Again(false)
+		if got := names(l.Page(path)); got != want {
+			t.Errorf("sorted by %d: got %s, want %s", sort, got, want)
+		}
+	}
+
+	// Everything has both services' items once each, and each service's page only its own.
+	l.Watch("2", "later")
+	for path, want := range map[string][]string{"/queue": {"A video", "Episode 1", "Episode 2", "Episode 3"}, "/queue/podcast": {"Episode 1", "Episode 2", "Episode 3"}, "/queue/youtube": {"A video"}, "/queue/up-next": {"Episode 1", "Episode 2"}} {
+		page := l.Page(path)
+		if strings.Count(page, "<article") != len(want) {
+			t.Errorf("%s: got %s", path, page)
+		}
+		for _, title := range want {
+			if !strings.Contains(page, `title="`+title+`"`) {
+				t.Errorf("%s: no %s", path, title)
+			}
+		}
+	}
+	var places []string
+	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
+		places = append(places, link[3]+" "+link[4])
+	}
+	if want := []string{"Everything 4", "YouTube 1", "Today 1", "Pocket Casts 3", "Up Next 2", "Mine 2"}; !slices.Equal(places, want) {
+		t.Errorf("got %q", places)
+	}
+
+	// Nothing wrong or missing empties a playlist, but emptying it there does.
+	for _, answer := range []string{`{}`, `{"playlists":null}`, `{"playlists":[]}`, `[]`, `{"playlists":[{"title":"Mine","manual":true}]}`,
+		`{"playlists":[{"uuid":"` + apptest.UUID(200) + `","title":"Mine","manual":true}]}`,
+		`{"playlists":[{"uuid":"` + apptest.UUID(200) + `","title":"Mine","manual":true,"episodes":[]}]}`,
+		`{"playlists":[{"uuid":"` + apptest.UUID(200) + `","title":"Mine","manual":true,"episodes":[{"episode":"` + apptest.UUID(1) + `"}],"episodeOrder":["` + apptest.UUID(1) + `","` + apptest.UUID(3) + `"]}]}`} {
+		l.Casts.Say("/user/playlist/list", answer, 0)
+		l.App.PocketCasts.Reset()
+		l.App.PocketCasts.Sync(t.Context())
+		if got := len(names(l.Page(path))); got != 2 {
+			t.Errorf("%s: left %d", answer, got)
+		}
+	}
+	l.Casts.Say("/user/playlist/list", "", 0)
+	mine["episodes"], mine["episodeOrder"] = []integration.Object{}, []string{}
+	l.Again(false)
+	if page := l.Page(path); !strings.Contains(page, "This Playlist Is Empty") {
+		t.Errorf("got %s", page)
+	}
+	l.Casts.Playlists = l.Casts.Playlists[1:]
+	l.Again(false)
+	if l.Count(`SELECT COUNT(*) FROM lists WHERE service = 'podcast'`) != 0 {
+		t.Error("kept a deleted playlist")
+	}
+}
+
+func TestPodcastPlaylistsAreNotChanged(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Playlists = []integration.Object{{"uuid": apptest.UUID(200), "title": "Mine", "manual": true, "episodes": []integration.Object{{"episode": apptest.UUID(1), "podcast": apptest.UUID(100), "title": "Episode 1"}}, "episodeOrder": []string{apptest.UUID(1)}}}
+	l.Again(false)
+	id := apptest.Itoa(l.List("Mine").ID)
+	for path, form := range map[string]url.Values{
+		"/item/4/lists":            {"add": {id}},
+		"/item/3/lists":            {"remove": {id}},
+		"/lists/" + id + "/delete": {},
+		"/lists/" + id + "/rename": {"title": {"Other"}},
+		"/lists":                   {"service": {"podcast"}, "title": {"Other"}},
+		"/item/3/move?from=" + id:  {"from": {id}, "to": {"0"}},
+	} {
+		if code := l.Post(path, form); code < 400 {
+			t.Errorf("%s: got %d", path, code)
+		}
+	}
+	l.Send(false)
+	l.Changed()
+	if list := l.List("Mine"); list.Count != 1 {
+		t.Errorf("got %+v", list)
+	}
+}
+
+func TestPodcastsNotConnected(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
+	for _, path := range []string{"/podcasts", "/queue/podcast", "/queue/up-next"} {
+		if page := l.Page(path); !strings.Contains(page, "Connect Pocket Casts") || strings.Contains(page, "Connect YouTube") {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+	if page := l.Page("/youtube"); strings.Contains(page, "Connect") {
+		t.Errorf("got %s", page)
+	}
+	if len(l.Casts.Asked) != 0 {
+		t.Errorf("asked for %q", l.Casts.Asked)
+	}
+}
+
+func TestSavingAnEpisode(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Presses("/item/3/save", url.Values{"value": {"1"}})
+	l.Sync(false)
+	if len(l.Karakeep.Bookmarks) != 1 {
+		t.Errorf("got %v", l.Karakeep.Bookmarks)
+	}
+	l.Rated(3, 1)
+	if page := l.Page("/saved"); !strings.Contains(page, "Episode 1") {
+		t.Errorf("got %s", page)
+	}
+	if got := l.Find("episode 1", "podcast"); len(got) != 1 {
+		t.Errorf("found %q", got)
+	}
+}
+
+func TestShowsAreListed(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Shows = []integration.Object{{"uuid": apptest.UUID(100), "title": "A Show"}, {"uuid": strings.ToUpper(apptest.UUID(101)), "title": "quiet"}, {"uuid": pocketcasts.UserFiles, "title": "Files"}}
+	l.Again(false)
+	quiet := "/podcasts/" + apptest.UUID(101)
+	both := []string{"/podcasts/" + apptest.UUID(100) + " A Show 2", quiet + " quiet 0"}
+	l.ExpectUnder("/podcasts", both...)
+	page := l.Page("/podcasts/" + apptest.UUID(100))
+	if !strings.Contains(page, "<title>A Show · Today</title>") || strings.Count(page, "<article") != 2 || !strings.Contains(page, `<a href="/podcasts/`+apptest.UUID(100)+`">A Show</a>`) {
+		t.Errorf("got %s", page)
+	}
+	if page := l.Page(quiet); strings.Contains(page, "<article") || strings.Contains(page, `class="more"`) || !strings.Contains(page, "<title>quiet · Today</title>") {
+		t.Errorf("got %s", page)
+	}
+
+	// Nothing wrong clears the list, nor a title.
+	for _, each := range []struct {
+		answer string
+		code   int
+	}{{`{}`, 0}, {`{"podcasts":null}`, 0}, {`{"podcasts":[]}`, 0}, {`[]`, 0}, {``, 500}, {`{"podcasts":[{"uuid":"` + apptest.UUID(101) + `","title":7},null,{"title":"No ID"}]}`, 0}} {
+		l.Casts.Say("/user/podcast/list", each.answer, each.code)
+		l.App.PocketCasts.Reset()
+		l.App.PocketCasts.Sync(t.Context())
+		l.ExpectUnder("/podcasts", both...)
+	}
+	l.Casts.Say("/user/podcast/list", "", 0)
+	l.Casts.Shows = l.Casts.Shows[1:]
+	l.Again(false)
+	l.ExpectUnder("/podcasts", both[1])
+	if got := apptest.Under(l.Page("/podcasts/" + apptest.UUID(100))); len(got) != 2 {
+		t.Errorf("an unfollowed show's page lists %q", got)
+	}
+}

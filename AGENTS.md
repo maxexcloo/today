@@ -6,7 +6,17 @@ A single-user daily reading page: one Go program with server-rendered pages and 
 owns feeds, Redlib the subreddit list and Pocket Casts the shows followed; read them at runtime rather than copying
 them here.
 
+## Layout
+
+`main.go` only wires: `internal/config` reads the environment, `internal/store` has all the SQL, `internal/web` has the
+pages, and each service is a package in `internal/integrations`, registered once in `integrations.go`. What services
+have in common is in `internal/integration`; `web` finds what one can do by the small interfaces there, never by
+importing it. `internal/apptest` runs the whole app against made-up services for tests.
+
 ## Invariants
+
+- Live databases open as they are: never alter a table or rename a stored value, such as a service's ID.
+- An error never holds a key, a token or a service's answer that quotes one.
 
 - This repository is public: keep subscriptions, ratings, private addresses and captured pages out
   of it. Files in `testdata/` are made up.

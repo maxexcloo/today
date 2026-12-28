@@ -1,0 +1,266 @@
+package web_test
+
+import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/maxexcloo/today/internal/apptest"
+	"github.com/maxexcloo/today/internal/store"
+)
+
+var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small>(\d+)</small></a>`)
+
+var sidebarSub = regexp.MustCompile(`<a [^>]*href="/r/(\w+)"`)
+
+func testVisits(t *testing.T) (l *apptest.Test, open func(path, from string) string) {
+	l, _ = testAddresses(t)
+	if err := l.Store.SetSetting(t.Context(), "subreddits", "delta Beta alpha Example"); err != nil {
+		t.Fatal(err)
+	}
+	handler := l.Handler()
+	return l, func(path, from string) string {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Referer", from)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Errorf("%s: got %d", path, response.Code)
+		}
+		return response.Body.String()
+	}
+}
+
+func TestVisitsAreCountedOnce(t *testing.T) {
+	l, open := testVisits(t)
+	const here = "http://example.com"
+	for _, test := range []struct {
+		path, from string
+		want       int
+	}{
+		{"/r/beta", "", 1},
+		{"/r/beta/", here + "/", 1},
+		{"/r/BETA/top?t=week&unread=1", here + "/reddit?t=week&unread=1", 1},
+		{"/r/beta", here + "/r/alpha", 1},
+		{"/r/beta", here + "/r/beta/comments/abc1/a_post/", 1},
+		{"/r/beta", "https://reddit.example/r/beta", 1},
+		{"/r/beta/new", here + "/r/beta", 0},
+		{"/r/beta", here + "/r/Beta/new/", 0},
+		{"/r/beta?unread=1", here + "/r/beta/top?t=week", 0},
+		{"/r/beta?day=2026-01-31", here + "/r/beta", 0},
+		{"/r/beta?from=100", "", 0},
+		{"/r/other", "", 0},
+		{"/reddit", "", 0},
+	} {
+		l.Do(`DELETE FROM visits`)
+		open(test.path, test.from)
+		if got := l.Count(`SELECT IFNULL(SUM(count), 0) FROM visits`); got != test.want {
+			t.Errorf("%s from %q: got %d, want %d", test.path, test.from, got, test.want)
+		}
+	}
+}
+
+func TestSidebarIsSortedByVisits(t *testing.T) {
+	l, open := testVisits(t)
+	expect := func(page string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, link := range sidebarSub.FindAllStringSubmatch(page, -1) {
+			if !slices.Contains(got, link[1]) {
+				got = append(got, link[1])
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	day := func(ago int) string { return time.Now().AddDate(0, 0, -ago).Format(time.DateOnly) }
+
+	expect(open("/", ""), "alpha", "Beta", "delta", "Example")
+	open("/r/DELTA", "")
+	expect(open("/r/delta", ""), "delta", "alpha", "Beta", "Example")
+
+	// Opened posts count, but not ones skipped over or older than 90 days.
+	for n, p := range []struct {
+		sub     string
+		ago     int
+		skipped bool
+	}{{"beta", 1, false}, {"BETA", 2, false}, {"Beta", 90, false}, {"alpha", 91, false}, {"alpha", 92, false}, {"alpha", 1, true}, {"alpha", 2, true}, {"alpha", 3, true}, {"alpha", 4, true}} {
+		id := int64(100 + n)
+		l.Do(`INSERT INTO items (id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, read)
+			VALUES (?1, 'reddit', ?1, 'A post', '', '', ?2, 0, 0, '', ?3, 1)`, id, p.sub, time.Now().AddDate(0, 0, -p.ago).Unix())
+		if p.skipped {
+			l.Do(`INSERT INTO skipped VALUES (?, 0)`, id)
+		}
+	}
+	expect(open("/", ""), "Beta", "delta", "alpha", "Example")
+
+	// Old visits don't count, and go with the next one.
+	l.Do(`INSERT INTO visits VALUES ('example', ?, 50), ('alpha', ?, 7)`, day(91), day(90))
+	expect(open("/", ""), "alpha", "Beta", "delta", "Example")
+	open("/r/example", "")
+	expect(open("/", ""), "alpha", "Beta", "delta", "Example")
+	if got := l.Count(`SELECT COUNT(*) FROM visits WHERE count >= 7`); got != 1 {
+		t.Errorf("kept %d old days, want 1", got)
+	}
+}
+
+func TestVisitThatIsNotRecordedStillShowsThePage(t *testing.T) {
+	l, open := testVisits(t)
+	l.Do(`CREATE TRIGGER refuse BEFORE INSERT ON visits BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	open("/r/beta", "")
+	if got := l.Count(`SELECT COUNT(*) FROM visits`); got != 0 {
+		t.Errorf("recorded %d visits", got)
+	}
+}
+
+func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
+	l, _ := testAddresses(t)
+	l.Watch("2", "later")
+	if err := l.Store.Save(t.Context(), store.Item{Source: "youtube", ExternalID: "5", Title: "Another video", URL: store.VideoURL("another"), At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	l.Watch("5", "later")
+	unsent := apptest.Itoa(l.List("Unsent").ID)
+	want := []string{"/queue Everything 2", "/queue/youtube YouTube 2", "/queue/playlist Today 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	handler := l.Handler()
+	for path, current := range map[string]string{
+		"/queue":                        "Everything",
+		"/queue/youtube":                "YouTube",
+		"/queue/playlist":               "Today",
+		"/playlist?list=mine":           "mine",
+		"/lists/" + unsent:              "Unsent",
+		"/lists/" + unsent + "/delete":  "Unsent",
+		"/lists/" + unsent + "/rename":  "Unsent",
+		"/queue/youtube?sort=new":       "YouTube",
+		"/playlist?list=mine&sort=none": "mine",
+	} {
+		for _, state := range []string{"open", "folded"} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "queue-youtube", Value: state})
+			request.AddCookie(&http.Cookie{Name: "reddit", Value: "folded"})
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			page := response.Body.String()
+			side := apptest.Sidebar.FindString(page)
+			list, after, _ := strings.Cut(side, "</details>")
+			var got []string
+			for _, link := range sideLink.FindAllStringSubmatch(list, -1) {
+				got = append(got, html.UnescapeString(link[1])+" "+link[3]+" "+link[4])
+				if (link[2] != "") != (link[3] == current) {
+					t.Errorf("%s: %s is marked wrongly", path, link[3])
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: got %q", path, got)
+			}
+			if strings.Contains(side, `data-fold="queue-youtube" open`) != (state == "open") {
+				t.Errorf("%s: isn't %s", path, state)
+			}
+			// A folded playlist still shows when it is the current one.
+			if under := current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small>") != under {
+				t.Errorf("%s: got %s after the list", path, after)
+			}
+			if strings.Contains(page, `aria-label="Playlists"><a`) {
+				t.Errorf("%s still has a row of playlists", path)
+			}
+		}
+	}
+}
+
+func TestChannelsAndShowsAreSortedByVisits(t *testing.T) {
+	l, _ := apptest.WithChannels(t)
+	l.Feeds(false)
+	l.Store.SetSetting(t.Context(), "subreddits", "alpha beta")
+	first := func(want string) {
+		t.Helper()
+		if got := apptest.Under(l.Page("/youtube")); !strings.HasPrefix(got[0], want) {
+			t.Errorf("got %q, want %s first", got, want)
+		}
+	}
+	first("/channel/UCnew")
+	l.Page("/channel/UCtwo?sort=new")
+	l.Page("/channel/UCtwo?from=100")
+	first("/channel/UCtwo")
+	if got := l.Count(`SELECT SUM(count) FROM visits WHERE sub = 'youtube:UCtwo'`); got != 1 {
+		t.Errorf("counted %d visits", got)
+	}
+	// Opened videos count too, on the channel with that ID alone.
+	l.Do(`INSERT INTO visits VALUES ('beta', ?, 5)`, time.Now().Format(time.DateOnly))
+	l.Do(`UPDATE items SET read = 1 WHERE external_id = '13'`)
+	l.Page("/channel/UCown")
+	first("/channel/UCown")
+	if page := l.Page("/reddit"); strings.Index(page, "r/beta") > strings.Index(page, "r/alpha") {
+		t.Error("a subreddit's visits were lost")
+	}
+}
+
+func TestChannelPageOffersItsChoices(t *testing.T) {
+	l, _ := apptest.WithChannels(t)
+	l.Feeds(false)
+	l.SetModel("http://127.0.0.1:1")
+	old := store.Midnight(time.Now()).AddDate(0, 0, -30).Add(time.Hour)
+	l.Do(`UPDATE items SET at = ? WHERE external_id = '13'`, old.Unix())
+	page := html.UnescapeString(l.Page("/channel/UCown?unread=1"))
+	for _, want := range []string{`href="/channel/UCown?sort=new&unread=1"`, `href="/channel/UCown" aria-label="Show Read"`, `class="more" href="/channel/UCown?day=` + old.Format(time.DateOnly) + `&unread=1"`, `<body class="thumbnails `} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	page = l.Page("/channel/UCown?day=" + old.Format(time.DateOnly))
+	if !strings.Contains(page, "Video 13") || strings.Contains(page, `class="more"`) {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestListsFoldApart(t *testing.T) {
+	l, _ := apptest.WithChannels(t)
+	l.Feeds(false)
+	for _, test := range []struct {
+		path, cookie, fold string
+		open               bool
+	}{
+		{"/youtube", "", "youtube", true},
+		{"/youtube", "youtube=folded; podcast=open", "youtube", false},
+		{"/youtube", "podcast=folded; queue-youtube=folded; all-youtube=folded", "youtube", true},
+		{"/saved", "youtube=open", "all-youtube", false},
+		{"/saved", "youtube=folded; all-youtube=open", "all-youtube", true},
+	} {
+		request := httptest.NewRequest(http.MethodGet, test.path, nil)
+		request.Header.Set("Cookie", test.cookie)
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, request)
+		if match := regexp.MustCompile(`data-fold="` + test.fold + `" (open)?`).FindStringSubmatch(response.Body.String()); match == nil || (match[1] == "open") != test.open {
+			t.Errorf("%s with %q: got %q", test.path, test.cookie, match)
+		}
+	}
+}
+
+func TestPlaylistEntriesLinkToTheirChannels(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.YouTube.Entries["one"] = "unheld"
+	l.Sync(false)
+	link := func(want string) {
+		t.Helper()
+		for _, path := range []string{"/playlist?list=mine", "/queue", "/search?q=unheld"} {
+			if page := html.UnescapeString(l.Page(path)); !strings.Contains(page, `<b><a href="`+want+`">A channel</a>`) {
+				t.Errorf("%s: no link to %s in %s", path, want, page)
+			}
+		}
+	}
+	search := "/search?" + url.Values{"in": {"youtube"}, "q": {"A channel"}}.Encode()
+	if err := l.Store.SetChannels(t.Context(), map[string]string{store.VideoURL("unheld"): "UCone"}); err != nil {
+		t.Fatal(err)
+	}
+	link(search) // Its page would be missing, as nothing of the channel's is held or followed.
+	if err := l.Store.SetFollows(t.Context(), "youtube", []store.Follow{{ID: "UCone", Title: "A channel"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	link("/channel/UCone")
+}
