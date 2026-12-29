@@ -1,5 +1,9 @@
 // The pages work without this; it saves votes in place, fades stories as they are opened, plays
 // videos in place, fetches summaries and scrolls the filters.
+
+// Aborted once another page takes the place of this one, and then made again for that.
+let stay = new AbortController();
+
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (event.target.matches('.menu [action$="/lists"]')) {
@@ -107,18 +111,19 @@ document.addEventListener("click", opened);
 document.addEventListener("auxclick", opened);
 
 // The server reads these, so what was folded never opens for a moment first.
-for (const details of document.querySelectorAll("[data-fold]")) {
-  details.addEventListener("toggle", () => {
-    const value = details.open ? "open" : "folded";
-    document.cookie = `${details.dataset.fold}=${value}; max-age=31536000; path=/; samesite=lax`;
-  });
-}
+document.addEventListener(
+  "toggle",
+  ({ target }) => {
+    if (!target.dataset.fold) return;
+    const value = target.open ? "open" : "folded";
+    document.cookie = `${target.dataset.fold}=${value}; max-age=31536000; path=/; samesite=lax`;
+  },
+  true,
+);
 
 // Show the current subreddit in the middle of its own list, on a phone once the menu is opened. The sidebar
 // around that moves only when it is out of sight there. Opening a page never moves the page, nor does
 // unfolding a list without it.
-const side = document.querySelector(".side");
-
 function showPlace(within) {
   const place = within.querySelector("[aria-current=page]");
   if (!place?.checkVisibility({ contentVisibilityAuto: true })) return;
@@ -127,7 +132,7 @@ function showPlace(within) {
     const [row, box] = [place, list].map((each) => each.getBoundingClientRect());
     list.scrollTop += row.top - box.top - (list.clientHeight - row.height) / 2;
   }
-  const nav = side.querySelector("nav");
+  const nav = place.closest("nav");
   const [row, source, box] = [place, place.closest(".source"), nav].map((each) =>
     each.getBoundingClientRect(),
   );
@@ -136,13 +141,16 @@ function showPlace(within) {
     nav.scrollTop += Math.min(source.top - box.top, source.bottom - box.bottom);
 }
 
-for (const details of [side, ...side.querySelectorAll("details")])
-  details.addEventListener("toggle", () => {
-    if (details.open) showPlace(details);
+document.addEventListener(
+  "toggle",
+  ({ target }) => {
+    if (!target.matches(".side, .side details")) return;
+    if (target.open) showPlace(target);
     // Closed from far down its list, a source would be left out of sight above.
-    else details.closest(".source")?.scrollIntoView({ block: "nearest" });
-  });
-showPlace(side);
+    else target.closest(".source")?.scrollIntoView({ block: "nearest" });
+  },
+  true,
+);
 
 // Only one video or episode plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;
@@ -193,7 +201,7 @@ function checkStill(picture) {
   else if (!picture.naturalWidth) picture.closest(".cover")?.remove(); // A card does without it.
 }
 
-// These don't bubble either, and stories are added later.
+// These don't bubble either, and stories and pages are added later.
 for (const type of ["load", "error"])
   document.addEventListener(
     type,
@@ -215,31 +223,30 @@ document.addEventListener(
   true,
 );
 
-async function summarise(link) {
+async function summarise(link, signal) {
   const box = link.closest(".summary");
   const failed = box.cloneNode(true);
   box.textContent = "Summarising the comments…";
   try {
     const page = new DOMParser().parseFromString(
-      await (await fetch(link.href)).text(),
+      await (await fetch(link.href, { signal })).text(),
       "text/html",
     );
     box.replaceChildren(...page.querySelector(".summary").childNodes);
   } catch {
+    if (signal.aborted) return;
     failed.querySelector("a").textContent = "The summary didn't load. Try again";
     box.replaceChildren(...failed.childNodes);
   }
 }
 
-const unsummarised = document.querySelector(".summary [data-fetch]");
-if (unsummarised) summarise(unsummarised);
-
 // A page to connect a service with a code asks how it went until it isn't waiting any more.
-async function watchSignIn(box) {
+async function watchSignIn(box, signal) {
   for (;;) {
     await new Promise((done) => setTimeout(done, 5000));
+    if (signal.aborted) return;
     if (document.hidden) continue;
-    const text = await fetch(location)
+    const text = await fetch(location, { signal })
       .then((response) => (response.ok ? response.text() : ""))
       .catch(() => "");
     const next = new DOMParser().parseFromString(text, "text/html").querySelector("main .empty");
@@ -249,12 +256,9 @@ async function watchSignIn(box) {
   }
 }
 
-const signIn = document.querySelector("[data-waiting]");
-if (signIn) watchSignIn(signIn);
-
 // Browsers only let a page copy at a secure address, so the button shows only there.
-const copy = document.querySelector("[data-copy]");
-if (copy && navigator.clipboard) {
+function offerCopy(copy) {
+  if (!navigator.clipboard) return;
   const code = copy.previousElementSibling;
   const label = copy.textContent;
   let back;
@@ -272,52 +276,34 @@ if (copy && navigator.clipboard) {
   });
 }
 
-// Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
-for (const filter of document.querySelectorAll(
-  ".tools .choices :not(:first-child)[aria-current]",
-)) {
-  for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
-    const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
-    row.scrollLeft = end - row.clientWidth + 24;
+// begin does what each page needs once, whether it was opened or took another's place.
+function begin() {
+  const { signal } = stay;
+  // The player at the bottom is in no page, so its episode plays on.
+  signal.addEventListener("abort", () => {
+    for (const each of document.querySelectorAll("main video")) each.pause();
+    player?.remove();
+    player = null;
+  });
+  showPlace(document.querySelector(".side"));
+  const [unsummarised, signIn, copy] = [
+    ".summary [data-fetch]",
+    "[data-waiting]",
+    "[data-copy]",
+  ].map((part) => document.querySelector(part));
+  if (unsummarised) summarise(unsummarised, signal);
+  if (signIn) watchSignIn(signIn, signal);
+  if (copy) offerCopy(copy);
+  // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
+  for (const filter of document.querySelectorAll(
+    ".tools .choices :not(:first-child)[aria-current]",
+  )) {
+    for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
+      const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
+      row.scrollLeft = end - row.clientWidth + 24;
+    }
   }
 }
 
-// After a choice in the View menu, the page comes back at the same place with the menu still open. From
-// a story added below, that is the page it came from, rather than every page before it.
-const views = document.querySelector("#views");
-const links = [...views.querySelectorAll(".setting a")];
-const choice = JSON.parse(sessionStorage.getItem("choice"));
-sessionStorage.removeItem("choice");
-if (choice?.path === location.pathname) {
-  if (choice.story) document.getElementById(choice.story)?.scrollIntoView();
-  else scrollTo(0, choice.top);
-  document.querySelector("[popovertarget=views]").click(); // Its button is what it opens beside.
-  // The end of the zoom has no link.
-  const link = links[choice.at].href
-    ? links[choice.at]
-    : links[choice.at].parentElement.querySelector("a[href]");
-  link.focus({ focusVisible: choice.keyboard, preventScroll: true });
-}
-views.addEventListener("click", (event) => {
-  const link = event.target.closest(".setting a[href]");
-  if (!link || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  const story = topStory();
-  const page = pageOf(story);
-  if (page) {
-    const to = new URL(page);
-    const here = new URLSearchParams(location.search);
-    for (const [name, value] of new URL(link.href).searchParams)
-      if (!here.has(name)) to.searchParams.set(name, value);
-    link.href = to;
-  }
-  sessionStorage.setItem(
-    "choice",
-    JSON.stringify({
-      at: links.indexOf(link),
-      keyboard: !event.detail,
-      path: new URL(link.href).pathname,
-      story: page && story.id,
-      top: page ? 0 : scrollY,
-    }),
-  );
-});
+begin();
+document.addEventListener("today:swap", begin);

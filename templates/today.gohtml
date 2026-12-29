@@ -2,6 +2,7 @@
 {{$hn := eq .View.Source "hn"}}{{$ledger := and $hn (eq .Look.View "list")}}
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
 <main {{if $hn}}class="hn{{if eq .View.Top "homepage"}} homepage{{end}}"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
+  {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
   {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}
     <div class="tools row">
@@ -43,7 +44,6 @@
   {{end}}
   {{if .Groups}}{{with .Connect}}{{if .Name}}<form class="card connect" method="post" action="{{.Address}}"><p>{{.Use}}</p><div class="buttons"><button class="on">Connect {{.Name}}</button></div></form>{{end}}{{end}}{{end}}
   {{range .Refused}}<p>{{.}}</p>{{end}}
-  {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{range .Groups}}
     {{with .Heading}}<h2>{{if $ledger}}{{template "icon" "comments"}}{{template "icon" "like"}}{{end}}{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
