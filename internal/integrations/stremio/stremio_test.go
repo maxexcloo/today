@@ -167,7 +167,7 @@ func TestSync(t *testing.T) {
 	now := time.Now()
 	playing := integration.Object{"timeOffset": 5, "duration": 10, "lastWatched": now.Add(-time.Minute).UTC().Format(time.RFC3339)}
 	c.Library = append(c.Library,
-		apptest.StremioTitle("series", "tt400", "Midway", 0, playing, integration.Object{"timesWatched": 2, "video_id": "tt400:2:3"}),
+		apptest.StremioTitle("series", "tt400", "Midway", 0, playing, integration.Object{"timesWatched": 2, "video_id": "tt400:2:3", "poster": "https://live.metahub.space/x"}),
 		apptest.StremioTitle("movie", "tt401", "Not Added", 0, playing, integration.Object{"removed": true, "temp": true, "lastWatched": now.Add(-2 * time.Minute).UTC().Format(time.RFC3339)}),
 		apptest.StremioTitle("movie", "tt402", "Deleted", 0, playing, integration.Object{"removed": true}),
 		apptest.StremioTitle("movie", "tt403", "Only Opened", 0, integration.Object{"temp": true}),
@@ -175,6 +175,7 @@ func TestSync(t *testing.T) {
 		apptest.StremioTitle("movie", "tt405", "Finished", 0, integration.Object{"timesWatched": 1, "timeOffset": 10, "duration": 10}),
 		apptest.StremioTitle("channel", "yt1", "A Channel", 0),
 		apptest.StremioTitle("series", "kitsu:1/?#", "Elsewhere", 20, integration.Object{"poster": "https://images.metahub.space.example/x"}),
+		apptest.StremioTitle("movie", "tmdb:1", "An Add-On's", 30, integration.Object{"poster": "https://image.tmdb.org/t/p/w500/x.jpg"}),
 	)
 	c.Videos["tt400"] = []string{
 		`"text"`, `{"season":1}`,
@@ -193,16 +194,17 @@ func TestSync(t *testing.T) {
 		"movie:tt300":       {"A Film", "Watching", "https://web.stremio.com/#/detail/movie/tt300", "https://images.metahub.space/poster/small/tt300/img"},
 		"series:tt400":      {"Midway", "Watching", "https://web.stremio.com/#/detail/series/tt400", "https://images.metahub.space/poster/small/tt400/img", "https://web.stremio.com/#/detail/series/tt400/tt400:2:3"},
 		"movie:tt401":       {"Not Added", "Watching", "https://web.stremio.com/#/detail/movie/tt401", "https://images.metahub.space/poster/small/tt401/img"},
+		"movie:tmdb:1":      {"An Add-On's", "Film", "https://web.stremio.com/#/detail/movie/tmdb:1", "https://image.tmdb.org/t/p/w500/x.jpg"},
 		"series:kitsu:1/?#": {"Elsewhere", "Show", "https://web.stremio.com/#/detail/series/kitsu:1%2F%3F%23"},
 	} {
 		if i := found[id]; [5]string{i.Title, i.Section, i.URL, i.Picture, i.Resume} != want {
 			t.Errorf("%s: got %+v", id, i)
 		}
 	}
-	if len(found) != 9 {
+	if len(found) != 10 {
 		t.Errorf("got %d: %+v", len(found), found)
 	}
-	expectQueue(t, l, "series:tt400", "movie:tt401", "movie:tt300", "series:tt200", "series:kitsu:1/?#")
+	expectQueue(t, l, "series:tt400", "movie:tt401", "movie:tt300", "series:tt200", "series:kitsu:1/?#", "movie:tmdb:1")
 }
 
 func TestOnlyAFewShowsAreAskedFor(t *testing.T) {
