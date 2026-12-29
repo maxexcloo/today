@@ -1,5 +1,5 @@
 {{template "head" .}}
-{{$hn := eq .View.Source "hn"}}{{$ledger := and $hn (eq .Look.View "list")}}
+{{$hn := .View.Stories}}{{$ledger := and $hn (eq .Look.View "list")}}
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
 <main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
@@ -94,17 +94,18 @@
 </article>
 {{end}}
 
-{{/* A Hacker News story on its own page, as hckrnews.com lists one: Save, one link with its comments and points, then
+{{/* A Hacker News story on its own page or Saved's, as hckrnews.com lists one: Save, one link with its comments and points, then
    the title. The link shows which top of its day the story is in, by its shape as well as its colour, and its name
    says so. The icons beside the numbers are for phones. A story linking to a video has Queue too. */}}
 {{define "ledger"}}
-<article id="{{.ID}}" class="line {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
   <div class="lead">
     {{template "save" .}}
-    <a class="comments" href="{{.Page}}" target="_blank" rel="noopener" title="{{.Numbers}}" aria-label="{{.Numbers}}"><span class="numbers {{with .Tier}}top-{{.}}{{end}}"><span>{{template "icon" "comments"}}{{thousands .Comments}}</span><span>{{template "icon" "points"}}{{thousands .Points}}</span></span></a>
+    <a class="comments" href="{{.Page}}" target="_blank" rel="noopener" title="{{.Numbers}}" aria-label="{{.Numbers}}"><span class="numbers {{with .Tier}}top-{{.}}{{end}}"><span>{{template "icon" "comments"}}{{if .Counted}}{{thousands .Comments}}{{else}}–{{end}}</span><span>{{template "icon" "points"}}{{if .Counted}}{{thousands .Points}}{{else}}–{{end}}</span></span></a>
   </div>
   <div class="name"><a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a> <small><span>({{template "from" .}})</span></small></div>
-  <div class="tail">{{template "watch" .}}{{template "time" .}}{{template "votes" .}}</div>
+  <div class="tail">{{template "watch" .}}{{template "lists" .}}{{template "time" .}}{{template "votes" .}}</div>
+  {{template "menu" .}}
 </article>
 {{end}}
 

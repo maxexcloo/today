@@ -17,7 +17,8 @@ type story struct{ store.Item }
 // card is an item in a list, numbered within its day.
 type card struct {
 	story
-	Lists  []choice // Those its menu shows: a video's playlists, or the ones that hold an episode.
+	Files  bool     // Whether its menu is Add to List, for Karakeep's lists.
+	Lists  []choice // Those its menu shows: a video's playlists, those that hold an episode or, on Saved, Karakeep's.
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
@@ -31,6 +32,9 @@ type card struct {
 
 // Numbers is what a Hacker News row's numbers say, in words.
 func (c card) Numbers() string {
+	if !c.Counted() {
+		return "Comments"
+	}
 	words := []string{plural(c.Comments, "Comment"), plural(c.Points, "Point")}
 	if tier := map[string]string{"10": "Top 10", "20": "Top 20", "half": "Top 50%"}[c.Tier]; tier != "" {
 		words = append(words, tier)
@@ -40,6 +44,9 @@ func (c card) Numbers() string {
 	}
 	return strings.Join(words, ", ")
 }
+
+// Counted is whether its comments and points are known. A saved thread that isn't a story here has none.
+func (c card) Counted() bool { return c.Source == "hn" || c.Comments != 0 || c.Points != 0 }
 
 // Extras is whether its thumbnail has anything for a menu, beyond the votes and what is on the picture.
 func (c card) Extras(karakeep bool) bool {
@@ -177,7 +184,6 @@ func (i story) Likes() bool { return i.Rating == 0 && !i.Unliked && i.Page() != 
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
 // came from no feed, so it has its site's. What Trakt brought opens in Stremio, which took its place.
 func (i story) Kind() string {
-	site := "." + store.Domain(i.URL)
 	switch {
 	case i.Source == "trakt":
 		return "stremio"
@@ -189,7 +195,7 @@ func (i story) Kind() string {
 		return "youtube"
 	case strings.HasPrefix(i.URL, store.EpisodeURL):
 		return "podcast"
-	case strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it"):
+	case store.IsRedditPost(i.URL):
 		return "reddit"
 	}
 	return "link"

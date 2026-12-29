@@ -71,7 +71,16 @@ function showToo(story, which) {
   if (button) turn(button, true);
 }
 
-// file adds a video to a playlist or removes it, keeping the menu open for others.
+// hold keeps Save on while one of Karakeep's lists has a story, as the server does.
+function hold(story, isHeld) {
+  for (const button of story.querySelectorAll('[action$="/save"] button')) {
+    button.disabled = isHeld;
+    button.title = isHeld ? "Saved, as a Karakeep List Holds It" : "Save";
+    button.ariaLabel = isHeld ? button.title : null;
+  }
+}
+
+// file adds a video to a playlist or a saved story to a list, or removes it, keeping the menu open for others.
 async function file(button) {
   const menu = button.form;
   const adding = button.name === "add";
@@ -89,9 +98,10 @@ async function file(button) {
     if (!same) continue;
     same.name = adding ? "remove" : "add";
     same.setAttribute("aria-pressed", adding);
-    // Playlists is on while any of them has it.
+    // Playlists or Add to List is on while any of them has it.
     const isListed = !!same.form.querySelector('[aria-pressed="true"]');
-    each.querySelector(".playlists")?.setAttribute("aria-pressed", isListed);
+    each.querySelector(".playlists, .filing")?.setAttribute("aria-pressed", isListed);
+    if (each.querySelector(".filing")) hold(each, isListed);
   }
   if (adding) showToo(story, liked); // Removing it leaves the like.
 }

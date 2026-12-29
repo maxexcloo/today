@@ -256,7 +256,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups, _ := page([]group{{Cards: cards(shown, from+1)}}, 0)
-	if err := s.file(r.Context(), groups, store.NoList); err != nil {
+	if err := s.file(r.Context(), groups, store.NoList, false); err != nil {
 		fail(w, err)
 		return
 	}

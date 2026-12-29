@@ -19,7 +19,8 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Pocket Casts' its shows, BookOrbit's its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
+// channels, Pocket Casts' its shows, BookOrbit's its libraries, a service's in Queue its playlists, and Karakeep's in
+// Saved its lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -133,16 +134,49 @@ func listPlaces(lists []store.List, service string, v view) []place {
 	return places
 }
 
-// savedPlaces is Saved's sidebar: everything, then Karakeep's lists under it. It also gives everything saved.
+// everySaved are the parts of Saved, in its sidebar's order: from A to Z.
+var everySaved = []struct{ label, name string }{
+	{"Feeds", "feed"}, {"Hacker News", "hn"}, {"Karakeep", "karakeep"}, {"Pocket Casts", "podcast"}, {"Reddit", "reddit"},
+}
+
+func savedLabel(name string) string {
+	for _, each := range everySaved {
+		if each.name == name {
+			return each.label
+		}
+	}
+	return "Saved"
+}
+
+// savedPlaces is Saved's sidebar: everything, then each of its parts with something in it, or that is shown, and
+// Karakeep always, with its lists under it. It also gives what is in the view's part, or everything, for the page.
 func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sideSection, []store.Item, error) {
 	saved, err := s.store.Saved(r.Context())
 	if err != nil {
 		return nil, nil, err
 	}
-	everything := place{option: option{"All", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
-	everything.Kind, everything.Fold, everything.Folded = "Lists", "saved", folded(r, "saved")
-	everything.Places = listPlaces(lists, "karakeep", v)
-	return []sideSection{{Label: "Saved", Places: []place{everything}}}, saved, nil
+	at := func(label, name string) option {
+		return option{label, view{Source: "saved", Kept: name, Sort: v.Sort}.address(), v.Source == "saved" && v.Kept == name}
+	}
+	places := []place{{option: at("All", ""), Count: len(saved), Source: "save"}}
+	for _, each := range everySaved {
+		p := place{option: at(each.label, each.name), Source: each.name}
+		for _, i := range saved {
+			if (view{Kept: each.name}).keeps(i) {
+				p.Count++
+			}
+		}
+		if each.name == "karakeep" {
+			// A list's page shows where it is.
+			p.Kind, p.Fold, p.Folded = "Lists", "saved", v.List == nil && folded(r, "saved")
+			p.Places = listPlaces(lists, "karakeep", v)
+		} else if p.Count == 0 && !p.Current {
+			continue
+		}
+		places = append(places, p)
+	}
+	held := slices.DeleteFunc(saved, func(i store.Item) bool { return !v.keeps(i) })
+	return []sideSection{{Label: "Saved", Places: places}}, held, nil
 }
 
 // queueService is a service whose videos, episodes, books, shows or films Queue holds.

@@ -12,6 +12,7 @@ import (
 
 type view struct {
 	Day    string      // The newest day shown, or today when empty.
+	Kept   string      // The only source or service shown in Saved, or "" for everything.
 	Name   string      // The title of the channel, show or library shown.
 	List   *store.List // The list shown, when Source is list.
 	Period string      // "" for days, or one of the longer periods on Reddit
@@ -47,7 +48,25 @@ func (v view) inQueue() bool {
 }
 
 // episodes is whether the page has only podcasts' episodes, which have a list of their own.
-func (v view) episodes() bool { return v.Source == "podcast" || v.service() == "podcast" }
+func (v view) episodes() bool {
+	return v.Source == "podcast" || v.service() == "podcast" || v.Kept == "podcast"
+}
+
+// Stories is whether the page has only Hacker News's stories, which have rows of their own.
+func (v view) Stories() bool { return v.Source == "hn" || v.Kept == "hn" }
+
+// keeps is whether what is saved is under the view's part of Saved. What isn't an item here goes by its address.
+func (v view) keeps(i store.Item) bool {
+	switch v.Kept {
+	case "":
+		return true
+	case "karakeep":
+		return i.Karakeep
+	case "podcast": // A bookmark of an episode isn't a star.
+		return i.Source == "podcast"
+	}
+	return story{i}.Kind() == v.Kept
+}
 
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
 // while new, so a period longer than a week holds too few that are for it to help.
@@ -107,6 +126,8 @@ func (v view) address() string {
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
+	case v.Kept != "":
+		path = "/saved/" + v.Kept
 	case v.Queued != "":
 		path = "/queue/" + v.Queued
 	case v.Source == "hn" && v.Day != "":
@@ -152,10 +173,10 @@ func (v view) address() string {
 func (v view) With(name, value string) string {
 	switch name {
 	case "source":
-		v.List, v.Queued, v.Source, v.Sub = nil, "", value, ""
+		v.Kept, v.List, v.Queued, v.Source, v.Sub = "", nil, "", value, ""
 		return v.address()
 	case "book", "podcast", "reddit", "youtube": // One of its subreddits, channels, shows or libraries.
-		v.List, v.Queued, v.Source, v.Sub = nil, "", name, value
+		v.Kept, v.List, v.Queued, v.Source, v.Sub = "", nil, "", name, value
 		return v.address()
 	}
 	v.Day = ""
@@ -182,13 +203,16 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// group is the pages that share a view and zoom: a service's own with its part of Queue, and Queue's of every one.
+// group is the pages that share a view and zoom: a source's own with its parts of Queue and Saved, and Queue's of
+// every one.
 func (v view) group() string {
 	switch {
 	case v.Source == "queue" && v.Queued == "":
 		return "queue"
 	case v.inQueue():
 		return v.service()
+	case v.Kept == "hn" || v.Kept == "podcast" || v.Kept == "reddit":
+		return v.Kept
 	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "stremio" || v.Source == "youtube":
 		return v.Source
 	}
@@ -200,6 +224,8 @@ func (v view) title() string {
 	name := map[string]string{"book": "BookOrbit", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Pocket Casts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
+	} else if v.Kept != "" {
+		name = "Saved: " + savedLabel(v.Kept)
 	} else if v.Queued != "" {
 		name = queueLabel(v.Queued) + " Queue"
 	} else if v.Sub != "" {

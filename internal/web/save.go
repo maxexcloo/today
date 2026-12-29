@@ -72,7 +72,7 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 		held, already = kept[i.URL]
 	}
 	if value == "0" && held {
-		http.Error(w, "A Karakeep list holds this, so it stays saved. Take it out of its lists in Karakeep first.", http.StatusConflict)
+		http.Error(w, "A Karakeep list holds this, so it stays saved. Take it out of its lists first.", http.StatusConflict)
 		return
 	}
 	if err == nil && value == "0" {

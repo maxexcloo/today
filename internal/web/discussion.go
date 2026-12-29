@@ -103,7 +103,7 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 	summaryFailed := err != nil
 	query.Set("summary", "1")
 	shown := []group{{Cards: cards([]store.Item{i}, 1)}}
-	if err := s.file(r.Context(), shown, store.NoList); err != nil {
+	if err := s.file(r.Context(), shown, store.NoList, false); err != nil {
 		fail(w, err)
 		return
 	}

@@ -76,13 +76,19 @@ person to host themselves.
   Everything saved starts liked, even when it was saved in Karakeep, until you take the like back or
   dislike it. Pressing Like on a Hacker News, Reddit or feed story, or a saved link, saves it too, and taking the like back
   leaves it saved. Turning Saved off leaves the like, and deletes the link from Karakeep, but it stays on
-  while one of your lists holds the link: take it out of those in Karakeep first. Unstarring
-  an entry in Miniflux deletes only a bookmark Today added. The sidebar there has All, then
-  your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
-  or by title.
+  while one of your lists holds the link: take it out of those first. Unstarring
+  an entry in Miniflux deletes only a bookmark Today added. Sort any page of Saved, or any
+  Karakeep list, by newest or oldest added, or by title.
   An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. With Karakeep, starred
   episodes are in Saved too. A video has Playlists instead, and those saved before stay in Saved until you delete their
   bookmarks in Karakeep.
+- **Saved by Source:** the sidebar on Saved has All, with everything, and then from A to Z:
+  Feeds, Hacker News, Karakeep, Pocket Casts and Reddit. All but Karakeep show only once something is in them. Each looks as its
+  source does: Hacker News has its rows, Reddit its cards and Pocket Casts, with your starred episodes, its list. Karakeep has every
+  bookmark there, with your lists under it, which fold away except on a list's page. A
+  Hacker News or Reddit thread bookmarked in Karakeep is under its source too, and any other link that came from none of them is only in
+  All and Karakeep. Those have the title Karakeep has, even once you change it there.
+- **Add to List:** on each story in Saved, puts it in your Karakeep lists or takes it out of them.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
@@ -99,8 +105,8 @@ person to host themselves.
   episode only in them is left out of All and its service's page and count. It still shows there if it is also
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
   playlist called Music open in YouTube Music.
-- **Lists:** every video can go in your YouTube playlists, from Playlists. Save only saves a story: Add Link on
-  a Karakeep list's page puts one in it, as does Karakeep itself. Add List and Add Playlist also show every list you have, to rename or delete, as
+- **Lists:** every video can go in your YouTube playlists, from Playlists. Save only saves a story: Add to List on
+  Saved puts it in a Karakeep list, as do Add Link on the list's page and Karakeep itself. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's

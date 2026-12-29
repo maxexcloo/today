@@ -96,7 +96,10 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		"/queue/book":                  "BookOrbit",
 		"/tv":                          "Stremio",
 		"/queue/stremio":               "Stremio",
-		"/saved":                       "Karakeep",
+		"/saved":                       "Karakeep, Pocket Casts",
+		"/saved/hn":                    "Karakeep",
+		"/saved/karakeep":              "Karakeep",
+		"/saved/podcast":               "Pocket Casts",
 		"/lists/91":                    "Karakeep",
 		"/queue":                       "BookOrbit, Pocket Casts, Stremio, YouTube",
 	} {

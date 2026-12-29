@@ -31,6 +31,17 @@ func Domain(address string) string {
 	return strings.TrimPrefix(link.Hostname(), "www.")
 }
 
+// IsRedditPost is whether an address is on Reddit, or a post's on a Redlib, whose posts have the same paths.
+func IsRedditPost(address string) bool {
+	link, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	site := "." + link.Hostname()
+	parts := strings.Split(link.Path, "/")
+	return strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it") || len(parts) > 4 && parts[1] == "r" && parts[3] == "comments"
+}
+
 // ThreadID is the ID in a Hacker News thread's address, or "".
 func ThreadID(address string) string {
 	link, err := url.Parse(address)

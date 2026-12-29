@@ -328,13 +328,13 @@ func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 func TestViewsAreRememberedForEachGroup(t *testing.T) {
 	karakeepList, open := testViews(t)
 	groups := map[string][]string{
-		"hn":      {"/", "/front?day=2026-01-31"},
-		"reddit":  {"/reddit?t=week", "/r/example"},
+		"hn":      {"/", "/front?day=2026-01-31", "/saved/hn"},
+		"reddit":  {"/reddit?t=week", "/r/example", "/saved/reddit"},
 		"youtube": {"/youtube", "/queue/youtube", "/playlist?list=mine"},
 		"queue":   {"/queue"},
-		"podcast": {"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed"},
+		"podcast": {"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed", "/saved/podcast"},
 		"stremio": {"/tv", "/queue/stremio"},
-		"saved":   {"/feeds", "/saved", karakeepList, "/search?q=story"},
+		"saved":   {"/feeds", "/saved", "/saved/feed", "/saved/karakeep", karakeepList, "/search?q=story"},
 	}
 	for group, pages := range groups {
 		for _, chosen := range []string{"cards", "list", "thumbnails"} {
