@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"fmt"
+	"hash/fnv"
 	"net/url"
 	"slices"
 	"strconv"
@@ -29,6 +30,13 @@ type card struct {
 	Number int
 	Tier   string // The smallest top of its day it is in on Hacker News: 10, 20 or half, or "" for none.
 	Picks  bool   // Whether it is a video that goes in playlists on YouTube instead of Queue.
+}
+
+// Entry names a card without an ID, which its place can't as that changes once those before it are read and hidden.
+func (c card) Entry() string {
+	name := fnv.New64a()
+	name.Write([]byte(c.Source + " " + c.URL))
+	return "entry-" + strconv.FormatUint(name.Sum64(), 36)
 }
 
 // Numbers is what a Hacker News row's numbers say, in words.

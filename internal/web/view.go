@@ -11,18 +11,21 @@ import (
 )
 
 type view struct {
-	Day    string      // The newest day shown, or today when empty.
-	Kept   string      // The only source or service shown in Saved, or "" for everything.
-	Name   string      // The title of the channel, show or library shown.
-	List   *store.List // The list shown, when Source is list.
-	Period string      // "" for days, or one of the longer periods on Reddit
-	Queued string      // The only service shown in Queue, or "" for every one.
-	Ranked bool        // Whether a model scores stories, so that For You can be offered.
-	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
-	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
-	Sub    string      // The only subreddit, or ID of the only channel, show or library, or group of Stremio's, shown, or "" for all.
-	Top    string      // "" for all, 10, 20, half, or homepage on Hacker News
-	Unread bool
+	Day      string      // The newest day shown, or today when empty.
+	In       string      // Where Search looks: a source, saved, a list's ID or hn-all, or "" for everything.
+	Kept     string      // The only source or service shown in Saved, or "" for everything.
+	Name     string      // The title of the channel, show or library shown.
+	List     *store.List // The list shown, when Source is list.
+	Period   string      // "" for days, or one of the longer periods on Reddit
+	Progress string      // "" for all, or one of the store's.
+	Query    string      // What Search looks for.
+	Queued   string      // The only service shown in Queue, or "" for every one.
+	Ranked   bool        // Whether a model scores stories, so that For You can be offered.
+	Sort     string      // "" for the page's default, or new, old, top, balanced, short or title where it offers that
+	Source   string      // A source, saved, search, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
+	Sub      string      // The only subreddit, or ID of the only channel, show or library, or group of Stremio's, shown, or "" for all.
+	Top      string      // "" for all, 10, 20, half, or homepage on Hacker News
+	Unread   bool
 }
 
 const pageSize = 100
@@ -78,20 +81,42 @@ func (v view) forYou() bool {
 func (v view) sorts() []string {
 	var sorts []string
 	switch {
-	case v.List != nil && v.List.Service != "karakeep":
-		return []string{"Playlist Order", "", "Newest", "new", "Oldest", "old", "Title", "title"}
-	case v.Queued == "book":
-		return []string{"Reading First", "", "Newest", "new", "Oldest", "old", "Title", "title"}
+	case v.ownOrder():
+		first := "Playlist Order"
+		if v.List == nil {
+			first = "Reading First"
+		}
+		sorts = []string{first, "", "Newest", "new", "Oldest", "old"}
+		if v.List != nil {
+			sorts = append(sorts, "Shortest", "short")
+		}
+		return append(sorts, "Title", "title")
 	case v.service() != "":
+		sorts = []string{"Newest", "", "Oldest", "old"}
+		if v.inQueue() && v.Queued != "stremio" {
+			sorts = append(sorts, "Shortest", "short")
+		}
+		return append(sorts, "Title", "title")
+	case v.Source == "book":
 		return []string{"Newest", "", "Oldest", "old", "Title", "title"}
+	case v.library():
+		return []string{"Last Watched", "", "Title", "title"}
+	case v.Source == "search" && v.In != allHackerNews: // Which has an order of its own.
+		return []string{"Best Match", "", "Newest", "new", "Oldest", "old"}
 	case v.Source == "hn":
 		sorts = []string{"Newest", "new", "Most Points", "top"}
 	case v.Source == "reddit" && v.Sub != "":
 		sorts = []string{"Most Points", "top", "Newest", "new"}
 	case v.Source == "reddit":
 		sorts = []string{"Balanced", "balanced", "Most Points", "top", "Newest", "new"}
-	case v.forYou():
+	case v.Source == "feed" || v.Source == "podcast" || v.Source == "youtube":
 		sorts = []string{"Newest", "new"}
+		if v.Sub == "" {
+			sorts = append(sorts, "Balanced", "balanced")
+		}
+		if v.Source != "feed" {
+			sorts = append(sorts, "Shortest", "short")
+		}
 	default:
 		return nil
 	}
@@ -102,7 +127,22 @@ func (v view) sorts() []string {
 	return sorts
 }
 
-// tops are the filters the view's page offers, each with its label.
+// ownOrder is whether what is shown has an order of its own: a playlist's, or that of the books in Queue.
+func (v view) ownOrder() bool {
+	return v.Queued == "book" || v.List != nil && v.List.Service != "karakeep"
+}
+
+// library is whether the page is one of Stremio's of its whole library.
+func (v view) library() bool {
+	return v.Source == "stremio" && (v.Sub == store.StremioShows || v.Sub == store.StremioFilms)
+}
+
+// across is whether the order is of everything from a source, rather than of each day.
+func (v view) across() bool {
+	return v.Sort == "short" && (v.Source == "podcast" || v.Source == "youtube")
+}
+
+// tops are the filters by points the view's page offers, each with its label.
 func (v view) tops() []string {
 	switch v.Source {
 	case "hn": // In the order hckrnews.com has them.
@@ -113,16 +153,88 @@ func (v view) tops() []string {
 	return nil
 }
 
+// progresses are the filters by how far the reader is that the view's page offers, each with its label.
+func (v view) progresses() []string {
+	switch {
+	case v.Source == "podcast" || v.Source == "book" || v.Queued != "" && v.Queued != "youtube":
+		return []string{"All", "", "In Progress", store.Started, "Not Started", store.Unstarted}
+	case v.library():
+		return []string{"All", "", "Unwatched", store.Unwatched, "Watched", store.Watched}
+	}
+	return nil
+}
+
+// known leaves out the choices the page doesn't have.
+func (v view) known() view {
+	for _, each := range []struct {
+		chosen  *string
+		choices []string
+	}{{&v.Sort, v.sorts()}, {&v.Top, v.tops()}, {&v.Progress, v.progresses()}} {
+		if !slices.Contains(each.choices, *each.chosen) {
+			*each.chosen = ""
+		}
+	}
+	if v.In == allHackerNews { // Which gives its own pages, with what was read among the rest.
+		v.Unread = false
+	}
+	return v
+}
+
+// choices are one of the bar's groups. Search's are places, with how many matches each has.
+type choices struct {
+	Name, Label string
+	Options     []option
+	Places      []place
+}
+
+// bar is what a page can be narrowed and sorted by, in the same order on each.
+type bar struct {
+	Chosen string // What is, for the button that phones have in its place.
+	Groups []choices
+}
+
+func barOf(groups ...choices) *bar {
+	var chosen []string
+	groups = slices.DeleteFunc(groups, func(c choices) bool { return len(c.Options)+len(c.Places) == 0 })
+	if len(groups) == 0 {
+		return nil
+	}
+	for _, c := range groups {
+		options := c.Options
+		for _, p := range c.Places {
+			options = append(options, p.option)
+		}
+		for _, o := range options {
+			if o.Current && o.Label != "All" {
+				chosen = append(chosen, o.Label)
+			}
+		}
+	}
+	return &bar{strings.Join(chosen, " · "), groups}
+}
+
+// bar is the page's, or nil when there is nothing to choose.
+func (v view) bar() *bar {
+	var periods []string
+	if v.Source == "reddit" {
+		periods = []string{"Day", ""}
+		for _, p := range longer {
+			periods = append(periods, p.label, p.name)
+		}
+	}
+	return barOf(
+		choices{Name: "period", Label: "Period", Options: v.options("period", v.Period, periods...)},
+		choices{Name: "sort", Label: "Sort", Options: v.options("sort", v.Sort, v.sorts()...)},
+		choices{Name: "filter", Label: "Filter", Options: v.options("top", v.Top, v.tops()...)},
+		choices{Name: "filter", Label: "Filter", Options: v.options("progress", v.Progress, v.progresses()...)},
+	)
+}
+
 // address is the view's page, at its source's own address where that has one. It leaves out the
 // choices the page doesn't have.
 func (v view) address() string {
-	if !slices.Contains(v.sorts(), v.Sort) {
-		v.Sort = ""
-	}
-	if !slices.Contains(v.tops(), v.Top) {
-		v.Top = ""
-	}
-	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "stremio": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
+	v = v.known()
+	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "search": "/search", "stremio": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -154,6 +266,9 @@ func (v view) address() string {
 		}
 	}
 	set("day", v.Day)
+	set("in", v.In)
+	set("progress", v.Progress)
+	set("q", v.Query)
 	set("sort", v.Sort)
 	if v.Source == "reddit" {
 		set("t", v.Period)
@@ -171,6 +286,12 @@ func (v view) address() string {
 	return path + "?" + query.Encode()
 }
 
+// toward is another part of Queue or Saved with this one's choices, as far as it has them.
+func (v view) toward(to view) view {
+	to.Progress, to.Sort, to.Unread = v.Progress, v.Sort, v.Unread
+	return to
+}
+
 // With is this view's address with one choice changed. Only the sidebar's links keep the day.
 func (v view) With(name, value string) string {
 	switch name {
@@ -185,8 +306,12 @@ func (v view) With(name, value string) string {
 	switch name {
 	case "day":
 		v.Day = value
+	case "in":
+		v.In = value
 	case "period":
 		v.Period = value
+	case "progress":
+		v.Progress = value
 	case "sort":
 		v.Sort = value
 	case "top":
@@ -239,9 +364,10 @@ func (v view) title() string {
 // Scored is whether the source's items have points to filter and sort by.
 func (v view) Scored() bool { return v.Source == "hn" || v.Source == "reddit" }
 
-// order sorts items given newest first. For You sorts them by score in bands of ten, each in the
-// order that is the default without it. Balanced takes each subreddit's best post, then each
-// second-best and so on, with the most points first in each round.
+// order sorts items given in the order the page has them in: a day's, or what is in Queue, Saved and Search, by
+// default. For You sorts them by score in bands of ten, each in the order that is the default without it. Balanced
+// takes each origin's best, or newest where there are no points, then each second-best and so on, in the same order in
+// each round. Shortest has those of unknown length last.
 func (v view) order(items []store.Item) []store.Item {
 	if v.Sort == "" && v.forYou() {
 		v.Ranked = false
@@ -250,36 +376,45 @@ func (v view) order(items []store.Item) []store.Item {
 		slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(band(y), band(x)) })
 		return ranked
 	}
-	ranked := slices.Clone(items)
-	if v.Sort == "new" || v.Sort == "" && v.Source != "reddit" {
-		slices.SortFunc(ranked, func(x, y store.Item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) })
-		return ranked
+	by := v.Sort
+	if by == "" {
+		by = map[string]string{"feed": "new", "hn": "new", "podcast": "new", "reddit": "balanced", "youtube": "new"}[v.Source]
+		if v.Source == "reddit" && v.Sub != "" {
+			by = "top"
+		}
 	}
-	slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(y.Points, x.Points) })
-	if v.Sort == "balanced" || v.Sort == "" && v.Sub == "" {
+	ranked := slices.Clone(items)
+	newest := func(x, y store.Item) int { return cmp.Or(y.At.Compare(x.At), cmp.Compare(y.ID, x.ID)) }
+	best := func(x, y store.Item) int { return cmp.Or(cmp.Compare(y.Points, x.Points), newest(x, y)) }
+	switch by {
+	case "balanced":
+		slices.SortStableFunc(ranked, best)
 		placed, rounds := map[string]int{}, map[int64]int{}
 		for _, i := range ranked {
 			rounds[i.ID] = placed[i.Section]
 			placed[i.Section]++
 		}
 		slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(rounds[x.ID], rounds[y.ID]) })
+	case "new":
+		slices.SortStableFunc(ranked, newest)
+	case "old":
+		if v.ownOrder() || v.Source == "search" {
+			slices.SortStableFunc(ranked, newest)
+		}
+		slices.Reverse(ranked) // The rest are given newest first, which for Saved is by when each was saved.
+	case "short":
+		slices.SortStableFunc(ranked, func(x, y store.Item) int {
+			if (x.Length == 0) != (y.Length == 0) {
+				return cmp.Compare(y.Length, x.Length)
+			}
+			return cmp.Compare(x.Length, y.Length)
+		})
+	case "title":
+		slices.SortStableFunc(ranked, func(x, y store.Item) int { return cmp.Compare(fold(x.Title), fold(y.Title)) })
+	case "top":
+		slices.SortStableFunc(ranked, best)
 	}
 	return ranked
-}
-
-// arrange sorts what is saved, given with the newest first, in a playlist's own order or with
-// the books being read first.
-func (v view) arrange(items []store.Item) []store.Item {
-	if (v.Queued == "book" || v.List != nil && v.List.Service != "karakeep") && (v.Sort == "new" || v.Sort == "old") {
-		store.Newest(items)
-	}
-	switch v.Sort {
-	case "old":
-		slices.Reverse(items)
-	case "title":
-		slices.SortStableFunc(items, func(x, y store.Item) int { return cmp.Compare(fold(x.Title), fold(y.Title)) })
-	}
-	return items
 }
 
 // choose filters and sorts items from one source, given newest first, with the unlikely ones apart.

@@ -615,29 +615,61 @@ main > .unseen + h2 {
   overflow: hidden;
 }
 
-/* The order is at the left and the filter at the right, or after it where they don't both fit. */
-.scored > :nth-last-child(2) {
-  margin-right: auto;
+/* Many wrap, so that none are out of sight. */
+.choices {
+  flex-wrap: wrap;
 }
 
-/* Reddit's three groups fit in one row beside the sidebar. */
+/* Beside the sidebar the choices are always there, and phones have them behind a button. */
 @media (min-width: 801px) {
-  .scored:has(> :nth-child(3)) {
+  .bar {
+    display: contents;
+  }
+
+  .bar > .label,
+  .choose {
+    display: none;
+  }
+
+  /* Reddit's three groups fit in one row. */
+  .tools:has(.period) {
     font-size: 13px;
     gap: 6px;
   }
 
-  .scored:has(> :nth-child(3)) a {
+  .period ~ .choices a,
+  .period a {
     padding-left: 7px;
     padding-right: 7px;
   }
 }
 
-/* Many lists wrap, so that none are out of sight. Phones keep them to one row that scrolls. */
-@media (min-width: 801px) {
-  .choices {
-    flex-wrap: wrap;
-  }
+/* It says what is chosen. */
+.choose {
+  align-content: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  line-height: 1.25;
+  min-height: var(--control);
+  padding: 3px 12px;
+  text-align: left;
+}
+
+.choose:has(+ :popover-open) {
+  background: var(--high);
+}
+
+.choose small {
+  color: var(--accent);
+  display: inline-block;
+  font-weight: 600;
+}
+
+.bar > .label {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .choices a,
@@ -692,33 +724,39 @@ main > .unseen + h2 {
 }
 
 /* Hacker News has plain links, as hckrnews.com does. The chosen order is underlined, and the chosen top filled in. */
-.hn .choices {
-  background: none;
-  border: 0;
-  border-radius: 0;
-  flex-wrap: wrap;
-  gap: 4px;
-  overflow: visible;
-}
+@media (min-width: 801px) {
+  .hn .choices {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    gap: 4px;
+    overflow: visible;
+  }
 
-.hn .choices a {
-  border-radius: 6px;
-}
+  .hn .choices a {
+    border-radius: 6px;
+  }
 
-.hn .choices:first-child a {
-  border-radius: 0;
-}
+  .hn .sort a {
+    border-radius: 0;
+  }
 
-.hn .choices + .choices [aria-current],
-.hn .choices + .choices [aria-current]:hover {
-  background-color: var(--fill);
-  box-shadow: none;
-  color: #ffffff;
-  outline-color: #ffffff;
-}
+  /* Without boxes, the space between tells the order from the filter. */
+  .hn .filter {
+    margin-left: auto;
+  }
 
-.hn .choices a:not([aria-current]):hover {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  .hn .filter [aria-current],
+  .hn .filter [aria-current]:hover {
+    background-color: var(--fill);
+    box-shadow: none;
+    color: #ffffff;
+    outline-color: #ffffff;
+  }
+
+  .hn .choices a:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
 }
 
 /* A text field joined to its button, as tall as the filters. */
@@ -767,7 +805,7 @@ main > .unseen + h2 {
   opacity: 1;
 }
 
-.row h1 {
+.tools h1 {
   align-self: center;
   font-size: 18px;
   margin: 0;
@@ -777,7 +815,7 @@ main > .unseen + h2 {
 }
 
 /* A nested list isn't in the sidebar, so its name shows. The others' are there. */
-.side:has([aria-current="page"]) + main .row h1 {
+.side:has([aria-current="page"]) + main .tools h1 {
   clip-path: inset(50%);
   position: absolute;
   width: 1px;
@@ -2675,29 +2713,34 @@ pre {
     --row: 44px;
   }
 
-  /* One row that scrolls sideways, so the filters don't push the posts down. */
-  .tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .choices {
-    flex: none;
-  }
-
-  .row {
-    flex-wrap: wrap;
-  }
-
-  /* The sorting scrolls where it must, leaving the rest in reach. */
-  .row > .choices {
-    flex: 1 1 0;
+  /* As wide as what it says, or on two lines where the buttons beside it leave less. */
+  .choose {
+    flex: 1 1 100px;
     max-width: max-content;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
-  .row h1 {
+  .bar:popover-open {
+    display: grid;
+    gap: 6px;
+    max-height: calc(100dvh - 72px);
+    overflow: auto;
+    padding: 10px;
+  }
+
+  .bar > .choices + .label {
+    margin-top: 6px;
+  }
+
+  /* As wide as each other, with what is in them spread out. */
+  .bar a {
+    align-items: center;
+    display: flex;
+    flex: 1 1 auto;
+    gap: 5px;
+    justify-content: center;
+  }
+
+  .tools h1 {
     flex-basis: 100%;
   }
 
@@ -2708,6 +2751,7 @@ pre {
   .manage > button {
     justify-content: center;
     min-width: 44px;
+    overflow: hidden;
     padding: 0;
   }
 
@@ -2725,12 +2769,6 @@ pre {
   .choices a {
     padding-left: 9px;
     padding-right: 9px;
-  }
-
-  /* Narrower, so that one more shows in part when they don't all fit. */
-  .row > .choices a {
-    padding-left: 7px;
-    padding-right: 7px;
   }
 
   .picture {
@@ -2926,22 +2964,6 @@ pre {
   .line .votes svg {
     height: 16px;
     width: 16px;
-  }
-
-  /* The filters have a row of their own below the order, as the default is at their end. */
-  .hn .tools {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-
-  /* Filled in a little shorter than what can be pressed. */
-  .hn .choices a {
-    background-clip: padding-box;
-    border: solid transparent;
-    border-radius: 6px / 11px;
-    border-width: 5px 0;
-    padding-bottom: 8px;
-    padding-top: 8px;
   }
 
   /* The title is above Save, its numbers, which icons name here, and its other buttons. */

@@ -22,8 +22,8 @@
   <nav class="pill" aria-label="Pages">
     <a href="/{{if $unread}}?unread=1{{end}}" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}<span>News</span></a>
     <a href="/youtube{{if $unread}}?unread=1{{end}}" aria-label="Media" title="Media" {{if eq $section "Media"}}aria-current="page"{{end}}>{{template "icon" "media"}}<span>Media</span></a>
-    {{if karakeep}}<a href="/saved" aria-label="Saved" title="Saved" {{if .Saved}}aria-current="page"{{end}}>{{template "icon" "save"}}<span>Saved</span></a>{{end}}
-    <a href="/queue" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}<span>Queue</span></a>
+    {{if karakeep}}<a href="/saved{{if $unread}}?unread=1{{end}}" aria-label="Saved" title="Saved" {{if .Saved}}aria-current="page"{{end}}>{{template "icon" "save"}}<span>Saved</span></a>{{end}}
+    <a href="/queue{{if $unread}}?unread=1{{end}}" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}<span>Queue</span></a>
   </nav>
   <div class="round">
     {{/* The styles hide it where there are no scripts or keys, so it never comes late. */}}
@@ -31,11 +31,11 @@
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
     <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" "settings"}}</button>
     {{template "views" .Look}}
-    {{if and .View (not (or .Saved .Queue .List))}}
+    {{if and .View (ne .View.In "hn-all")}}
       {{if .View.Unread}}
-        <a class="on" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read">{{template "icon" "eye"}}</a>
+        <a class="on reading" href="{{.View.With "unread" ""}}" aria-label="Show Read" title="Show Read">{{template "icon" "eye"}}</a>
       {{else}}
-        <a href="{{.View.With "unread" "1"}}" aria-label="Hide Read" title="Hide Read">{{template "icon" "eye-off"}}</a>
+        <a class="reading" href="{{.View.With "unread" "1"}}" aria-label="Hide Read" title="Hide Read">{{template "icon" "eye-off"}}</a>
       {{end}}
     {{end}}
   </div>
@@ -65,6 +65,19 @@
     {{end}}
   </nav>
 </details>{{end}}
+
+{{/* What a page can be narrowed and sorted by. Phones have it behind the button, and wider screens in its place. */}}
+{{define "bar"}}
+{{with .}}
+  <button type="button" class="choose" popovertarget="bar"><span>Sort &amp; Filter</span> <small>{{.Chosen}}</small></button>
+  <div popover id="bar" class="popup bar">
+    {{range .Groups}}
+      <span class="label" aria-hidden="true">{{.Label}}</span>
+      <div class="choices {{.Name}}" role="group" aria-label="{{.Label}}">{{range .Places}}{{template "place" .}}{{end}}{{range .Options}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+    {{end}}
+  </div>
+{{end}}
+{{end}}
 
 {{/* The settings of this source's pages, then those of every page. */}}
 {{define "views"}}
@@ -178,7 +191,7 @@
 {{end}}
 {{end}}
 
-{{define "key"}}{{if .Again}}again-{{.ID}}{{else if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
+{{define "key"}}{{if .Again}}again-{{.ID}}{{else if .ID}}{{.ID}}{{else}}{{.Entry}}{{end}}{{end}}
 
 {{define "menu"}}
 {{if .Lists}}

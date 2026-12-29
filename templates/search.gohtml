@@ -2,22 +2,27 @@
 <main>
   {{template "heading" .}}
   <form class="search field" action="/search" role="search">
-    <input type="search" name="q" value="{{.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .Query}}autofocus{{end}} />
-    {{with .In}}<input type="hidden" name="in" value="{{.}}" />{{end}}
+    <input type="search" name="q" value="{{.View.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .View.Query}}autofocus{{end}} />
+    {{with .View.In}}<input type="hidden" name="in" value="{{.}}" />{{end}}
+    {{with .View.Sort}}<input type="hidden" name="sort" value="{{.}}" />{{end}}
+    {{if .View.Unread}}<input type="hidden" name="unread" value="1" />{{end}}
     <button>Search</button>
   </form>
-  {{if .Query}}
-    <nav class="tools" aria-label="Search In">
-      <div class="choices">{{range .Sources}}{{template "place" .}}{{end}}{{with .Everywhere}}<a href="{{.URL}}" {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}</div>
-      {{with .Holders}}<div class="choices">{{range .}}{{template "place" .}}{{end}}</div>{{end}}
-    </nav>
+  {{if .View.Query}}
+    <div class="tools">{{template "bar" .Bar}}</div>
     <div class="results">
       {{range .Groups}}
         {{if eq $.Look.Chosen.view "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
       {{else}}
         <section class="card empty">
+          {{if .Read}}
+          <h2>All Caught Up</h2>
+          <p>You have read everything that matches here.</p>
+          <div class="buttons"><a href="{{.View.With "unread" ""}}">Show Read</a></div>
+          {{else}}
           <h2>No Matches</h2>
-          <p>{{if .In}}Nothing matches here. Try All, or fewer words.{{else}}Try fewer words, or part of one.{{end}}</p>
+          <p>{{if .View.In}}Nothing matches here. Try All, or fewer words.{{else}}Try fewer words, or part of one.{{end}}</p>
+          {{end}}
         </section>
       {{end}}
     </div>

@@ -14,15 +14,26 @@ person to host themselves.
   Without JavaScript, or when that fails, More does it.
 - **No Reloading:** links, filters, search, the View menu and Settings change the page in place, so an episode plays on.
   They are ordinary links and forms, and work as those without JavaScript.
+- **Sort & Filter:** every page of items has its choices in one row at the top, and phones have them behind a button that says
+  what is chosen. All but Stremio's own page and its groups by date have some, even with nothing on them:
+  - Hacker News: Newest or Most Points, and its tops. Reddit: Balanced, Most Points or Newest, its tops and longer periods.
+  - Feeds, YouTube and Pocket Casts: Newest or Balanced, and with all but Feeds Shortest. A channel or show has no Balanced.
+  - BookOrbit: Newest, Oldest or Title. Stremio's Shows and Films: Last Watched or Title, and Unwatched or Watched.
+  - Queue: Newest, Oldest, Shortest or Title, without Shortest for books and Stremio. Playlists have their own order too.
+  - Saved and Karakeep's lists: Newest, Oldest or Title. Search: Best Match, Newest or Oldest, and where to look.
+  - Pocket Casts, BookOrbit and their parts of Queue, and Stremio's: In Progress or Not Started.
+- **Shortest:** goes through all there is from a source rather than by day, with lengths that aren't known last. An episode archived in
+  Pocket Casts is neither In Progress nor Not Started.
 - **Hide Read:** the eye at the top leaves out what you have read, and played episodes, until you press it again. It stays on
-  as you go between the sources and from News to Media.
+  as you go between News, Media, Saved and Queue.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
 - **For You:** with an AI model, Hacker News, YouTube, Pocket Casts, Feeds and Reddit open with what you will probably like
   first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
   keep the order the page has without a model: Newest, Balanced on Reddit and Most Points in a subreddit. Those are
   there to choose too. Reddit's longer periods keep them, as few of those posts were scored while new.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
-  second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
+  second-best and so on, so small subreddits aren't buried. Feeds, YouTube and Pocket Casts take the newest of each feed, channel
+  or show in turn, within each day.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
   like hckrnews', with Save, then comments and points as one link to the thread before each title, Reddit as cards
   like Redlib's, Pocket Casts as a podcast app's list of episodes, and YouTube, Stremio, BookOrbit, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
@@ -102,7 +113,7 @@ person to host themselves.
   your playlists there, Stremio with what you are watching or haven't watched yet, and YouTube with your
   playlists under it. All shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
-  video or episode was published, or by title. A playlist keeps its own order unless you choose another.
+  video or episode was published, or by length or title. A playlist keeps its own order unless you choose another.
 - **Music:** playlists called Music are kept apart from the rest of Queue. They stay in its sidebar, but a video or
   episode only in them is left out of All and its service's page and count. It still shows there if it is also
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
@@ -125,7 +136,7 @@ person to host themselves.
   the same way.
 - **Ranking:** an AI model learns from what you like, dislike, open, play, save,
   queue and add to lists or playlists. It judges each story, video and episode by itself, as you may like only some of a
-  creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
+  creator's. Whatever the order but Shortest, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves at once because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
   stories you will probably like most, from every news source but no videos or podcasts, each linked to its

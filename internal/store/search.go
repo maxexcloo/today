@@ -40,7 +40,8 @@ func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) 
 	for _, word := range words {
 		patterns = append(patterns, pattern(word))
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, at, IFNULL((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, at, read, watch, IFNULL((SELECT watched FROM stremio_library WHERE item_id = items.id), 0),
+		IFNULL((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)
 		FROM items WHERE NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words))+`
 		ORDER BY at DESC, id DESC`, patterns...)
 	if err != nil {
@@ -51,7 +52,7 @@ func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) 
 	for rows.Next() {
 		var i Item
 		var at int64
-		if err := rows.Scan(&i.ID, &i.Source, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &at, &i.Bookmarked); err != nil {
+		if err := rows.Scan(&i.ID, &i.Source, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &at, &i.Read, &i.Watch, &i.Watched, &i.Bookmarked); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

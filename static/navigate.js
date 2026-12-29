@@ -105,7 +105,7 @@ function toward(link, story) {
   const address = holding(story);
   const [now, next] = [location, link].map((each) => new URL(each.href).searchParams);
   for (const name of new Set([...now.keys(), ...next.keys()])) {
-    if (name === "day" || name === "from") continue; // Which are the story's.
+    if (["after", "day", "from"].includes(name)) continue; // Which are the story's.
     if (next.has(name)) address.searchParams.set(name, next.get(name));
     else address.searchParams.delete(name);
   }
@@ -145,7 +145,7 @@ function partsOf(page) {
   const [main, pill, reading, search, side, views] = [
     ".page > main",
     "header .pill",
-    'header .round > a:not([href="/search"])', // Hide Read or Show Read.
+    "header .round > .reading", // Hide Read or Show Read.
     'header .round > [href="/search"]',
     ".side",
     "#views",
@@ -241,7 +241,7 @@ function refocus() {
   const part = [".pill", ".round", ".side", ".tools", ".settings"].find((each) =>
     focused.closest(each),
   );
-  if (!part || focused.closest("[popover]")) return () => {};
+  if (!part || focused.closest(":popover-open")) return () => {};
   const all = () => [...(document.querySelector(part)?.querySelectorAll(fields) ?? [])];
   const at = all().indexOf(focused);
   const focusVisible = focused.matches(":focus-visible");
@@ -353,8 +353,9 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   if (link.matches("#views .setting a")) choose(link, !event.detail);
   else if (link.matches(".order a")) order(link);
-  else if (link.matches(".round > a:not([href='/search'])")) {
-    const story = scrollY && topStory(link.href);
+  else if (link.matches(".round > .reading")) {
+    // The places in a search don't move with what is hidden, so it opens at its first page.
+    const story = scrollY && location.pathname !== "/search" && topStory(link.href);
     follow(story ? toward(link, story) : link.href, true, story);
   } else follow(link.href);
 });

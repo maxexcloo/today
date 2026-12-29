@@ -213,7 +213,7 @@ function followEnd({ signal }) {
   // One too short to scroll still hears of the wheel or finger. The sidebar and menus scroll by themselves.
   const going = new AbortController();
   const start = (event) => {
-    if (event.deltaY <= 0 || event.target.closest?.(".side, [popover]")) return;
+    if (event.deltaY <= 0 || event.target.closest?.(".side, :popover-open")) return;
     scrolled = true;
     going.abort();
     watchEnd();
