@@ -65,6 +65,75 @@ func TestBooksAreRead(t *testing.T) {
 	queued(t, l, "A Tale", "A Plan")
 }
 
+// inLibrary checks the titles of the books in a library.
+func inLibrary(t *testing.T, l *apptest.Test, id string, want ...string) {
+	t.Helper()
+	books, err := l.Store.Books(t.Context(), id)
+	got := []string{}
+	for _, i := range books {
+		got = append(got, i.Title)
+	}
+	if err != nil || strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("library %s: got %q, %v, want %q", id, got, err, want)
+	}
+}
+
+func TestLibrariesAreRead(t *testing.T) {
+	const both = `[{1 Fiction} {2 Non-Fiction}]`
+	for name, test := range map[string]struct {
+		change func(*apptest.BookOrbit)
+		failed bool
+		want   string
+	}{
+		"both":     {func(*apptest.BookOrbit) {}, false, both},
+		"down":     {func(b *apptest.BookOrbit) { b.Down = true }, true, both},
+		"empty":    {func(b *apptest.BookOrbit) { b.Libraries = `[]` }, false, both},
+		"null":     {func(b *apptest.BookOrbit) { b.Libraries = `null` }, true, both},
+		"not JSON": {func(b *apptest.BookOrbit) { b.Libraries = apptest.BookKey }, true, both},
+		"unreadable": {func(b *apptest.BookOrbit) {
+			b.Libraries = `[{"id":0,"name":"None"},{"id":3,"name":" "},{"id":"hidden-bookorbit"}]`
+		}, true, both},
+		"partial":  {func(b *apptest.BookOrbit) { b.Libraries = `[{"id":1,"name":"Novels"},{"id":2,"name":null}]` }, false, `[{1 Novels} {2 Non-Fiction}]`},
+		"one gone": {func(b *apptest.BookOrbit) { b.Libraries = `[{"id":2,"name":"Non-Fiction"}]` }, false, `[{2 Non-Fiction}]`},
+		"no books": {func(b *apptest.BookOrbit) { b.Broken, b.Libraries = `{}`, `[{"id":4,"name":"Comics"}]` }, true, `[{4 Comics}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, b := apptest.WithBooks(t)
+			test.change(b)
+			l.Books(test.failed)
+			if follows, err := l.Store.Follows(t.Context(), "book"); err != nil || fmt.Sprint(follows) != test.want {
+				t.Errorf("got %v, %v, want %s", follows, err, test.want)
+			}
+			inLibrary(t, l, "1", "A Novelty", "A Tale")
+			inLibrary(t, l, "2", "A Plan")
+		})
+	}
+}
+
+func TestBooksKeepTheirLibrary(t *testing.T) {
+	l, b := apptest.WithBooks(t)
+	b.Libraries = `{}` // Failing doesn't stop the books.
+	b.Active = nil
+	b.Recent = []string{`{"id":11,"title":"A Tale","addedAt":"2026-01-10T10:00:00Z"}`, `{"id":12,"libraryId":1,"title":"A Plan","addedAt":"2026-01-30T10:00:00Z"}`, `{"id":15,"libraryId":null,"title":"Loose"}`}
+	l.Books(true)
+	inLibrary(t, l, "1", "A Novelty", "A Plan", "A Tale")
+	inLibrary(t, l, "2")
+	inLibrary(t, l, "", "Loose", "A Novelty", "A Plan", "A Tale")
+}
+
+func TestLibrariesAreNotChannels(t *testing.T) {
+	l, _ := apptest.WithBooks(t)
+	if err := l.Store.Save(t.Context(), store.Item{Source: "youtube", ExternalID: "90", Title: "A clip", URL: store.VideoURL("clip"), Section: "Fiction", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Store.MatchChannels(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if i, err := l.Store.ByID(t.Context(), "youtube", "90"); err != nil || i.Channel != "" {
+		t.Errorf("got %+v, %v", i, err)
+	}
+}
+
 func TestProgressIsAPercentage(t *testing.T) {
 	number := func(n float64) *float64 { return &n }
 	for _, test := range []struct {

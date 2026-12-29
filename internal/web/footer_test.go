@@ -45,7 +45,7 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Do(`INSERT INTO lists (id, service, remote_id, title) VALUES (91, 'karakeep', 'k', 'Links'), (92, 'podcast', 'p', 'Shows'), (93, 'youtube', 'y', 'Videos')`)
-	l.Do(`INSERT INTO follows (service, id, title) VALUES ('podcast', ?, 'A Show'), ('youtube', 'one', 'A Channel')`, apptest.UUID(1))
+	l.Do(`INSERT INTO follows (service, id, title) VALUES ('book', '1', 'Fiction'), ('podcast', ?, 'A Show'), ('youtube', 'one', 'A Channel')`, apptest.UUID(1))
 	for name, value := range map[string]string{"pocketcasts-token": "token", "youtube-token": `{"access_token":"token"}`} {
 		if err := l.Store.SetSetting(t.Context(), name, value); err != nil {
 			t.Fatal(err)
@@ -93,6 +93,7 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		"/queue/podcast":               "Pocket Casts",
 		"/lists/92":                    "Pocket Casts",
 		"/books":                       "BookOrbit",
+		"/books/1":                     "BookOrbit",
 		"/queue/book":                  "BookOrbit",
 		"/tv":                          "Trakt",
 		"/queue/trakt":                 "Trakt",

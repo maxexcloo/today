@@ -21,9 +21,10 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
   source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage)`
 
-// itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel or show. It is
+// itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel, show or library. It is
 // "" when that isn't known.
-const itsOrigin = `CASE source WHEN 'podcast' THEN IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), '')
+const itsOrigin = `CASE source WHEN 'book' THEN IFNULL((SELECT library_id FROM book_libraries WHERE book_libraries.item_id = items.id), '')
+  WHEN 'podcast' THEN IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), '')
   WHEN 'reddit' THEN section WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
 
 // Item is a story, post, video, episode, show, film, book or saved link.
@@ -199,7 +200,7 @@ func (s *Store) Since(ctx context.Context, source string, from time.Time) ([]Ite
 	return s.items(ctx, "source = ? AND at > ?", source, from.Unix())
 }
 
-// from leaves only a source's items, and with an origin only those of that subreddit, channel or show.
+// from leaves only a source's items, and with an origin only those of that subreddit, channel, show or library.
 const from = `source = ?1 AND (?2 = '' OR ` + itsOrigin + ` = ?2 COLLATE NOCASE)`
 
 // Between are a source's items from one time until another, or only those of an origin. Those only on Trakt's
@@ -299,17 +300,18 @@ func (s *Store) SetHomepage(ctx context.Context, ids []string) error {
 	})
 }
 
-// Tally is how many unread items a source's subreddit, channel or show has.
+// Tally is how many unread items a source's subreddit, channel, show or library has.
 type Tally struct {
 	Source, Origin string
 	Unread         int
 }
 
-// Tallies count the items of each source and subreddit, ignoring its case, channel or show, between two times.
-// Reddit's are those of a longer period when there is one.
+// Tallies count the items of each source and subreddit, ignoring its case, channel, show or library, between two
+// times. Reddit's are those of a longer period when there is one, and books are every one held, as on their page.
 func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) ([]Tally, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0) FROM items
-		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 AND `+isDated+` END
+		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1)
+			WHEN source = 'book' THEN TRUE ELSE at >= ?2 AND at < ?3 AND `+isDated+` END
 		GROUP BY source, origin COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err

@@ -45,7 +45,7 @@ func New(conf config.BookOrbit, client *http.Client, st *store.Store) *Service {
 
 // Meta describes it.
 func (s *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.BookOrbit, Name: "BookOrbit", Section: "Media", Source: "book", Label: "Books", Configured: s.conf.URL != "",
+	return integration.Meta{ID: integration.BookOrbit, Name: "BookOrbit", Section: "Media", Source: "book", Label: "Books", Follows: "Libraries", Configured: s.conf.URL != "",
 		Env: []string{"BOOKORBIT_URL", "BOOKORBIT_PUBLIC_URL", "BOOKORBIT_API_KEY"}}
 }
 
@@ -64,6 +64,7 @@ func (s *Service) header() http.Header {
 // book is one as BookOrbit gives it. Anything but its ID can be missing or null.
 type book struct {
 	ID              int64
+	LibraryID       int64
 	Title           string
 	Authors         []string
 	ReadingProgress *float64
@@ -73,13 +74,42 @@ type book struct {
 	CoverVersion    string
 }
 
-// Update saves the books being read or to read and those added lately. When only one of the two answers, its
-// books are still saved.
+// Update saves the libraries, the books being read or to read and those added lately. When only some of them
+// answer, those are still saved.
 func (s *Service) Update(ctx context.Context) error {
 	active, whole, failed := s.active(ctx)
 	recent, _, _, err := s.query(ctx, integration.Object{"pagination": integration.Object{"page": 0, "size": recentTop}})
 	// Of a book in both, the later answer is saved last.
-	return errors.Join(failed, err, s.store.SaveBooks(ctx, append(active, recent...), whole))
+	return errors.Join(failed, err, s.store.SaveBooks(ctx, append(active, recent...), whole), s.libraries(ctx))
+}
+
+// libraries saves the names of the libraries. Ones missing are kept unless every one in the answer could be read.
+func (s *Service) libraries(ctx context.Context) error {
+	content, err := integration.Request(ctx, s.client, http.MethodGet, s.conf.URL+"/api/v1/libraries", s.header(), nil)
+	if err != nil {
+		return err
+	}
+	var answer []json.RawMessage
+	if json.Unmarshal(content, &answer) != nil || answer == nil {
+		return errors.New("BookOrbit's answer has no libraries in it")
+	}
+	var follows []store.Follow
+	for _, each := range answer {
+		var library struct {
+			ID   int64
+			Name string
+		}
+		if json.Unmarshal(each, &library) != nil || library.ID <= 0 {
+			continue
+		}
+		if name := strings.TrimSpace(library.Name); name != "" {
+			follows = append(follows, store.Follow{ID: strconv.FormatInt(library.ID, 10), Title: name})
+		}
+	}
+	if len(follows) == 0 && len(answer) > 0 {
+		return fmt.Errorf("none of BookOrbit's %d libraries could be read", len(answer))
+	}
+	return s.store.SetFollows(ctx, integration.BookOrbit, follows, len(follows) == len(answer))
 }
 
 // active are the books being read or to read, and whether those are surely all of them.
@@ -143,6 +173,9 @@ func (s *Service) stored(b book) store.Book {
 	kept := store.Book{
 		ID: id, Title: strings.TrimSpace(b.Title), Authors: strings.Join(authors, ", "), URL: s.conf.PublicURL + "/book/" + id,
 		At: added, Status: b.ReadStatus.Status, Progress: percent(b.ReadingProgress),
+	}
+	if b.LibraryID > 0 {
+		kept.Library = strconv.FormatInt(b.LibraryID, 10)
 	}
 	if b.HasCover {
 		kept.Picture = cover(id, b.CoverVersion)

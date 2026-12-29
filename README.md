@@ -42,6 +42,7 @@ person to host themselves.
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
+  Your libraries there are under Books in the sidebar, each with a page of its own books.
 - **TV & Film:** new episodes of your shows on [Trakt](https://trakt.tv) by day, with your watchlist in Queue. Each opens
   in [Stremio](https://www.stremio.com), or on Trakt when its ID at IMDb isn't known.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
@@ -166,8 +167,9 @@ Karakeep, including deleted bookmarks, show up within five minutes.
 ### BookOrbit
 
 A read-only API key is enough, as nothing is sent there: what you press here on a book stays here. Books are read every
-30 minutes: all those you are reading, rereading or want to read, and the last 50 added. Covers are passed on from
-BookOrbit, so your browser never has the key. The AI model isn't sent your books, and they aren't ranked.
+30 minutes: all those you are reading, rereading or want to read, and the last 50 added, with the names of your
+libraries. Covers are passed on from BookOrbit, so your browser never has the key. The AI model isn't sent your books,
+and they aren't ranked.
 
 A book leaves Queue once BookOrbit no longer lists it as being read or to read. An error or an empty answer changes
 nothing, so the last book in Queue can stay after you finish it, until you choose another there, unless it is among
