@@ -17,7 +17,7 @@ import (
 
 var shownArticle = regexp.MustCompile(`<article id="(\d+)"|(Less Likely)`)
 
-var sortLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(For You|Newest|Balanced|Most Points)</a>`)
+var sortLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(For You|Newest|Balanced|Most Points|Shortest)</a>`)
 
 // Pressing anything on a story leaves it and the rest where they were.
 func TestPressesMoveNothing(t *testing.T) {
@@ -86,9 +86,9 @@ func TestForYouIsFirstOnlyWithAModel(t *testing.T) {
 	for _, test := range []struct{ path, with, without string }{
 		{"/", "[For You /] Newest /?sort=new Most Points /?sort=top", "[Newest /] Most Points /?sort=top"},
 		{"/?sort=new", "For You / [Newest /?sort=new] Most Points /?sort=top", "[Newest /] Most Points /?sort=top"},
-		{"/youtube", "[For You /youtube] Newest /youtube?sort=new", ""},
-		{"/youtube?sort=new", "For You /youtube [Newest /youtube?sort=new]", ""},
-		{"/feeds", "[For You /feeds] Newest /feeds?sort=new", ""},
+		{"/youtube", "[For You /youtube] Newest /youtube?sort=new Balanced /youtube?sort=balanced Shortest /youtube?sort=short", "[Newest /youtube] Balanced /youtube?sort=balanced Shortest /youtube?sort=short"},
+		{"/youtube?sort=new", "For You /youtube [Newest /youtube?sort=new] Balanced /youtube?sort=balanced Shortest /youtube?sort=short", "[Newest /youtube] Balanced /youtube?sort=balanced Shortest /youtube?sort=short"},
+		{"/feeds", "[For You /feeds] Newest /feeds?sort=new Balanced /feeds?sort=balanced", "[Newest /feeds] Balanced /feeds?sort=balanced"},
 		{"/reddit", "[For You /reddit] Balanced /reddit?sort=balanced Most Points /reddit?sort=top Newest /reddit?sort=new", "[Balanced /reddit] Most Points /reddit?sort=top Newest /reddit?sort=new"},
 		{"/reddit?sort=balanced", "For You /reddit [Balanced /reddit?sort=balanced] Most Points /reddit?sort=top Newest /reddit?sort=new", "[Balanced /reddit] Most Points /reddit?sort=top Newest /reddit?sort=new"},
 		{"/reddit?sort=balanced&t=year", "[Balanced /reddit?t=year] Most Points /reddit?sort=top&t=year Newest /reddit?sort=new&t=year", "[Balanced /reddit?t=year] Most Points /reddit?sort=top&t=year Newest /reddit?sort=new&t=year"},

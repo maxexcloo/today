@@ -74,7 +74,7 @@ func (s *server) renameList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.registry.SendNow(l.Service)
-	http.Redirect(w, r, view{List: &l, Sort: cameFrom(r).Query().Get("sort")}.address(), http.StatusSeeOther)
+	http.Redirect(w, r, view{List: &l, Sort: cameFrom(r).Query().Get("sort"), Unread: cameFrom(r).Query().Get("unread") == "1"}.address(), http.StatusSeeOther)
 }
 
 // ownList is the list in a request's path, if it can be renamed and deleted.

@@ -92,10 +92,10 @@ func TestEmptyPagesSayWhy(t *testing.T) {
 	if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: "1", Title: "A story", URL: "https://example.com", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	expect("/?top=homepage", "Nothing on the Homepage")
+	expect("/?top=homepage", "Nothing Matches")
 	l.Do(`UPDATE items SET read = 1`)
 	expect("/?unread=1", "All Caught Up")
-	expect("/?top=homepage&unread=1", "Nothing on the Homepage")
+	expect("/?top=homepage&unread=1", "Nothing Matches")
 	if err := l.Store.SetHomepage(t.Context(), []string{"1"}); err != nil {
 		t.Fatal(err)
 	}

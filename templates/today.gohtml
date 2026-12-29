@@ -4,11 +4,10 @@
 <main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
   {{with .Briefing}}{{template "briefing" .}}{{end}}
-  {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
-  {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}
-    <div class="tools row">
+  {{if or .Bar .Creates .List}}
+    <div class="tools">
       {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "inprogress"}}<h1>In Progress</h1>{{else if eq .View.Source "unplayed"}}<h1>Unplayed</h1>{{end}}{{end}}
-      {{if .Groups}}{{template "choices" .Sorts}}{{end}}
+      {{template "bar" .Bar}}
       {{if and .List (eq .Service "podcast")}}<div class="manage"><small>Read Only</small></div>{{end}}
       {{if .Creates}}
         <div class="manage">
@@ -54,7 +53,7 @@
       <h2>{{.Empty.Title}}</h2>
       {{with .Empty.Line}}<p>{{.}}</p>{{end}}
       {{with .Connect}}{{if .Name}}<form class="buttons" method="post" action="{{.Address}}"><button class="on">Connect {{.Name}}</button></form>{{end}}{{end}}
-      {{with .Empty.Read}}<div class="buttons"><a href="{{.}}">Show Read</a></div>{{end}}
+      {{with .Empty.Show}}{{if .URL}}<div class="buttons"><a href="{{.URL}}">{{.Label}}</a></div>{{end}}{{end}}
     </section>
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
@@ -66,8 +65,6 @@
   {{template "undo"}}
 </main>
 {{template "foot"}}
-
-{{define "choices"}}<div class="choices">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 
 {{/* An item the page has twice has its ID once. */}}
 {{define "name"}}{{if .Again}}data-id="{{.ID}}"{{else if .ID}}id="{{.ID}}"{{end}}{{end}}

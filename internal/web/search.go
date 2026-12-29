@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -191,6 +190,10 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	q, words := typedQuery(query.Get("q"))
 	in := query.Get("in")
+	v := view{In: in, Query: q, Sort: query.Get("sort"), Source: "search", Unread: query.Get("unread") == "1"}.known()
+	if !v.Unread {
+		query.Del("unread")
+	}
 	lists, err := s.lists(r.Context())
 	if err != nil {
 		fail(w, err)
@@ -205,6 +208,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	held := false // Whether anything matches here, read or not.
 	var shown []store.Item
 	known := in == allHackerNews
 	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
@@ -212,6 +216,10 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		matches := 0
 		for _, i := range found {
 			if holds(i) {
+				held = held || name == in
+				if v.Unread && i.Seen() {
+					continue
+				}
 				matches++
 				if name == in {
 					shown = append(shown, i)
@@ -223,11 +231,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		} else if matches == 0 && name != "" {
 			return places
 		}
-		link := url.Values{"q": {q}}
-		if name != "" {
-			link.Set("in", name)
-		}
-		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: matches, Path: path, Source: icon})
+		return append(places, place{option: option{label, v.With("in", name), name == in}, Count: matches, Path: path, Source: icon})
 	}
 	var sources, holders []place
 	for _, each := range s.scopes(lists, filed) {
@@ -242,6 +246,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, sql.ErrNoRows)
 		return
 	}
+	shown = v.order(shown)
 
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
@@ -256,6 +261,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups, _ := page([]group{{Cards: cards(shown, from+1)}}, 0)
+	held = held && len(shown) == 0
 	if err := s.file(r.Context(), groups, store.NoList, false); err != nil {
 		fail(w, err)
 		return
@@ -265,7 +271,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		query.Set("from", strconv.Itoa(from+pageSize))
 		more = "?" + query.Encode()
 	}
-	places, err := s.places(r, view{Source: "search"}, "", store.Midnight(time.Now()))
+	places, err := s.places(r, view{Source: "search", Unread: v.Unread}, "", store.Midnight(time.Now()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -274,9 +280,10 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	if q != "" {
 		title += ": " + q
 	}
+	sorts := choices{Name: "sort", Label: "Sort", Options: v.options("sort", v.Sort, v.sorts()...)}
+	everywhere := v.options("in", in, "All of Hacker News", allHackerNews)
 	s.render(w, "search.gohtml", map[string]any{
-		"Everywhere": option{"All of Hacker News", "/search?" + url.Values{"in": {allHackerNews}, "q": {q}}.Encode(), in == allHackerNews},
-		"Groups":     groups, "Holders": holders, "In": in, "Limit": maxQuery, "Look": look, "More": more,
-		"Places": places, "Query": q, "Search": true, "Sources": sources, "Title": title + " · Today",
+		"Bar":    barOf(sorts, choices{Name: "filter", Label: "Search In", Options: everywhere, Places: sources}, choices{Name: "filter", Label: "Lists", Places: holders}),
+		"Groups": groups, "Limit": maxQuery, "Look": look, "More": more, "Places": places, "Read": held && v.Unread, "Search": true, "Title": title + " · Today", "View": v,
 	})
 }

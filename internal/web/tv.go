@@ -47,9 +47,9 @@ func (s *server) tvPlaces(ctx context.Context, v view) ([]place, error) {
 	return places, nil
 }
 
-// tv is Stremio's page, with the first of each group, or all of the group shown. It also gives whether there was
-// anything before what was read or watched was hidden.
-func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, matched bool, err error) {
+// tv is Stremio's page, with the first of each group, or all of the group shown. It also gives whether there is
+// anything, and anything the filter keeps, before what was read or watched was hidden.
+func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, held, matched bool, err error) {
 	most := rowOfLines
 	if tiles {
 		most = rowOfTiles
@@ -61,7 +61,11 @@ func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, ma
 		}
 		items, err := s.store.StremioGroup(ctx, g.name)
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
+		}
+		held = held || len(items) > 0
+		if items, err = s.progressed(ctx, v, items); err != nil {
+			return nil, false, false, err
 		}
 		matched = matched || len(items) > 0
 		if g.name != store.StremioContinue { // Opening what is in progress doesn't finish it.
@@ -79,10 +83,10 @@ func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, ma
 		case g.name == store.StremioNew || g.name == store.StremioUpcoming:
 			groups = append(groups, v.days(items)...)
 		default:
-			groups = append(groups, group{Cards: cards(items, 1)})
+			groups = append(groups, group{Cards: cards(v.order(items), 1)})
 		}
 	}
-	return groups, matched, nil
+	return groups, held, matched, nil
 }
 
 // days are items in order, under the day of each.

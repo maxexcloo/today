@@ -15,12 +15,15 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
   IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''),
-  COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'), 0),
+  ` + itsLength + `,
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
   source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''), ` + isUnliked + `,
   IFNULL((SELECT watched FROM stremio_library WHERE stremio_library.item_id = items.id), 0)`
+
+// itsLength is an episode's or a video's, in seconds, or 0 when it isn't known.
+const itsLength = `COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'), 0)`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel, show or library. It is
 // "" when that isn't known.
@@ -216,10 +219,10 @@ func (s *Store) Since(ctx context.Context, source string, from time.Time) ([]Ite
 // from leaves only a source's items, and with an origin only those of that subreddit, channel, show or library.
 const from = `source = ?1 AND (?2 = '' OR ` + itsOrigin + ` = ?2 COLLATE NOCASE)`
 
-// Between are a source's items from one time until another, or only those of an origin. The shows and films
+// Between are a source's items from one time until another, or only those of an origin and with a progress. The shows and films
 // of Stremio's library belong to no day, here and below.
-func (s *Store) Between(ctx context.Context, source, origin string, start, end time.Time) ([]Item, error) {
-	return s.items(ctx, from+` AND at >= ?3 AND at < ?4 AND `+isDated, source, origin, start.Unix(), end.Unix())
+func (s *Store) Between(ctx context.Context, source, origin, progress string, start, end time.Time) ([]Item, error) {
+	return s.items(ctx, from+` AND at >= ?3 AND at < ?4 AND `+isDated+` AND `+progresses[progress], source, origin, start.Unix(), end.Unix())
 }
 
 // Unread are the unread items of some sources from one time until another.

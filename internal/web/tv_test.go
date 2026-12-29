@@ -174,7 +174,7 @@ func TestUpcomingIsNowhereElse(t *testing.T) {
 	if err != nil || failed != nil || len(unread) != 2 {
 		t.Errorf("got %+v, %v, %v", unread, err, failed)
 	}
-	if day, _, err := l.Store.Before(t.Context(), "stremio", "", false, far); err != nil || day.After(time.Now()) {
+	if day, _, err := l.Store.Before(t.Context(), "stremio", "", "", false, far); err != nil || day.After(time.Now()) {
 		t.Errorf("got %v, %v", day, err)
 	}
 	if unscored, err := l.Store.Unscored(t.Context(), time.Now().AddDate(0, 0, -2)); err != nil || slices.ContainsFunc(unscored, func(i store.Item) bool { return i.Source == "stremio" }) {

@@ -101,15 +101,15 @@ func TestHeaderNamesItsPages(t *testing.T) {
 	}
 }
 
-// Hide Read stays on from News to Media, but isn't in the links to where nothing is hidden.
-func TestHideReadIsKeptBetweenNewsAndMedia(t *testing.T) {
+// Hide Read stays on from each to the others.
+func TestHideReadIsKeptBetweenPages(t *testing.T) {
 	l, _ := testAddresses(t)
 	links := regexp.MustCompile(`<a href="([^"]*)"`)
 	for path, want := range map[string]string{
 		"/":                   "/ /youtube /saved /queue",
-		"/?unread=1&top=10":   "/?unread=1 /youtube?unread=1 /saved /queue",
-		"/youtube?unread=1":   "/?unread=1 /youtube?unread=1 /saved /queue",
-		"/r/example?unread=1": "/?unread=1 /youtube?unread=1 /saved /queue",
+		"/?unread=1&top=10":   "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/youtube?unread=1":   "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/r/example?unread=1": "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
 		"/settings":           "/ /youtube /saved /queue",
 	} {
 		var got []string
@@ -194,13 +194,19 @@ func TestAddressesShowTheirPages(t *testing.T) {
 	}
 }
 
-func TestPlaylistsDoNotOfferHideRead(t *testing.T) {
-	_, get := testAddresses(t)
-	if _, _, page := get("/playlist?list=mine"); strings.Contains(page, "Hide Read") || !strings.Contains(page, "A video") {
-		t.Errorf("got %s", page)
+func TestEveryPageOffersHideRead(t *testing.T) {
+	l, get := testAddresses(t)
+	for path, want := range map[string]string{
+		"/youtube": "/youtube?unread=1", "/queue": "/queue?unread=1", "/queue/youtube?sort=short": "/queue/youtube?sort=short&unread=1", "/saved/hn": "/saved/hn?unread=1",
+		"/playlist?list=mine": "/playlist?list=mine&unread=1", "/search?q=story": "/search?q=story&unread=1",
+	} {
+		if _, _, page := get(path); !strings.Contains(html.UnescapeString(page), `class="reading" href="`+want+`" aria-label="Hide Read"`) {
+			t.Errorf("%s has no Hide Read", path)
+		}
 	}
-	if _, _, page := get("/youtube"); !strings.Contains(page, `href="/youtube?unread=1"`) {
-		t.Error("YouTube has no Hide Read")
+	l.Do(`UPDATE items SET read = 1 WHERE source = 'youtube'`)
+	if _, _, page := get("/playlist?list=mine&unread=1"); strings.Contains(page, "A video") || !strings.Contains(page, "All Caught Up") || !strings.Contains(page, `href="/playlist?list=mine">Show Read</a>`) {
+		t.Errorf("got %s", page)
 	}
 }
 

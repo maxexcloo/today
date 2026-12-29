@@ -33,7 +33,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		return
 	}
 	v.Ranked = preferences.Ranking && s.registry.Has(integration.AI)
-	v.Sub, v.Top, v.Unread = r.PathValue("sub"), query.Get("top"), query.Get("unread") == "1"
+	v.Sub, v.Progress, v.Top, v.Unread = r.PathValue("sub"), query.Get("progress"), query.Get("top"), query.Get("unread") == "1"
 	if r.URL.Path != "/" {
 		v.Day = query.Get("day")
 	}
@@ -55,16 +55,15 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 	}
 	title := ""
-	periods := []string{"Day", ""}
 	for _, p := range longer {
-		periods = append(periods, p.label, p.name)
 		if p.name == v.Period {
 			title = p.title
 		}
 	}
 	if title == "" {
 		v.Period = ""
-	} else {
+	}
+	if v.Period != "" || v.across() {
 		v.Day = ""
 	}
 	last := store.Midnight(time.Now())
@@ -115,12 +114,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	if done {
 		return
 	}
-	if !slices.Contains(v.sorts(), v.Sort) {
-		v.Sort = ""
-	}
-	if !slices.Contains(v.tops(), v.Top) {
-		v.Top = ""
-	}
+	v = v.known()
 	service := v.service()
 	at := query.Get("at")
 	if at == "" { // Otherwise the page it leads to counts.
@@ -141,54 +135,64 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	var groups []group
 	older := ""
-	held, matched := false, false // Whether there is anything on these days, and anything the filter keeps, read or not.
-	if v.List != nil {
-		items, err := s.store.Contents(r.Context(), *v.List)
+	held, matched := false, false // Whether there is anything here, and anything the filter keeps, read or not.
+	// whole keeps, sorts and shows all that a page holds.
+	whole := func(items []store.Item, err error) error {
 		if err != nil {
-			fail(w, err)
-			return
+			return err
 		}
-		shown := cards(v.arrange(items), 1)
-		for n := range shown {
-			shown[n].Music = v.List.Service == "youtube" && strings.EqualFold(strings.TrimSpace(v.List.Title), store.MusicTitle)
+		held = len(items) > 0
+		if items, err = s.progressed(r.Context(), v, items); err != nil {
+			return err
 		}
-		groups = append(groups, group{Cards: shown})
-	} else if v.Source == "queue" || v.Source == "saved" {
-		if v.Kept == "hn" {
-			if err := s.number(r.Context(), kept); err != nil {
-				fail(w, err)
-				return
+		matched = len(items) > 0
+		if v.Source == "book" && v.Sort == "" {
+			groups = v.shelves(items)
+		} else {
+			groups = append(groups, group{Cards: cards(v.hide(v.order(items)), 1)})
+		}
+		return nil
+	}
+	switch {
+	case v.List != nil:
+		err = whole(s.store.Contents(r.Context(), *v.List))
+		for _, g := range groups {
+			for n := range g.Cards {
+				g.Cards[n].Music = v.List.Service == "youtube" && strings.EqualFold(strings.TrimSpace(v.List.Title), store.MusicTitle)
 			}
 		}
-		groups = append(groups, group{Cards: cards(v.arrange(kept), 1)})
-	} else if v.Source == "own" {
-		items, err := s.store.OwnQueue(r.Context())
-		if err != nil {
-			fail(w, err)
-			return
+	case v.Source == "queue" || v.Source == "saved":
+		if v.Kept == "hn" {
+			err = s.number(r.Context(), kept)
 		}
-		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
-	} else if v.Source == "inprogress" || v.Source == "unplayed" {
-		read := map[string]func(context.Context) ([]store.Item, error){"inprogress": s.store.InProgress, "unplayed": s.store.Unplayed}
-		items, err := read[v.Source](r.Context())
-		if err != nil {
-			fail(w, err)
-			return
+		err = whole(kept, err)
+	case v.Source == "own":
+		err = whole(s.store.OwnQueue(r.Context()))
+	case v.Source == "inprogress":
+		err = whole(s.store.InProgress(r.Context()))
+	case v.Source == "unplayed":
+		err = whole(s.store.Unplayed(r.Context()))
+	case v.Source == "book":
+		err = whole(s.store.Books(r.Context(), v.Sub))
+	case v.Source == "stremio":
+		groups, held, matched, err = s.tv(r.Context(), v, look.View() == "thumbnails")
+	case v.across() && at != "":
+		id, _ := strconv.ParseInt(at, 10, 64)
+		var after int64
+		after, err = s.store.ShortestPage(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, id, pageSize)
+		if query.Del("after"); after != 0 {
+			query.Set("after", itoa(after))
 		}
-		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
-	} else if v.Source == "book" {
-		items, err := s.store.Books(r.Context(), v.Sub)
-		if err != nil {
-			fail(w, err)
-			return
+	case v.across():
+		var items []store.Item
+		after, _ := strconv.ParseInt(query.Get("after"), 10, 64)
+		if items, err = s.store.Shortest(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, after, pageSize+1); len(items) > pageSize {
+			items = items[:pageSize]
+			query.Set("after", itoa(items[pageSize-1].ID))
+			older = "?" + query.Encode()
 		}
-		groups, matched = v.shelves(items), len(items) > 0
-	} else if v.Source == "stremio" {
-		if groups, matched, err = s.tv(r.Context(), v, look.View() == "thumbnails"); err != nil {
-			fail(w, err)
-			return
-		}
-	} else {
+		groups = append(groups, group{Cards: cards(items, 1)})
+	default:
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
 				return err
@@ -212,26 +216,36 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			items, failed := s.store.InPeriod(r.Context(), v.Source, v.Sub, v.Period)
 			err = add(title, items, failed)
 		} else {
+			newest := last
+			if v.Progress != "" && v.Day == "" { // Which few of the last days may have any of.
+				if day, any, failed := s.store.Before(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, last.AddDate(0, 0, 1)); failed != nil {
+					err = failed
+				} else if any {
+					newest = store.Midnight(day)
+				}
+			}
 			for n := range 2 {
-				start := last.AddDate(0, 0, -n)
-				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, start, start.AddDate(0, 0, 1))
+				start := newest.AddDate(0, 0, -n)
+				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, v.Progress, start, start.AddDate(0, 0, 1))
 				err = cmp.Or(err, add(v.heading(start), items, failed))
 			}
 			if err == nil { // Days without anything are skipped.
 				var next time.Time
 				var any bool
-				if next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Unread, last.AddDate(0, 0, -1)); any {
+				if next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, newest.AddDate(0, 0, -1)); any {
 					older = v.With("day", next.Format(time.DateOnly))
 				}
 			}
 		}
-		if err != nil {
-			fail(w, err)
-			return
-		}
+	}
+	if err != nil {
+		fail(w, err)
+		return
 	}
 	from, _ := strconv.Atoi(query.Get("from"))
-	from = max(from, 0)
+	if from = max(from, 0); v.across() {
+		from = 0
+	}
 	if at != "" {
 		// It leads to the page with a story, wherever that is by now, or else to the one asked for.
 		query.Del("at")
@@ -245,6 +259,13 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		return
 	}
 	groups, further := page(groups, from)
+	if len(groups) == 0 && (v.across() || v.Progress != "" && v.Source == "podcast") { // Only then is it worth asking.
+		held = v.Progress != ""
+		if _, matched, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Progress, false, last.AddDate(0, 0, 1)); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	shown := store.NoList
 	if v.List != nil {
 		shown = v.List.ID
@@ -289,6 +310,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	slices.SortStableFunc(managed, func(x, y store.List) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
 	s.render(w, "today.gohtml", map[string]any{
+		"Bar":      v.bar(),
 		"Briefing": briefing,
 		"Connect":  connect,
 		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
@@ -298,16 +320,13 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Look":     look,
 		"Managed":  managed,
 		"More":     more,
-		"Periods":  v.options("period", v.Period, periods...),
 		"Places":   places,
 		"Queue":    v.inQueue(),
 		"Refused":  refused,
 		"Saved":    service == "karakeep",
 		"Service":  service,
-		"Sorts":    v.options("sort", v.Sort, v.sorts()...),
 		"Status":   s.relevant(v, briefing != nil, status),
 		"Title":    v.title(),
-		"Tops":     v.options("top", v.Top, v.tops()...),
 		"View":     v,
 	})
 }
@@ -361,7 +380,23 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 // empty is what a page without any cards says instead.
 type empty struct {
 	Title, Line string
-	Read        string // The address showing read stories too, when those are hidden.
+	Show        option // What shows the rest, when there is more that is hidden.
+}
+
+// allRead is what one says when only Hide Read leaves nothing on it.
+func allRead(v view) empty {
+	return empty{Title: "All Caught Up", Line: "You have read everything here.", Show: option{Label: "Show Read", URL: v.With("unread", "")}}
+}
+
+// progressed are the items with the view's progress. A playlist's episode that isn't an item yet wasn't started.
+func (s *server) progressed(ctx context.Context, v view, items []store.Item) ([]store.Item, error) {
+	if v.Progress == "" {
+		return items, nil
+	}
+	has, err := s.store.Progressing(ctx, v.Progress)
+	return slices.DeleteFunc(items, func(i store.Item) bool {
+		return !has[i.ID] && !(i.ID == 0 && v.Progress == store.Unstarted)
+	}), err
 }
 
 // empty explains a page without cards, given whether it offers to connect a service, and whether there is anything on
@@ -369,6 +404,17 @@ type empty struct {
 func (s *server) empty(v view, connect, held, matched bool, status []integration.Status) empty {
 	l := v.List
 	switch {
+	case v.Unread && matched:
+		return allRead(v)
+	case held && !matched:
+		clear, line := "progress", ""
+		if v.Top != "" {
+			clear = "top"
+		}
+		if v.Top == "homepage" {
+			line = "None of these stories are on Hacker News's front page now."
+		}
+		return empty{Title: "Nothing Matches", Line: line, Show: option{Label: "Show All", URL: v.With(clear, "")}}
 	case l != nil && l.Service == "youtube":
 		return empty{Title: "This Playlist Is Empty", Line: "Use Playlists on any video to add it here."}
 	case l != nil && l.Service == "podcast":
@@ -403,10 +449,6 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, or connect YouTube to use your playlists."}
 	case v.Source == "queue" || v.Source == "own":
 		return empty{Title: "Nothing in Queue", Line: "Use Playlists on any video to keep it here until you take it out."}
-	case v.Top == "homepage" && held && !matched:
-		return empty{Title: "Nothing on the Homepage", Line: "None of these stories are on Hacker News's front page now. Choose All to see them."}
-	case v.Unread && matched:
-		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "book":
 		return empty{Title: "No Books Yet", Line: "Books you read or add in BookOrbit show here."}
 	case v.Source == "podcast" && connect:

@@ -133,7 +133,7 @@ func listPlaces(lists []store.List, service string, v view) []place {
 	var places []place
 	for _, l := range lists {
 		if l.Service == service && len(l.Above) == 1 {
-			places = append(places, place{option: option{l.Name(), view{List: &l, Sort: v.Sort}.address(), v.List != nil && v.List.ID == l.ID}, Count: l.Count, Path: l.Name()})
+			places = append(places, place{option: option{l.Name(), v.toward(view{List: &l}).address(), v.List != nil && v.List.ID == l.ID}, Count: l.Count, Path: l.Name()})
 		}
 	}
 	return places
@@ -161,7 +161,7 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 		return nil, nil, err
 	}
 	at := func(label, name string) option {
-		return option{label, view{Source: "saved", Kept: name, Sort: v.Sort}.address(), v.Source == "saved" && v.Kept == name}
+		return option{label, v.toward(view{Source: "saved", Kept: name}).address(), v.Source == "saved" && v.Kept == name}
 	}
 	places := []place{{option: at("All", ""), Count: len(saved), Source: "save"}}
 	for _, each := range everySaved {
@@ -231,7 +231,7 @@ func (s *server) listening(ctx context.Context) ([]store.Item, error) {
 // the view's service, or in every one, for the page.
 func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) (sections []sideSection, held []store.Item, err error) {
 	at := func(service string) option {
-		return option{queueLabel(service), view{Source: "queue", Queued: service, Sort: v.Sort}.address(), v.Source == "queue" && v.Queued == service}
+		return option{queueLabel(service), v.toward(view{Source: "queue", Queued: service}).address(), v.Source == "queue" && v.Queued == service}
 	}
 	everything := place{option: at(""), Source: "queue"}
 	everything.Label = "All"
@@ -269,7 +269,7 @@ func (s *server) playlistPlaces(ctx context.Context, v view, lists []store.List)
 	if err != nil {
 		return nil, err
 	}
-	today := place{option: option{store.QueueTitle, view{Source: "own", Sort: v.Sort}.address(), v.Source == "own"}, Count: len(own)}
+	today := place{option: option{store.QueueTitle, v.toward(view{Source: "own"}).address(), v.Source == "own"}, Count: len(own)}
 	return []place{today}, nil
 }
 
@@ -288,7 +288,7 @@ func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) 
 		if err != nil {
 			return nil, err
 		}
-		places = append(places, place{option: option{each.label, view{Source: each.source, Sort: v.Sort}.address(), v.Source == each.source}, Count: len(items)})
+		places = append(places, place{option: option{each.label, v.toward(view{Source: each.source}).address(), v.Source == each.source}, Count: len(items)})
 	}
 	return places, nil
 }
@@ -299,7 +299,7 @@ func (s *server) visit(r *http.Request, v view) {
 	from := strings.TrimSuffix(cameFrom(r).EscapedPath(), "/")
 	page := view{Source: v.Source, Sub: v.Sub}.address()
 	same := func(end string) bool { return strings.EqualFold(from, page+end) }
-	if v.Sub == "" || r.URL.Query().Has("from") || slices.ContainsFunc([]string{"", "/new", "/top"}, same) {
+	if v.Sub == "" || r.URL.Query().Has("after") || r.URL.Query().Has("from") || slices.ContainsFunc([]string{"", "/new", "/top"}, same) {
 		return
 	}
 	followed, err := s.store.Follows(r.Context(), v.Source)

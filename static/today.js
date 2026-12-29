@@ -1,5 +1,5 @@
 // The pages work without this; it saves votes in place, fades stories as they are opened, plays
-// videos in place, fetches summaries and scrolls the filters.
+// videos in place, and fetches summaries.
 
 // Aborted once another page takes the place of this one, and then made again for that.
 let stay = new AbortController();
@@ -398,15 +398,6 @@ function begin() {
   if (signIn) watchSignIn(signIn, signal);
   if (copy) offerCopy(copy);
   if (document.querySelector("[data-syncing]")) watchSyncs(signal);
-  // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
-  for (const filter of document.querySelectorAll(
-    ".tools .choices :not(:first-child)[aria-current]",
-  )) {
-    for (const row of [filter.closest(".choices"), filter.closest(".tools")]) {
-      const end = filter.offsetLeft + filter.offsetWidth - row.offsetLeft;
-      row.scrollLeft = end - row.clientWidth + 24;
-    }
-  }
 }
 
 begin();

@@ -26,7 +26,7 @@ func TestSearchNamesPlacesAsTheSidebarDoes(t *testing.T) {
 		(92, 'b', 'https://example.com/podcast', 'A word', '', 1, 0), (93, 'c', 'https://example.com/youtube', 'A word', '', 1, 0)`)
 	page := l.Page("/search?q=word")
 	_, tools, _ := strings.Cut(page, `aria-label="Search In"`)
-	tools, _, _ = strings.Cut(tools, "</nav>")
+	tools, _, _ = strings.Cut(tools, `<div class="results">`)
 	var got []string
 	for _, found := range searchPlace.FindAllStringSubmatch(tools, -1) {
 		got = append(got, strings.TrimSpace(found[1]+" "+found[2]+" "+strings.TrimSpace(found[3])))
