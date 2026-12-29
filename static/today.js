@@ -253,14 +253,15 @@ document.addEventListener("click", (event) => {
 
 // YouTube sends a tiny grey picture for a video without a large still, or without any. A thumbnail
 // that can't load goes, leaving its source's icon.
-const stills = ".youtube img, .still img, .cover img";
+const stills = ".media img, .still img, .picture img";
 
 function checkStill(picture) {
   const tiny = picture.naturalWidth === 120 && picture.src.includes("ytimg.com");
   if (tiny && picture.src.includes("hq720"))
     picture.src = picture.src.replace("hq720", "hqdefault");
   else if ((tiny || !picture.naturalWidth) && picture.closest(".still")) picture.remove();
-  else if (!picture.naturalWidth) picture.closest(".cover")?.remove(); // A card does without it.
+  else if (!picture.naturalWidth && !picture.closest(".youtube"))
+    picture.closest(".media, .picture").remove(); // A card does without it.
 }
 
 // These don't bubble either, and stories and pages are added later.

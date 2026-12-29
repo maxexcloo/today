@@ -825,6 +825,18 @@ main > .unseen + h2 {
   width: 15px;
 }
 
+/* A finger needs more than the words to press beside a title. */
+@media (pointer: coarse), (max-width: 800px) {
+  :is(.meta b, .by, .line small) a {
+    padding-bottom: 5px;
+    padding-top: 5px;
+  }
+
+  .by {
+    line-height: 26px;
+  }
+}
+
 /* The icon and name stay together when they don't fit after the title. */
 .line small {
   align-items: baseline;
