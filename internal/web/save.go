@@ -174,10 +174,22 @@ func (s *server) mark(change func(context.Context, int64) error) http.HandlerFun
 	}
 }
 
-// rate keeps whether the reader likes an item.
+// rate keeps whether the reader likes an item. Liking news or a link saves it too, unless its link already is.
+// Karakeep is sent it later, so the like holds whatever comes of that.
 func (s *server) rate(w http.ResponseWriter, r *http.Request) {
 	rating, ok := map[string]int{"-1": -1, "0": 0, "1": 1}[r.FormValue("value")]
-	s.press(w, r, ok, func(i store.Item) error { return s.store.Rate(r.Context(), i.ID, rating) })
+	s.press(w, r, ok, func(i store.Item) error {
+		if rating == 1 && (story{i}).Keeps() && s.registry.Has(integration.Karakeep) {
+			kept, err := s.store.Kept(r.Context(), i.URL)
+			if err != nil {
+				return err
+			}
+			if _, already := kept[i.URL]; !already {
+				return s.store.LikeSaving(r.Context(), i.ID)
+			}
+		}
+		return s.store.Rate(r.Context(), i.ID, rating)
+	})
 }
 
 // watch keeps whether an item is in Queue, or an episode was played.
@@ -205,6 +217,6 @@ func (s *server) press(w http.ResponseWriter, r *http.Request, ok bool, change f
 		fail(w, err)
 		return
 	}
-	s.registry.SendNow(integration.YouTube, integration.PocketCasts, integration.Miniflux)
+	s.registry.SendNow(integration.Karakeep, integration.YouTube, integration.PocketCasts, integration.Miniflux)
 	changed(w, r, i.ID)
 }

@@ -21,9 +21,9 @@ person to host themselves.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
-  like hckrnews', with comments and points before each title, Reddit as cards
+  like hckrnews', with Save, then comments and points as one link to the thread before each title, Reddit as cards
   like Redlib's, Podcasts as a podcast app's list of episodes, and YouTube, Stremio, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
-  at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
+  at the top changes the view and the size of its cards, pictures and titles from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
@@ -32,6 +32,8 @@ person to host themselves.
   Whatever else there is, by name, is in the menu beside the title, or below it for a book.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
   the same menu.
+- **Top Stories:** on Hacker News, the comments and points of each day's Top 10 are on a solid colour, the rest of its Top 20
+  on a tint and the rest of its Top 50% in bold, whichever filter or order is chosen.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
@@ -58,14 +60,17 @@ person to host themselves.
   liked the same are from A to Z.
 - **More from Here:** a story's subreddit, channel or show links to its page, and its site or feed to a search for it. So
   does a channel or show Today can't identify.
-- **Comments:** Hacker News and Reddit threads, on a page of their own.
+- **Comments:** Hacker News and Reddit threads, on a page of their own, with whoever posted it marked OP. Press a comment's
+  name to fold it with its replies, which are then counted. Opening the page likes a story you haven't rated, without
+  saving it. A like you take back stays off until you press Like again.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
   one, such as `/item?id=1`, `/r/name/top?t=week`, `/channel/ID` and `/playlist?list=ID`, so you can swap the site's name for
   this one's. A thread that isn't held here links to the original.
 - **Saved:** stories and feed entries you save are bookmarked in
   [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
   Everything saved starts liked, even when it was saved in Karakeep, until you take the like back or
-  dislike it. Turning Saved off leaves the like, and deletes the link from Karakeep, but it stays on
+  dislike it. Pressing Like on a Hacker News, Reddit or feed story, or a saved link, saves it too, and taking the like back
+  leaves it saved. Turning Saved off leaves the like, and deletes the link from Karakeep, but it stays on
   while one of your lists holds the link: take it out of those in Karakeep first. Unstarring
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,

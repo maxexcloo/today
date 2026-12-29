@@ -310,7 +310,6 @@ help.append(keys);
 const showHelp = document.querySelector(".help");
 showHelp.after(help);
 showHelp.popoverTargetElement = help;
-showHelp.hidden = false;
 
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();

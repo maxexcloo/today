@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,7 +25,20 @@ type card struct {
 	Moves  []choice // The lists it can move to.
 	Music  bool     // Whether it is a song, which opens in YouTube Music.
 	Number int
-	Picks  bool // Whether it is a video that goes in playlists on YouTube instead of Queue.
+	Tier   string // The smallest top of its day it is in on Hacker News: 10, 20 or half, or "" for none.
+	Picks  bool   // Whether it is a video that goes in playlists on YouTube instead of Queue.
+}
+
+// Numbers is what a Hacker News row's numbers say, in words.
+func (c card) Numbers() string {
+	words := []string{plural(c.Comments, "Comment"), plural(c.Points, "Point")}
+	if tier := map[string]string{"10": "Top 10", "20": "Top 20", "half": "Top 50%"}[c.Tier]; tier != "" {
+		words = append(words, tier)
+	}
+	if c.Homepage {
+		words = append(words, "on the Homepage")
+	}
+	return strings.Join(words, ", ")
 }
 
 // Extras is whether its thumbnail has anything for a menu, beyond the votes and what is on the picture.
@@ -151,6 +165,14 @@ func (i story) Page() string {
 	}
 	return "/item/" + itoa(i.ID) // Posts on a profile, for one.
 }
+
+// Keeps is whether liking the item saves it too: news and links, but not what is watched, heard or read elsewhere.
+func (i story) Keeps() bool {
+	return slices.Contains([]string{"feed", "hn", "link", "reddit"}, i.Source)
+}
+
+// Likes is whether opening the item's comments likes it.
+func (i story) Likes() bool { return i.Rating == 0 && !i.Unliked && i.Page() != "" }
 
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
 // came from no feed, so it has its site's. What Trakt brought opens in Stremio, which took its place.

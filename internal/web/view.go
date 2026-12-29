@@ -266,16 +266,9 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 		ranked = slices.DeleteFunc(ranked, func(i store.Item) bool { return !i.Homepage })
 	} else if v.Top != "" && v.Scored() {
 		if v.Source == "hn" {
-			ranked = slices.DeleteFunc(ranked, func(i store.Item) bool { return i.Points <= 0 })
+			ranked = pointed(ranked)
 		}
-		limit := len(ranked)
-		switch v.Top {
-		case "10", "20":
-			limit, _ = strconv.Atoi(v.Top)
-		case "half":
-			limit = (limit + 1) / 2
-		}
-		ranked = ranked[:min(limit, len(ranked))]
+		ranked = top(ranked, v.Top)
 	}
 	unread := func(items []store.Item) []store.Item {
 		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Read })
@@ -284,6 +277,36 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 	// would then start past some.
 	likely, unlikely = v.split(ranked)
 	return unread(likely), unread(unlikely)
+}
+
+// pointed leaves out the stories without points, which are in no top.
+func pointed(ranked []store.Item) []store.Item {
+	return slices.DeleteFunc(ranked, func(i store.Item) bool { return i.Points <= 0 })
+}
+
+// top is the first of ranked items that a filter keeps.
+func top(ranked []store.Item, filter string) []store.Item {
+	limit := len(ranked)
+	switch filter {
+	case "10", "20":
+		limit, _ = strconv.Atoi(filter)
+	case "half":
+		limit = (limit + 1) / 2
+	}
+	return ranked[:min(limit, len(ranked))]
+}
+
+// tiers are the smallest top that each of a day's stories on Hacker News is in, by their IDs. They go by the whole
+// day, so no filter or order changes them.
+func tiers(day []store.Item) map[int64]string {
+	ranked := pointed(view{Source: "hn", Sort: "top"}.order(day))
+	tiers := map[int64]string{}
+	for _, tier := range []string{"half", "20", "10"} {
+		for _, i := range top(ranked, tier) {
+			tiers[i.ID] = tier
+		}
+	}
+	return tiers
 }
 
 // split sorts items with the unlikely ones apart. It goes by the score alone, so that no press moves

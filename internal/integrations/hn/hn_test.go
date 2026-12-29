@@ -120,3 +120,21 @@ func TestThreadIsCleaned(t *testing.T) {
 		t.Errorf("got %s", body)
 	}
 }
+
+func TestThreadMarksQuotesAndThePoster(t *testing.T) {
+	l := apptest.New(t)
+	l.Web = map[string]string{search + "/items/1": `{"author":"maker","children":[
+		{"author":"maker","text":"&gt; Said <i>before</i><script>x</script><p>Mine, as 2 &gt; 1<p>&gt;Again</p>"},{"author":"other","text":"Plain<p><pre><code>  &gt; code</code></pre>"}]}`}
+	thread, err := l.App.HackerNews.Thread(t.Context(), store.Item{Source: "hn", ExternalID: "1"})
+	if err != nil || len(thread.Replies) != 2 || !thread.Replies[0].Poster || thread.Replies[1].Poster {
+		t.Fatalf("got %+v, %v", thread, err)
+	}
+	for n, want := range []string{
+		"<blockquote>Said <i>before</i></blockquote><p>Mine, as 2 &gt; 1<blockquote>Again</blockquote>",
+		"<p>Plain<p><pre><code>  &gt; code</code></pre>",
+	} {
+		if got := string(thread.Replies[n].Body); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}

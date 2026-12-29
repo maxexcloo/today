@@ -66,7 +66,7 @@ func TestRedlibPosts(t *testing.T) {
 
 func TestRedlibThread(t *testing.T) {
 	thread := reddit.ThreadOf(apptest.New(t).App.Reddit, testPage(t, "thread.html"))
-	if len(thread.Replies) != 2 || len(thread.Replies[0].Replies) != 1 || thread.Replies[0].Replies[0].Author != "two" || thread.Replies[0].Points != 180 {
+	if len(thread.Replies) != 2 || len(thread.Replies[0].Replies) != 1 || thread.Replies[0].Replies[0].Author != "two" || thread.Replies[0].Points != 180 || thread.Replies[0].Poster || !thread.Replies[0].Replies[0].Poster {
 		t.Fatalf("got %+v", thread.Replies)
 	}
 	body := string(thread.Body)

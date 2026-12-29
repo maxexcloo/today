@@ -8,6 +8,8 @@
 
 :root {
   --card: light-dark(#ffffff, #181818);
+  /* As tall as every filter, field and button with words. */
+  --control: 34px;
   --error: light-dark(#b02435, #ec6b7b);
   --high: light-dark(#ffffff, #333333);
   --line: light-dark(#e2e4e0, #333333);
@@ -20,6 +22,12 @@
   scrollbar-gutter: stable;
   /* Links to a post stop below the header. */
   scroll-padding-top: 58px;
+}
+
+@media (pointer: coarse), (max-width: 800px) {
+  :root {
+    --control: 44px;
+  }
 }
 
 :root:has(> .light) {
@@ -68,30 +76,30 @@
   --error: var(--accent);
 }
 
+/* Zoom changes the size of cards and pictures and the room around things. Titles and text follow by less, and small
+   words and buttons not at all, so that they can still be read and pressed. */
 .zoom-75 {
+  --type: 0.94;
   --zoom: 0.75;
 }
 
 .zoom-100 {
+  --type: 1;
   --zoom: 1;
 }
 
 .zoom-125 {
+  --type: 1.08;
   --zoom: 1.25;
 }
 
 .zoom-150 {
+  --type: 1.16;
   --zoom: 1.5;
 }
 
-/* Only stories and comments zoom, so the rest of the page stays where it is. */
-main > :is(article, h2, .briefing, .comment, .divide, .grid, .results, .summary, .text) {
-  zoom: var(--zoom);
-}
-
-/* Menus open from a story but aren't part of it. */
-.menu {
-  zoom: calc(1 / var(--zoom));
+main > :is(article, .briefing, .grid, .results, .summary, .text, .thread) {
+  font-size: calc(15px * var(--type));
 }
 
 * {
@@ -165,14 +173,14 @@ h2,
 .number,
 .details,
 .read .title,
-.comment summary,
+.comment > summary,
 footer {
   color: var(--muted);
 }
 
 .divide,
 .meta,
-.comment summary,
+.comment > summary,
 footer {
   font-size: 13px;
 }
@@ -202,7 +210,7 @@ header {
   height: 48px;
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
 }
 
 .home {
@@ -244,7 +252,7 @@ header {
 .round > button {
   border-radius: 99px;
   display: grid;
-  height: 34px;
+  height: var(--control);
   place-items: center;
   width: var(--button);
 }
@@ -343,12 +351,6 @@ symbol text {
   .pill {
     padding: 2px;
   }
-
-  .pill a,
-  .round > a,
-  .round > button {
-    height: 44px;
-  }
 }
 
 @media (max-width: 800px) {
@@ -412,9 +414,10 @@ symbol text {
   gap: 10px;
 }
 
-/* The list scrolls by itself when it is taller than the window, less the header and what is around it. */
+/* The list scrolls by itself when it is taller than the window, less the header and what is around it. With those it
+   is just as tall as the window, so opening more of it never makes a short page scroll. */
 .side nav {
-  --around: 70px;
+  --around: 78px;
   --above: 0px;
   max-height: calc(100vh - var(--around) - var(--player, 0px));
   max-height: calc(100dvh - var(--around) - var(--player, 0px));
@@ -620,9 +623,11 @@ main > h2:first-child {
 
 .choices a,
 .manage > button {
+  align-content: center;
   color: var(--muted);
+  min-height: calc(var(--control) - 2px);
   outline-offset: -3px;
-  padding: 6px 11px;
+  padding: 0 11px;
   white-space: nowrap;
 }
 
@@ -630,6 +635,7 @@ main > h2:first-child {
   align-items: center;
   display: flex;
   gap: 6px;
+  min-height: var(--control);
   position: relative;
 }
 
@@ -658,7 +664,7 @@ main > h2:first-child {
   color: inherit;
 }
 
-/* Hacker News has plain links, as hckrnews.com does, and only the chosen ones are filled in. */
+/* Hacker News has plain links, as hckrnews.com does. The chosen order is underlined, and the chosen top filled in. */
 .hn .choices {
   background: none;
   border: 0;
@@ -672,8 +678,12 @@ main > h2:first-child {
   border-radius: 6px;
 }
 
-.hn .choices [aria-current],
-.hn .choices [aria-current]:hover {
+.hn .choices:first-child a {
+  border-radius: 0;
+}
+
+.hn .choices + .choices [aria-current],
+.hn .choices + .choices [aria-current]:hover {
   background-color: var(--fill);
   box-shadow: none;
   color: #ffffff;
@@ -688,12 +698,13 @@ main > h2:first-child {
 .field {
   display: flex;
   font-size: 14px;
+  min-height: var(--control);
 }
 
 .field button,
 .field :is(input, select, textarea) {
   outline-offset: -3px;
-  padding: 6px 11px;
+  padding: 0 11px;
 }
 
 .field button {
@@ -719,6 +730,8 @@ main > h2:first-child {
 }
 
 .field textarea {
+  padding-bottom: 6px;
+  padding-top: 6px;
   resize: vertical;
 }
 
@@ -751,20 +764,9 @@ main > h2:first-child {
 }
 
 @media (pointer: coarse), (max-width: 800px) {
-  .choices a,
-  .field button,
-  .manage > button {
-    padding-bottom: 13px;
-    padding-top: 13px;
-  }
-
   /* Phones zoom in on smaller text being typed. */
   .field :is(input, select, textarea) {
     font-size: 16px;
-  }
-
-  .preferences .field {
-    min-height: 44px;
   }
 }
 
@@ -781,15 +783,15 @@ main > h2:first-child {
   border: 1px solid var(--line);
   border-radius: 5px;
   display: grid;
-  gap: 4px 14px;
+  gap: 4px calc(14px * var(--zoom));
   grid-template-columns: minmax(0, 1fr) auto;
-  margin-bottom: 6px;
-  padding: 9px 12px;
+  margin-bottom: calc(6px * var(--zoom));
+  padding: calc(9px * var(--zoom)) calc(12px * var(--zoom));
 }
 
 .card .title {
   display: inline-block;
-  font-size: 16px;
+  font-size: calc(16px * var(--type));
   font-weight: 600;
   line-height: 1.3;
 }
@@ -879,9 +881,7 @@ main > h2:first-child {
 
 .connect .buttons a,
 .connect .buttons button {
-  align-content: center;
   font-size: 14px;
-  min-height: 40px;
   padding: 0 16px;
 }
 
@@ -1151,13 +1151,13 @@ main > h2:first-child {
 
 .list .briefing li {
   font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
-  font-size: 14px;
+  font-size: calc(14px * var(--type));
 }
 
 .grid {
   display: grid;
-  gap: 20px 14px;
-  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: calc(20px * var(--zoom)) calc(14px * var(--zoom));
+  grid-template-columns: repeat(auto-fill, minmax(min(200px * var(--zoom), 100%), 1fr));
 }
 
 .tools + .grid {
@@ -1215,8 +1215,8 @@ main > h2:first-child {
 
 /* With only books, the shape is a cover's. */
 .covers {
-  gap: 18px 14px;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: calc(18px * var(--zoom)) calc(14px * var(--zoom));
+  grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--zoom)), 1fr));
 }
 
 .covers .still {
@@ -1225,10 +1225,10 @@ main > h2:first-child {
 }
 
 .still svg {
-  height: 36px;
+  height: calc(36px * var(--zoom));
   margin: auto;
   stroke-width: 1.5;
-  width: 36px;
+  width: calc(36px * var(--zoom));
 }
 
 .episode .title,
@@ -1433,8 +1433,8 @@ main > h2:first-child {
   border-bottom: 1px solid var(--line);
   display: grid;
   gap: 0 12px;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
-  padding: 8px 0;
+  grid-template-columns: calc(52px * var(--zoom)) minmax(0, 1fr) auto;
+  padding: calc(8px * var(--zoom)) 0;
 }
 
 .episode .still {
@@ -1447,8 +1447,8 @@ main > h2:first-child {
 }
 
 .episode .still svg {
-  height: 24px;
-  width: 24px;
+  height: calc(24px * var(--zoom));
+  width: calc(24px * var(--zoom));
 }
 
 .episode .meta {
@@ -1515,9 +1515,9 @@ main > h2:first-child {
   border-radius: 5px;
   grid-column: 2;
   grid-row: 1 / 3;
-  height: 60px;
+  height: calc(60px * var(--zoom));
   overflow: hidden;
-  width: 96px;
+  width: calc(96px * var(--zoom));
 }
 
 .length {
@@ -1527,12 +1527,12 @@ main > h2:first-child {
 /* An episode's show has a square picture. */
 .picture.artwork {
   justify-self: end;
-  width: 60px;
+  width: calc(60px * var(--zoom));
 }
 
 /* A book's cover is tall, or square for an audiobook. */
 .picture.cover {
-  height: 90px;
+  height: calc(90px * var(--zoom));
 }
 
 .picture.cover img {
@@ -1558,7 +1558,14 @@ main > h2:first-child {
   display: block;
   height: auto;
   margin: auto;
-  max-width: 100%;
+  max-width: calc(100% * min(1, var(--zoom)));
+}
+
+/* Browsers that can't do this only make them smaller. */
+@supports (width: attr(width px)) {
+  .media :is(img, video)[width] {
+    width: calc(attr(width px) * var(--zoom));
+  }
 }
 
 /* Redlib doesn't give every size, so these hold a likely one. */
@@ -1566,7 +1573,7 @@ main > h2:first-child {
 .media video:not([width]) {
   aspect-ratio: auto 4 / 3;
   background: none;
-  max-height: 512px;
+  max-height: calc(512px * var(--zoom));
   object-fit: contain;
   width: 100%;
 }
@@ -1576,7 +1583,7 @@ main > h2:first-child {
   border: 0;
   display: block;
   margin: auto;
-  max-width: 910px;
+  max-width: calc(910px * var(--zoom));
   position: relative;
   width: 100%;
 }
@@ -1584,6 +1591,8 @@ main > h2:first-child {
 .media .youtube img {
   background: var(--raised);
   height: 100%;
+  max-height: none;
+  max-width: 100%;
   object-fit: cover;
 }
 
@@ -1624,13 +1633,15 @@ main > h2:first-child {
 
 .buttons a,
 .buttons button {
+  align-content: center;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 8px;
+  min-height: var(--control);
+  padding: 0 12px;
   text-decoration: none;
 }
 
@@ -1670,7 +1681,8 @@ main > h2:first-child {
   color: var(--muted);
   display: flex;
   gap: 5px;
-  padding: 4px 7px;
+  min-height: 28px;
+  padding: 0 7px;
   position: relative;
   text-decoration: none;
 }
@@ -1987,8 +1999,8 @@ main > h2:first-child {
 .line {
   display: grid;
   gap: 0 5px;
-  grid-template-columns: 2em 16px minmax(0, 1fr);
-  margin-bottom: 9px;
+  grid-template-columns: 2em 18px minmax(0, 1fr);
+  margin-bottom: calc(9px * var(--zoom));
 }
 
 /* From 100 on, they reach past their column rather than wrapping. */
@@ -2006,18 +2018,18 @@ main > h2:first-child {
 }
 
 .line .votes svg {
-  height: 12px;
-  width: 12px;
+  height: 13px;
+  width: 13px;
 }
 
-/* The arrows' names are left to screen readers. */
+/* Their names are left to screen readers. */
 .line .votes span {
   clip-path: inset(50%);
   position: absolute;
 }
 
 .details {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .details,
@@ -2056,20 +2068,20 @@ main > h2:first-child {
   color: var(--accent);
 }
 
-/* Hacker News has its numbers in columns at the left, which its days' headings share. */
+/* Hacker News has Save and its numbers in columns at the left, which its days' headings share. */
 .hn > .line,
 .list .hn > h2 {
   align-items: center;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   display: grid;
-  gap: 0 14px;
-  grid-template-columns: 42px 42px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .hn > .line {
   margin: 0;
-  min-height: 34px;
-  padding: 2px 0;
+  min-height: max(30px, 34px * var(--zoom));
+  padding: calc(2px * var(--zoom)) 0;
 }
 
 .list .hn > h2 {
@@ -2079,60 +2091,77 @@ main > h2:first-child {
   padding-bottom: 6px;
 }
 
-.hn > h2 svg {
-  color: var(--muted);
-  height: 13px;
-  justify-self: end;
-  width: 13px;
+.hn .lead {
+  align-self: stretch;
+  display: flex;
 }
 
-.hn > .line > .comments,
-.hn > .line > .points {
+.hn .lead form {
+  align-self: center;
+}
+
+.hn .lead i {
+  width: 28px;
+}
+
+/* The whole height of the line can be pressed. */
+.hn .lead .comments {
+  align-content: center;
+}
+
+.hn .numbers {
+  border-radius: 5px;
   color: var(--muted);
+  display: grid;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  position: relative;
+  gap: 8px;
+  grid-template-columns: 44px 44px;
+  line-height: 22px;
+  padding: 0 8px 0 2px;
   text-align: right;
   white-space: nowrap;
 }
 
-/* The whole height of the line can be pressed. */
-.hn > .line > .comments {
-  align-content: center;
-  align-self: stretch;
+.hn .numbers svg {
+  height: 13px;
+  width: 13px;
 }
 
-.hn > .line > .hot {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.hn > .line > :is(.comments, .points) svg {
+.hn > .line .numbers svg {
   display: none;
 }
 
-.hn .unseen,
+.hn .comments:hover .numbers:not(.top-10, .top-20) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* The day's top 10 are filled in, the next 10 tinted and the rest of its better half bold, so that they can be told
+   apart without their colours. Those stay the same whatever colour is chosen. */
+.hn .top-10 {
+  background: #b34700;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hn .top-20 {
+  background: light-dark(#f3dfa2, #453612);
+  color: light-dark(#5f4300, #f5cc66);
+  font-weight: 600;
+}
+
+.hn .top-half {
+  color: light-dark(#0b6464, #5fc9c1);
+  font-weight: 600;
+}
+
+.hn .lead button span,
 .hn .tail button span {
   clip-path: inset(50%);
   height: 1px;
   overflow: hidden;
   position: absolute;
   width: 1px;
-}
-
-/* A dot marks what is on the homepage now, which there is everything. */
-.hn .front {
-  background: var(--accent);
-  border-radius: 99px;
-  height: 4px;
-  position: absolute;
-  right: -9px;
-  top: calc(50% - 2px);
-  width: 4px;
-}
-
-.homepage .front {
-  display: none;
 }
 
 .hn .tail,
@@ -2147,6 +2176,7 @@ main > h2:first-child {
   margin-right: 6px;
 }
 
+.hn .lead button,
 .hn .tail button {
   border-radius: 5px;
   color: var(--muted);
@@ -2154,32 +2184,28 @@ main > h2:first-child {
   height: 28px;
   place-items: center;
   position: relative;
-  width: 26px;
+  width: 28px;
 }
 
-.hn .tail svg {
+.hn > .line button svg {
   height: 15px;
   width: 15px;
 }
 
-.hn .tail .votes svg {
-  height: 12px;
-  width: 12px;
-}
-
-.hn .tail button:hover {
+.hn > .line button:not(:disabled):hover {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
 
-.hn .tail [aria-pressed="true"] {
+.hn > .line [aria-pressed="true"],
+.hn > .line [aria-pressed="true"]:not(:disabled):hover {
   color: var(--accent);
 }
 
-/* The buttons stay in the background until they are wanted. */
-@media (hover: hover) {
-  .hn > .line:not(:hover, :focus-within) .tail [aria-pressed="false"] svg {
-    opacity: 0.6;
+/* With a mouse the buttons at the end wait for it, but for what is on. */
+@media (hover: hover) and (pointer: fine) {
+  .hn > .line:not(:hover, :has(:focus-visible)) .tail [aria-pressed="false"] {
+    opacity: 0;
   }
 }
 
@@ -2235,17 +2261,99 @@ footer > span::before {
   width: 20px;
 }
 
+/* About 70 letters to a line. */
 .text,
 .summary {
-  max-width: 80ch;
+  max-width: 62ch;
+}
+
+.text {
+  line-height: 1.6;
 }
 
 .text a,
 .summary a {
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.text p,
+.text a {
+  color: var(--accent);
+}
+
+.text :is(blockquote, ol, p, pre, table, ul) {
+  margin: 0.75em 0;
+}
+
+.text > :first-child {
+  margin-top: 0;
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+.text :is(ol, ul) {
+  padding-left: 1.6em;
+}
+
+.text li + li {
+  margin-top: 0.3em;
+}
+
+.text li::marker {
+  color: var(--muted);
+}
+
+/* Tinted, as a line at its side would look like one more reply. */
+.text blockquote {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 5px;
+  color: var(--muted);
+  padding: 0.4em 0.8em;
+}
+
+.text blockquote > :first-child {
+  margin-top: 0;
+}
+
+.text blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.text :is(code, pre) {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.text :not(pre) > code {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.text pre {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  line-height: 1.5;
+  overflow-wrap: normal;
+  padding: 8px 12px;
+}
+
+.text table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+
+.text :is(td, th) {
+  border: 1px solid var(--line);
+  overflow-wrap: normal;
+  padding: 3px 8px;
+  text-align: left;
+}
+
 .summary p {
   margin: 4px 0;
 }
@@ -2257,7 +2365,7 @@ footer > span::before {
 
 .list .text,
 .list .summary p {
-  font-size: 14px;
+  font-size: calc(14px * var(--type));
 }
 
 .story + .text {
@@ -2290,14 +2398,106 @@ footer > span::before {
   white-space: pre-line;
 }
 
-.comment {
-  border-left: 2px solid var(--line);
-  margin-top: 16px;
-  padding-left: 12px;
+.thread {
+  margin-top: calc(20px * var(--zoom));
 }
 
-.comment summary {
+/* Each thread is set well apart, and its replies stay near what they answer. */
+.thread > .comment + .comment {
+  border-top: 1px solid var(--line);
+  margin-top: calc(22px * var(--zoom));
+  padding-top: calc(14px * var(--zoom));
+}
+
+.comment .comment {
+  margin-top: calc(10px * var(--zoom));
+}
+
+.comment > summary {
+  align-items: center;
+  border-radius: 5px;
   cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  list-style: none;
+  min-height: 28px;
+}
+
+.comment > summary::-webkit-details-marker {
+  display: none;
+}
+
+.comment > summary > svg {
+  height: 16px;
+  width: 16px;
+}
+
+.comment > summary > b {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.comment > summary:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.poster,
+.hides {
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  padding: 0 5px;
+}
+
+.poster {
+  background: var(--fill);
+  color: #ffffff;
+}
+
+.hides {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 0 8px;
+}
+
+[open] > summary > .hides {
+  display: none;
+}
+
+/* The line from the middle of the arrow, to where what folds with it ends. A deep one goes in by less. */
+.said {
+  border-left: 2px solid color-mix(in srgb, var(--hue) 50%, var(--line));
+  margin-left: 7px;
+  padding-left: calc(15px * var(--zoom));
+}
+
+.deep > .said {
+  padding-left: calc(9px * var(--zoom));
+}
+
+summary:hover + .said {
+  border-color: var(--hue);
+}
+
+.hue-0 {
+  --hue: light-dark(#b34700, #ff8a3d);
+}
+
+.hue-1 {
+  --hue: light-dark(#1d5cb8, #6ea8f5);
+}
+
+.hue-2 {
+  --hue: light-dark(#1a6e35, #4fbf73);
+}
+
+.hue-3 {
+  --hue: light-dark(#7a3fb5, #b98cf0);
 }
 
 pre {
@@ -2307,7 +2507,7 @@ pre {
 @media (max-width: 800px) {
   /* As large to a finger at any zoom. */
   body {
-    --touch: calc(44px / var(--zoom));
+    --touch: 44px;
     padding: 0 6px 24px;
   }
 
@@ -2334,14 +2534,24 @@ pre {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 5px;
-    position: static;
+    position: relative;
+    top: auto;
+    z-index: 2;
   }
 
-  /* The menu's own row stays above the list, to close it. */
+  /* The list lies over the page, below the menu's own row, which closes it. */
   .side nav {
     --above: 8px;
-    --around: 115px;
+    --around: 122px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    box-shadow: 0 6px 24px #00000055;
+    left: -1px;
     padding: var(--above);
+    position: absolute;
+    top: calc(100% + 5px);
+    width: min(340px, 100vw - 12px);
   }
 
   .side a,
@@ -2389,7 +2599,6 @@ pre {
     justify-content: center;
     min-width: 44px;
     padding: 0;
-    height: 46px;
   }
 
   .manage span {
@@ -2417,16 +2626,16 @@ pre {
   .picture {
     align-self: start;
     grid-row: 1;
-    height: 62px;
-    width: 88px;
+    height: calc(62px * var(--zoom));
+    width: calc(88px * var(--zoom));
   }
 
   .picture.artwork {
-    width: 62px;
+    width: calc(62px * var(--zoom));
   }
 
   .picture.cover {
-    height: 93px;
+    height: calc(93px * var(--zoom));
   }
 
   .card .actions {
@@ -2468,13 +2677,14 @@ pre {
 
   /* Three fit in a row on most phones. */
   .covers {
-    gap: 16px 10px;
-    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: calc(16px * var(--zoom)) calc(10px * var(--zoom));
+    grid-template-columns: repeat(auto-fill, minmax(calc(105px * var(--zoom)), 1fr));
   }
 
+  /* All three fit below the smallest cover. */
   .covers .about .votes button,
   .covers .about > .dots {
-    width: calc(36px / var(--zoom));
+    width: min(36px, 36px * var(--zoom));
   }
 
   .about .votes svg {
@@ -2499,11 +2709,7 @@ pre {
   /* The disc is smaller than what can be pressed. */
   .handy .play,
   .handy .play:hover {
-    background: radial-gradient(
-      circle,
-      var(--fill) calc(18px / var(--zoom)),
-      transparent calc(18.5px / var(--zoom))
-    );
+    background: radial-gradient(circle, var(--fill) 18px, transparent 18.5px);
     margin: 0;
   }
 
@@ -2523,11 +2729,7 @@ pre {
 
   .buttons a,
   .buttons button {
-    align-content: center;
-    font-size: 13px;
-    min-height: 44px;
     min-width: 44px;
-    padding: 0 12px;
   }
 
   .card.connect {
@@ -2540,11 +2742,6 @@ pre {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .connect .buttons a,
-  .connect .buttons button {
-    min-height: 44px;
-  }
-
   /* Leaves room for Copy Code beside it. */
   .connect .code {
     font-size: 22px;
@@ -2553,7 +2750,7 @@ pre {
 
   .briefing summary {
     flex-wrap: wrap;
-    min-height: calc(43px / var(--zoom));
+    min-height: 43px;
     padding-bottom: 12px;
     padding-top: 12px;
   }
@@ -2595,7 +2792,7 @@ pre {
 
   .silent a {
     display: inline-block;
-    padding: calc(13px / var(--zoom)) 0;
+    padding: 13px 0;
   }
 
   .line {
@@ -2633,51 +2830,55 @@ pre {
     padding-top: 8px;
   }
 
-  /* The title is above its numbers, which icons name here, and its buttons. */
+  /* The title is above Save, its numbers, which icons name here, and its other buttons. */
   .hn > .line {
-    gap: 0 8px;
-    grid-template-columns: 58px 58px minmax(0, 1fr);
-    padding: 8px 0 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: calc(8px * var(--zoom)) 0 0;
   }
 
   .list .hn > h2 {
     display: block;
   }
 
-  .hn > h2 svg {
+  .hn > h2 .lead {
     display: none;
   }
 
-  .hn > .line > div:not(.tail) {
+  .hn > .line > .name {
     grid-column: 1 / -1;
     grid-row: 1;
   }
 
-  .hn > .line > :is(.comments, .points) {
+  /* Its icon lines up with the title. */
+  .hn .lead form {
+    margin-left: -13px;
+  }
+
+  .hn .numbers {
+    font-size: 12px;
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(58px, auto));
+    line-height: 26px;
+    padding: 0 6px;
+  }
+
+  .hn .numbers > span {
     align-items: center;
     display: flex;
-    font-size: 12px;
     gap: 4px;
   }
 
-  .hn > .line > .comments {
-    min-height: var(--touch);
+  .hn > .line .numbers svg {
+    display: block;
   }
 
-  .hn > .line > :is(.comments, .points) svg {
-    display: block;
-    height: 13px;
-    width: 13px;
+  .hn .lead .comments {
+    min-height: var(--touch);
   }
 
   .hn .tail {
     flex-wrap: wrap;
     justify-content: end;
-  }
-
-  /* Larger ones don't fit beside the numbers. */
-  :is(.zoom-125, .zoom-150) .hn .tail {
-    grid-column: 1 / -1;
   }
 
   .hn .tail time {
@@ -2688,28 +2889,15 @@ pre {
     white-space: normal;
   }
 
-  /* Beside the number rather than over the title. */
-  .hn .front {
-    position: static;
-  }
-
+  .hn .lead button,
   .hn .tail button {
     height: var(--touch);
     width: var(--touch);
   }
 
-  .hn .tail svg {
+  .hn > .line button svg {
     height: 18px;
     width: 18px;
-  }
-
-  .hn .tail .votes svg {
-    height: 15px;
-    width: 15px;
-  }
-
-  .details {
-    font-size: 13px;
   }
 
   /* Filled in already, so the shorter word leaves room for a video's other links. */
@@ -2751,12 +2939,23 @@ pre {
     gap: 4px;
   }
 
-  .comment summary {
-    padding: calc(9px / var(--zoom)) 0;
+  .comment > summary {
+    min-height: var(--touch);
   }
 
   .comment .comment {
-    padding-left: 8px;
+    margin-top: 0;
+  }
+
+  /* Lines sit close together, which leaves most of the width to the words however deep they are. */
+  .said {
+    margin-left: 2px;
+    padding-left: min(9px * var(--zoom), 11px);
+  }
+
+  .deep > .said {
+    margin-left: 0;
+    padding-left: 5px;
   }
 }
 
@@ -3195,11 +3394,8 @@ body:has(.player:not([hidden])) {
   margin: 0;
 }
 
-.round > .help[hidden] {
-  display: none;
-}
-
-@media (hover: none) {
+/* Neither is any use without a keyboard, or the script that hears it. */
+@media (hover: none), (scripting: none) {
   .round > .help {
     display: none;
   }
@@ -3215,7 +3411,7 @@ body:has(.player:not([hidden])) {
 }
 
 [data-swipe] {
-  translate: calc(var(--by) / var(--zoom));
+  translate: var(--by);
 }
 
 /* A tile passes over the one beside it. */
@@ -3232,14 +3428,14 @@ main:has([data-swipe]) {
   align-content: center;
   color: var(--muted);
   content: attr(data-swipe);
-  font-size: calc(13px / var(--zoom));
+  font-size: 13px;
   font-weight: 600;
   height: 100%;
   left: 100%;
   position: absolute;
   text-align: center;
   top: 0;
-  width: calc(110px / var(--zoom));
+  width: 110px;
 }
 
 :is([data-swipe="Save"], [data-swipe="Star"])::after {
@@ -3263,7 +3459,7 @@ body:has(> .page > [aria-busy="true"])::before {
   inset: 0 0 auto;
   position: fixed;
   transform-origin: left;
-  z-index: 3;
+  z-index: 4;
 }
 
 @media (prefers-reduced-motion: no-preference) {
