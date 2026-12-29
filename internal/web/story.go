@@ -16,7 +16,7 @@ type story struct{ store.Item }
 // card is an item in a list, numbered within its day.
 type card struct {
 	story
-	Lists  []choice
+	Lists  []choice // Those its menu shows: a video's playlists, or the ones that hold an episode.
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
@@ -35,15 +35,12 @@ func (c card) Extras(karakeep bool) bool {
 	if len(c.Moves) > 0 || c.Page() != "" {
 		return true
 	}
-	return c.Leaves() || c.Source != "youtube" && (karakeep || c.Queues() || len(c.Lists) > 0)
+	return c.Leaves() || c.Source != "youtube" && (karakeep || c.Queues())
 }
 
 // Leaves is whether it is a video still in Queue from before YouTube was connected, or starred in Miniflux, which
 // only Queue takes out.
 func (c card) Leaves() bool { return c.Picks && c.Watch == "later" }
-
-// Shelves is whether its Save opens a menu with Karakeep's lists, rather than saving it at once.
-func (c card) Shelves() bool { return c.Known() && c.Shelf() == "karakeep" && len(c.Lists) > 0 }
 
 // Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
 // one once a button is pressed. Others are all of Hacker News's.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -123,10 +122,11 @@ func TestListsThatCannotBeChanged(t *testing.T) {
 	if lists, _ := l.Lists(t.Context(), "title = 'behind-queue'"); len(lists) != 0 {
 		t.Error("the Today playlist can be changed")
 	}
-	response := httptest.NewRecorder()
-	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-	if page := response.Body.String(); !strings.Contains(page, `title="mine / nested" >mine / nested</button>`) || !strings.Contains(page, `title="smart" disabled>smart</button>`) || !strings.Contains(page, `title="shared" disabled>shared</button>`) {
-		t.Error("the menu has the wrong lists")
+	l.Press("add")
+	page := l.Page(l.ListOf("karakeep", "mine").Address())
+	_, main, _ := strings.Cut(page, "<main")
+	if !strings.Contains(main, `title="mine / nested">mine / nested</button>`) || strings.Contains(main, `>smart</button>`) || strings.Contains(main, `>shared</button>`) {
+		t.Error("Move has the wrong lists")
 	}
 }
 

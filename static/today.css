@@ -191,6 +191,7 @@ time {
 
 header {
   --button: 40px;
+  --icons: 3;
   align-items: center;
   backdrop-filter: blur(16px) saturate(1.5);
   background: color-mix(in srgb, var(--page) 80%, transparent);
@@ -220,13 +221,20 @@ header {
   padding: 3px;
 }
 
+/* The keyboard shortcuts have one too. */
+@media (hover: hover) {
+  header {
+    --icons: 4;
+  }
+}
+
 /* The last icon, rather than its button, lines up with the posts. */
 .round {
   justify-content: end;
   justify-self: end;
   margin-right: -10px;
-  /* As wide with two icons as with three, so nothing moves between pages. */
-  min-width: calc(3 * var(--button));
+  /* As wide without the last icon as with it, so nothing moves between pages. */
+  min-width: calc(var(--icons) * var(--button));
 }
 
 .pill a,
@@ -309,7 +317,7 @@ symbol text {
 @media (pointer: coarse), (max-width: 800px) {
   /* Narrower where they wouldn't all fit. */
   header {
-    --button: clamp(30px, (100vw - 104px) / 7, 44px);
+    --button: clamp(26px, (100vw - 104px) / (4 + var(--icons)), 44px);
   }
 
   .pill a,
@@ -1759,7 +1767,7 @@ main > h2:first-child {
   text-decoration: none;
 }
 
-/* Whether a story is saved comes before the lists it is in. */
+/* Each group of buttons is set apart. */
 .menu form + form {
   border-top: 1px solid var(--line);
   margin-top: 6px;
@@ -1931,10 +1939,31 @@ article:target .title {
 footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  justify-content: center;
+  gap: 4px 20px;
   margin-top: auto;
+  overflow: clip;
   padding-top: 16px;
+}
+
+/* A line above them all, clear of what the page ends with. */
+footer::before {
+  border-top: 1px solid var(--line);
+  content: "";
+  flex-basis: 100%;
+  margin-bottom: 8px;
+}
+
+/* A dot goes before each, and is cut off where one starts a line. */
+footer > span {
+  position: relative;
+}
+
+footer > span::before {
+  content: "·" / "";
+  left: -20px;
+  position: absolute;
+  text-align: center;
+  width: 20px;
 }
 
 .text,
@@ -2633,8 +2662,12 @@ body:has(.player:not([hidden])) {
   margin: 0;
 }
 
+.round > .help[hidden] {
+  display: none;
+}
+
 @media (hover: none) {
-  .help {
+  .round > .help {
     display: none;
   }
 }

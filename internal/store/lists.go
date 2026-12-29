@@ -62,9 +62,6 @@ func (l List) Address() string {
 	return "/lists/" + itoa(l.ID)
 }
 
-// Holds is whether the list keeps what is in it bookmarked. Karakeep's smart lists don't.
-func (l List) Holds() bool { return l.Editable || !l.Owned }
-
 // Entry is a story or video in a list.
 type Entry struct {
 	Key     string // Its ID in the list.

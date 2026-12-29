@@ -320,9 +320,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case l != nil && l.Service == "podcast":
 		return empty{Title: "This Playlist Is Empty", Line: "Episodes added to it in Pocket Casts show here."}
 	case l != nil && l.Nests:
-		return empty{Title: "These Lists Are Empty", Line: "Use Save on any story to add it to one."}
+		return empty{Title: "These Lists Are Empty", Line: "Stories added to them in Karakeep show here."}
 	case l != nil && l.Editable:
-		return empty{Title: "This List Is Empty", Line: "Use Save on any story, or Add Link, to add to it."}
+		return empty{Title: "This List Is Empty", Line: "Use Add Link, or Move on a story in another list, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "saved":
@@ -380,8 +380,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	return empty{Title: "No Stories Yet"}
 }
 
-// file gives cards whether they are saved, and the lists their menus show: every one of their service's, or for an
-// episode only those that hold it. Those in the list shown also get the ones they can move to.
+// file gives cards whether they are saved, and the lists their menus show: every playlist for a video, or for an
+// episode only those that hold it. A story has no such menu, as Save only saves it. Those in the list shown also get
+// the ones they can move to.
 func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
@@ -424,14 +425,18 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			if in[store.Filing{List: store.QueueOwn, URL: c.URL}] && c.Watch == "later" {
 				c.Watch = "" // It is on its way to a playlist.
 			}
+			var choices []choice
 			var holders []int64
 			for _, l := range lists {
 				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in || l.Service != "podcast") {
-					c.Lists = append(c.Lists, choice{l, in})
+					choices = append(choices, choice{l, in})
 					c.Listed = c.Listed || in
 				}
 			}
-			for _, l := range c.Lists {
+			if c.Shelf() != "karakeep" {
+				c.Lists = choices
+			}
+			for _, l := range choices {
 				if l.In && l.Editable && slices.Contains(l.Above, shown) {
 					holders = append(holders, l.ID)
 				}
@@ -439,7 +444,7 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			if shown == store.QueueOwn && c.Watch == "later" && c.Shelf() == "youtube" {
 				holders = append(holders, store.QueueOwn)
 			}
-			for _, l := range c.Lists {
+			for _, l := range choices {
 				if len(holders) > 0 && l.Editable && !slices.Equal(holders, []int64{l.ID}) {
 					c.From, c.Moves = shown, append(c.Moves, l)
 				}

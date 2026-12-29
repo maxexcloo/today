@@ -24,6 +24,8 @@
     <a href="/queue" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}</a>
   </nav>
   <div class="round">
+    {{/* The script shows it, as nothing else has shortcuts. */}}
+    <button type="button" class="help" aria-label="Keyboard Shortcuts" title="Keyboard Shortcuts" hidden>{{template "icon" "keyboard"}}</button>
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
     <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" "settings"}}</button>
     {{template "views" .Look}}
@@ -133,8 +135,8 @@
 </form>
 {{end}}
 
-{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. A video goes in playlists instead. With
-   lists in Karakeep, a story's Save opens a menu with them. */}}
+{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. A video goes in playlists instead. A
+   story stays saved while a list in Karakeep holds it. */}}
 {{define "save"}}
 {{if eq .Source "podcast"}}
   <form method="post" action="/item/{{.ID}}/save">
@@ -142,14 +144,10 @@
     <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" title="Star">{{template "icon" "star"}}<span>Star<span class="past">red</span></span></button>
   </form>
 {{else if and karakeep (ne .Source "youtube")}}
-  {{if .Shelves}}
-    <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Kept}}" title="Save{{if .Kept}}d{{end}}">{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
-  {{else}}
-    <form method="post" action="/item/{{.ID}}/save">
-      {{template "entry" .}}
-      <button {{template "saving" .}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
-    </form>
-  {{end}}
+  <form method="post" action="/item/{{.ID}}/save">
+    {{template "entry" .}}
+    <button {{template "saving" .}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
+  </form>
 {{end}}
 {{end}}
 
@@ -169,12 +167,12 @@
 
 {{define "later"}}<button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span><span class="past">In </span>Queue</span></button>{{end}}
 
-{{/* A story's are in the menu Save opens instead. */}}
+{{/* A video's playlists, or the ones in Pocket Casts that hold an episode. */}}
 {{define "lists"}}
 {{if and .Picks .Lists}}
-  <button type="button" class="lists playlists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
-{{else if and .Lists (not .Shelves)}}
-  <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>
+  <button type="button" class="playlists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
+{{else if .Lists}}
+  <button type="button" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>
 {{end}}
 {{end}}
 
@@ -182,16 +180,10 @@
 
 {{define "menu"}}
 {{if .Lists}}
-  <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else if .Shelves}}Save{{else}}Lists{{end}}">
-    {{if .Shelves}}
-      <form method="post" action="/item/{{.ID}}/save">
-        {{template "entry" .}}
-        <button {{template "saving" .}}>Saved</button>
-      </form>
-    {{end}}
-    <form method="post" action="/item/{{.ID}}/lists" data-service="{{.Shelf}}">
+  <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else}}Lists{{end}}">
+    <form method="post" action="/item/{{.ID}}/lists">
       {{template "entry" .}}
-      {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if .Holds}}data-holds{{end}} title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
+      {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
     </form>
   </div>
 {{end}}
