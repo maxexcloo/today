@@ -544,7 +544,7 @@ func (s *server) file(ctx context.Context, groups []group, shown int64, saved bo
 	return nil
 }
 
-// number gives saved threads the comments and points of their stories, where those are here.
+// number gives saved threads the comments and points of their stories, where those are known.
 func (s *server) number(ctx context.Context, items []store.Item) error {
 	var ids []string
 	for _, i := range items {
@@ -552,11 +552,7 @@ func (s *server) number(ctx context.Context, items []store.Item) error {
 			ids = append(ids, i.Thread())
 		}
 	}
-	stories, err := s.store.ByIDs(ctx, "hn", ids)
-	numbers := map[string]store.Item{}
-	for _, i := range stories {
-		numbers[i.ExternalID] = i
-	}
+	numbers, err := s.store.ThreadNumbers(ctx, ids)
 	for n := range items {
 		if found, ok := numbers[items[n].Thread()]; ok {
 			items[n].Comments, items[n].Points = found.Comments, found.Points

@@ -97,6 +97,14 @@ CREATE TABLE IF NOT EXISTS follows (service TEXT NOT NULL, id TEXT NOT NULL, tit
 CREATE TABLE IF NOT EXISTS filed (list_id INTEGER NOT NULL, url TEXT NOT NULL, PRIMARY KEY (list_id, url)) STRICT, WITHOUT ROWID;
 -- The IDs there of the stories on Hacker News's front page when it was last read.
 CREATE TABLE IF NOT EXISTS hn_homepage (external_id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+-- The numbers of saved Hacker News threads that aren't stories here, by their IDs there, with 0 for both until they are
+-- known, and when to ask for them next.
+CREATE TABLE IF NOT EXISTS hn_threads (
+  external_id TEXT PRIMARY KEY,
+  points INTEGER NOT NULL,
+  comments INTEGER NOT NULL,
+  due INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS lists (
   id INTEGER PRIMARY KEY,

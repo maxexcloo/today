@@ -54,7 +54,7 @@ func (c card) Numbers() string {
 	return strings.Join(words, ", ")
 }
 
-// Counted is whether its comments and points are known. A saved thread that isn't a story here has none.
+// Counted is whether its comments and points are known. A saved thread that isn't a story here has none until it is asked for.
 func (c card) Counted() bool { return c.Source == "hn" || c.Comments != 0 || c.Points != 0 }
 
 // Extras is whether its thumbnail has anything for a menu, beyond the votes and what is on the picture.

@@ -21,6 +21,10 @@ import (
 const (
 	api    = "https://hacker-news.firebaseio.com/v0"
 	search = "https://hn.algolia.com/api/v1"
+
+	threadsAsked = 5                   // At once, of the saved threads that aren't stories here.
+	threadsEvery = 30 * 24 * time.Hour // How long until one is asked for again, even if it is gone.
+	threadsRetry = 24 * time.Hour      // The same for one that failed.
 )
 
 // Service is Hacker News. It needs no setting up.
@@ -46,7 +50,8 @@ func (s *Service) Meta() integration.Meta {
 func (s *Service) Connected(context.Context) bool { return true }
 
 // update saves the front page, with which stories are on it, and refreshes the last two days' stories. An error or
-// an empty front page leaves the ones last on it, and a story that fails doesn't hold up the rest.
+// an empty front page leaves the ones last on it, and a story that fails doesn't hold up the rest. Then it reads the
+// numbers of a few saved threads.
 func (s *Service) update(ctx context.Context) error {
 	var front []int64
 	if err := integration.GetJSON(ctx, s.client, api+"/topstories.json", &front); err != nil {
@@ -83,7 +88,27 @@ func (s *Service) update(ctx context.Context) error {
 	if len(homepage) == 0 {
 		return failed
 	}
-	return errors.Join(failed, s.store.SetHomepage(ctx, homepage))
+	return errors.Join(failed, s.store.SetHomepage(ctx, homepage), s.readThreads(ctx))
+}
+
+// readThreads asks for the numbers of the last saved threads that are due. One that is gone or fails keeps those it had.
+func (s *Service) readThreads(ctx context.Context) error {
+	ids, err := s.store.ThreadsDue(ctx, threadsAsked)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, id := range ids {
+		story, err := s.Story(ctx, id)
+		wait := threadsEvery
+		if err != nil {
+			failed, wait = errors.Join(failed, err), threadsRetry
+		}
+		if err := s.store.ThreadAsked(ctx, id, story, time.Now().Add(wait)); err != nil {
+			return errors.Join(failed, err)
+		}
+	}
+	return failed
 }
 
 // Story is a story dated when it was posted, or an empty item if the ID isn't one's.

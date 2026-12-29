@@ -158,6 +158,12 @@ func TestSavedThreadHasItsStorysNumbers(t *testing.T) {
 	if page := l.Page("/saved/hn"); !strings.Contains(page, `title="Comments" aria-label="Comments"`) || strings.Contains(page, `id="0"`) {
 		t.Errorf("got %s", page)
 	}
+	if err := l.Store.ThreadAsked(t.Context(), "70", store.Item{ExternalID: "70", Comments: 5, Points: 6}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if page := l.Page("/saved/hn"); !strings.Contains(page, `title="5 Comments, 6 Points"`) {
+		t.Errorf("got %s", page)
+	}
 	if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: "70", Title: "An old story", URL: "https://example.com/old", Comments: 12, Points: 34, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
