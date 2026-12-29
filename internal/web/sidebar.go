@@ -133,16 +133,16 @@ func listPlaces(lists []store.List, service string, v view) []place {
 	return places
 }
 
-// savedPlaces is Saved's sidebar: everything, then Karakeep's lists under it.
-func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sideSection, error) {
-	items, err := s.store.Saved(r.Context())
+// savedPlaces is Saved's sidebar: everything, then Karakeep's lists under it. It also gives everything saved.
+func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sideSection, []store.Item, error) {
+	saved, err := s.store.Saved(r.Context())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	everything := place{option: option{"Everything", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(items), Source: "save"}
+	everything := place{option: option{"Everything", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
 	everything.Kind, everything.Fold, everything.Folded = "Lists", "saved", folded(r, "saved")
 	everything.Places = listPlaces(lists, "karakeep", v)
-	return []sideSection{{Label: "Saved", Places: []place{everything}}}, nil
+	return []sideSection{{Label: "Saved", Places: []place{everything}}}, saved, nil
 }
 
 // queueService is a service whose videos, episodes, books, shows or films Queue holds.
@@ -188,26 +188,9 @@ func (s *server) listening(ctx context.Context) ([]store.Item, error) {
 	return s.store.Listening(ctx, s.registry.Connected(ctx, integration.PocketCasts))
 }
 
-// queue is what is kept in one service, in its own order, or in every one for "", the newest first.
-func (s *server) queue(ctx context.Context, only string) (items []store.Item, err error) {
-	for _, q := range s.queueServices() {
-		if only != "" && q.Name != only {
-			continue
-		}
-		kept, err := q.items(s, ctx)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, kept...)
-	}
-	if only == "" {
-		store.Newest(items)
-	}
-	return items, nil
-}
-
-// queuePlaces is Queue's sidebar: everything, then each service with its own places under it.
-func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) ([]sideSection, error) {
+// queuePlaces is Queue's sidebar: everything, then each service with its own places under it. It also gives what is in
+// the view's service, or in every one, for the page.
+func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) (sections []sideSection, held []store.Item, err error) {
 	at := func(service string) option {
 		return option{queueLabel(service), view{Source: "queue", Queued: service, Sort: v.Sort}.address(), v.Source == "queue" && v.Queued == service}
 	}
@@ -217,19 +200,25 @@ func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) ([]sid
 	for _, q := range s.queueServices() {
 		items, err := q.items(s, r.Context())
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if v.Queued == "" || v.Queued == q.Name {
+			held = append(held, items...)
 		}
 		p := place{option: at(q.Name), Count: len(items), Source: q.Name, Kind: q.Kind, Fold: "queue-" + q.Name}
 		p.Folded = folded(r, p.Fold)
 		if q.places != nil {
 			if p.Places, err = q.places(s, r.Context(), v, lists); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		everything.Count += p.Count
 		services = append(services, p)
 	}
-	return []sideSection{{Label: "Queue", Places: append([]place{everything}, services...)}}, nil
+	if v.Queued == "" {
+		store.Newest(held)
+	}
+	return []sideSection{{Label: "Queue", Places: append([]place{everything}, services...)}}, held, nil
 }
 
 // playlistPlaces are the reader's playlists on YouTube or, until it is connected, what is queued here.

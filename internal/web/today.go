@@ -118,10 +118,11 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	service := v.service()
 	s.visit(r, v)
 	var places []sideSection
+	var held []store.Item // All of Queue's or Saved's, which their sidebars count.
 	if v.inQueue() {
-		places, err = s.queuePlaces(r, v, lists)
+		places, held, err = s.queuePlaces(r, v, lists)
 	} else if service == "karakeep" {
-		places, err = s.savedPlaces(r, v, lists)
+		places, held, err = s.savedPlaces(r, v, lists)
 	} else {
 		places, err = s.places(r, v, s.registry.Section(v.Source), last)
 	}
@@ -142,13 +143,8 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			shown[n].Music = v.List.Service == "youtube" && strings.EqualFold(strings.TrimSpace(v.List.Title), store.MusicTitle)
 		}
 		groups = append(groups, group{Cards: shown})
-	} else if v.Source == "queue" {
-		items, err := s.queue(r.Context(), v.Queued)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
+	} else if v.Source == "queue" || v.Source == "saved" {
+		groups = append(groups, group{Cards: cards(v.arrange(held), 1)})
 	} else if v.Source == "own" {
 		items, err := s.store.OwnQueue(r.Context())
 		if err != nil {
@@ -159,13 +155,6 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	} else if v.Source == "inprogress" || v.Source == "unplayed" {
 		read := map[string]func(context.Context) ([]store.Item, error){"inprogress": s.store.InProgress, "unplayed": s.store.Unplayed}
 		items, err := read[v.Source](r.Context())
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
-	} else if v.Source == "saved" {
-		items, err := s.store.Saved(r.Context())
 		if err != nil {
 			fail(w, err)
 			return

@@ -395,6 +395,9 @@ func (s *server) searchAnswer(ctx context.Context, typed, in string, limit int) 
 		return nil, sql.ErrNoRows
 	}
 	found = slices.DeleteFunc(found, func(i store.Item) bool { return !scopes[chosen].holds(i) })
+	if found, err = s.store.Whole(ctx, found[:min(limit, len(found))]); err != nil {
+		return nil, err
+	}
 	return struct {
 		Query string  `json:"query"`
 		Items []entry `json:"items"`
