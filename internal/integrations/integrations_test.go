@@ -125,7 +125,7 @@ func TestRedirectsFromServicesWithAKeyAreNotFollowed(t *testing.T) {
 	l, _ := apptest.WithFeeds(t)
 	followed := make(chan string, 100)
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		followed <- fmt.Sprint(r.Method, " ", r.URL, " ", r.Header)
+		followed <- r.Method + " " + r.URL.String()
 		fmt.Fprint(w, "{}")
 	}))
 	defer elsewhere.Close()
