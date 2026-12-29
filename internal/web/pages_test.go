@@ -505,9 +505,9 @@ func TestHackerNewsRowsLeadWithTheirNumbers(t *testing.T) {
 	busy, quiet := row("A busy story"), row("A story")
 	at := -1
 	for _, part := range []string{
-		`<a class="comments hot" href="/item?id=7" target="_blank" rel="noopener" title="100 Comments" aria-label="100 Comments">`,
-		`<span class="points hot" title="1,200 Points">`, `class="title" href="https://busy.example/one"`, `>busy.example</a>)`,
-		`<time `, `/rating"`, `data-on="1"`, `data-on="-1"`, `/save"`,
+		`/save"`, `<a class="comments" href="/item?id=7" target="_blank" rel="noopener" title="100 Comments, 1,200 Points, Top 10" aria-label="100 Comments, 1,200 Points, Top 10">`,
+		`<span class="numbers top-10">`, `>100</span>`, `>1,200</span>`, `</a>`, `class="title" href="https://busy.example/one"`, `>busy.example</a>)`,
+		`<time `, `/rating"`, `title="Like"`, `#icon-thumb-up`, `title="Dislike"`, `#icon-thumb-down`,
 	} {
 		next := strings.Index(busy, part)
 		if next <= at {
@@ -515,7 +515,7 @@ func TestHackerNewsRowsLeadWithTheirNumbers(t *testing.T) {
 		}
 		at = next
 	}
-	if strings.Contains(quiet, "hot") || !strings.Contains(quiet, `title="0 Comments"`) {
+	if strings.Contains(quiet, "top-") || !strings.Contains(quiet, `title="0 Comments, 0 Points"`) {
 		t.Errorf("got %s", quiet)
 	}
 	if strings.Contains(page, `class="number"`) || strings.Contains(busy, `/watch"`) || !strings.Contains(row("A video story"), `/watch"`) {

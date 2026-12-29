@@ -28,13 +28,17 @@ document.addEventListener("submit", async (event) => {
     return;
   }
   const on = button.getAttribute("aria-pressed") !== "true";
-  show(button, on);
-  if (on && event.target.matches('[action$="/save"]')) showLiked(event.target);
+  turn(button, on);
+  if (!on) return;
+  const story = event.target.closest("article");
+  if (event.target.matches('[action$="/save"]')) showToo(story, liked);
+  else if (button.matches('[data-keeps] [data-on="1"]')) showToo(story, saved);
 });
 
-// show turns a button on or off, and the others in its form off. A thumbnail has some in its menu too.
-function show(button, on) {
+// turn puts a button on or off, and the others in its form off. A thumbnail has some in its menu too.
+function turn(button, on) {
   const action = button.form.getAttribute("action");
+  button.form.removeAttribute("data-unrated");
   const same = button.closest("article").querySelectorAll(`form[action="${action}"] [data-on]`);
   for (const each of same) {
     const pressed = each.dataset.on === button.dataset.on && on;
@@ -43,10 +47,14 @@ function show(button, on) {
   }
 }
 
-// Saving a story, or adding a video to a playlist, likes it too. One found on all of Hacker News has no Like button.
-function showLiked(form) {
-  const like = form.closest("article").querySelector('.votes [data-on="1"]');
-  if (like) show(like, true);
+// Saving a story, or adding a video to a playlist, likes it too, and liking news or a link saves it. One found on all of
+// Hacker News has no Like button.
+const liked = '.votes [data-on="1"]';
+const saved = '[action$="/save"] [title="Save"]';
+
+function showToo(story, which) {
+  const button = story.querySelector(which);
+  if (button) turn(button, true);
 }
 
 // file adds a video to a playlist or removes it, keeping the menu open for others.
@@ -66,7 +74,7 @@ async function file(button) {
   // Playlists is on while any of them has it.
   const isListed = !!menu.querySelector('[aria-pressed="true"]');
   menu.closest("article").querySelector(".playlists").setAttribute("aria-pressed", isListed);
-  if (adding) showLiked(menu); // Removing it leaves the like.
+  if (adding) showToo(menu.closest("article"), liked); // Removing it leaves the like.
 }
 
 // A thumbnail's menu stays open for its buttons, but not once a link in it is followed.
@@ -86,7 +94,13 @@ document.addEventListener(
 
 function opened(event) {
   const link = event.button < 2 && event.target.closest(":is(article[id], .briefing li) a[target]");
-  if (link) markRead(link.closest("article, li"));
+  if (!link) return;
+  const story = link.closest("article, li");
+  markRead(story);
+  // Opening its comments here likes one that is unrated.
+  if (!link.matches(".comments, .briefing a") || link.origin !== location.origin) return;
+  for (const each of entries(story))
+    if (each.querySelector(".votes[data-unrated]")) showToo(each, liked);
 }
 
 // A story in the briefing can have a card here too.
@@ -146,11 +160,38 @@ document.addEventListener(
   ({ target }) => {
     if (!target.matches(".side, .side details")) return;
     if (target.open) showPlace(target);
-    // Closed from far down its list, a source would be left out of sight above.
-    else target.closest(".source")?.scrollIntoView({ block: "nearest" });
+    // Closed from far down its list, a source would be left out of sight above. Only the sidebar moves.
+    const [source, nav] = [target.closest(".source"), target.closest("nav")];
+    if (target.open || !source) return;
+    const above = nav.getBoundingClientRect().top - source.getBoundingClientRect().top;
+    if (above > 0) nav.scrollTop -= above;
   },
   true,
 );
+
+// On a phone the sidebar opens over the page, and closes as a menu does. Its order leaves it open.
+function openSide() {
+  const side = document.querySelector(".side");
+  return side.open && side.querySelector("summary").checkVisibility() ? side : null;
+}
+
+document.addEventListener("pointerdown", ({ target }) => {
+  const side = openSide();
+  if (side && !side.contains(target)) side.open = false;
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || document.querySelector(":popover-open")) return;
+  const side = openSide();
+  if (!side) return;
+  side.open = false;
+  side.querySelector("summary").focus();
+});
+
+document.addEventListener("click", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest(".side :is(.places, .source) a") && openSide()) openSide().open = false;
+});
 
 // Only one video or episode plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;

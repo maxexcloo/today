@@ -108,22 +108,13 @@ func TestTilesHaveTheirActions(t *testing.T) {
 	}
 }
 
-func TestOnlyListsHaveArrows(t *testing.T) {
+func TestEveryViewHasThumbs(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Sync(false)
-	const arrow = `#icon-like"`
-	if page := l.Page("/"); !strings.Contains(page, arrow) || regexp.MustCompile(thumbs).MatchString(page) {
-		t.Errorf("Hacker News: got %s", page)
-	}
-	if page := inList(l, "/youtube"); !strings.Contains(page, arrow) || regexp.MustCompile(thumbs).MatchString(page) {
-		t.Errorf("a list: got %s", page)
-	}
-	request := httptest.NewRequest(http.MethodGet, "/youtube", nil)
-	request.AddCookie(&http.Cookie{Name: "view-youtube", Value: "cards"})
-	response := httptest.NewRecorder()
-	l.Handler().ServeHTTP(response, request)
-	if page := response.Body.String(); !strings.Contains(page, `class="card `) || strings.Contains(page, arrow) || !regexp.MustCompile(thumbs).MatchString(page) {
-		t.Errorf("cards: got %s", page)
+	for path, page := range map[string]string{"/": l.Page("/"), "a list": inList(l, "/youtube"), "cards": inView(l, "/youtube", "cards")} {
+		if !regexp.MustCompile(thumbs).MatchString(page) {
+			t.Errorf("%s: got %s", path, page)
+		}
 	}
 }
 

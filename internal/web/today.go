@@ -184,7 +184,16 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 				return err
 			}
 			likely, unlikely := v.choose(items)
-			groups = append(groups, group{day: heading, Cards: cards(likely, 1)}, group{day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)})
+			shown := []group{{day: heading, Cards: cards(likely, 1)}, {day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)}}
+			if v.Source == "hn" {
+				tiers := tiers(items)
+				for _, g := range shown {
+					for n := range g.Cards {
+						g.Cards[n].Tier = tiers[g.Cards[n].ID]
+					}
+				}
+			}
+			groups = append(groups, shown...)
 			return nil
 		}
 		if v.Period != "" {

@@ -25,8 +25,8 @@
     <a href="/queue" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}<span>Queue</span></a>
   </nav>
   <div class="round">
-    {{/* The script shows it, as nothing else has shortcuts. */}}
-    <button type="button" class="help" aria-label="Keyboard Shortcuts" title="Keyboard Shortcuts" hidden>{{template "icon" "keyboard"}}</button>
+    {{/* The styles hide it where there are no scripts or keys, so it never comes late. */}}
+    <button type="button" class="help" aria-label="Keyboard Shortcuts" title="Keyboard Shortcuts">{{template "icon" "keyboard"}}</button>
     <a {{if .Search}}class="on"{{end}} href="/search" aria-label="Search" title="Search" {{if .Search}}aria-current="page"{{end}}>{{template "icon" "search"}}</a>
     <button type="button" popovertarget="views" aria-label="View" title="View">{{template "icon" "settings"}}</button>
     {{template "views" .Look}}
@@ -119,20 +119,13 @@
 {{/* An entry isn't an item yet, so its forms name it by its address. */}}
 {{define "entry"}}{{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" /><input type="hidden" name="source" value="{{.Source}}" />{{end}}{{end}}
 
+{{/* The script likes one that is unrated once its comments are opened, and saves one that keeps once it is liked, as
+   the server does. */}}
 {{define "votes"}}
-<form class="votes" method="post" action="/item/{{.ID}}/rating">
+<form class="votes" method="post" action="/item/{{.ID}}/rating"{{if .Likes}} data-unrated{{end}}{{if and karakeep .Keeps}} data-keeps{{end}}>
   {{template "entry" .}}
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">{{template "icon" "thumb-up"}}<span>Like</span></button>
   <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">{{template "icon" "thumb-down"}}<span>Dislike</span></button>
-</form>
-{{end}}
-
-{{/* The same, as Hacker News has them. */}}
-{{define "arrows"}}
-<form class="votes" method="post" action="/item/{{.ID}}/rating">
-  {{template "entry" .}}
-  <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">{{template "icon" "like"}}<span>Like</span></button>
-  <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">{{template "icon" "dislike"}}<span>Dislike</span></button>
 </form>
 {{end}}
 

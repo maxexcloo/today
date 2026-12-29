@@ -112,8 +112,11 @@ func (s *Service) comments(n *html.Node) []integration.Comment {
 			continue
 		}
 		at, _ := time.Parse(redlibTime, clean.Attribute(clean.Find(c, clean.Class("created")), "title"))
+		by := clean.Find(c, clean.Class("comment_author"))
+		author := strings.TrimPrefix(clean.Text(by), "u/")
 		comments = append(comments, integration.Comment{
-			Author:  strings.TrimPrefix(clean.Text(clean.Find(c, clean.Class("comment_author"))), "u/"),
+			Author:  author,
+			Poster:  clean.Class("op")(by) && author != "[deleted]", // Those are all the same to Redlib.
 			Points:  number(clean.Attribute(clean.Find(c, clean.Class("comment_score")), "title")),
 			At:      at,
 			Body:    s.body(body),

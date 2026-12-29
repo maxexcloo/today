@@ -45,11 +45,32 @@ type Press struct {
 // Rate keeps whether the reader likes an item: -1, 0 or 1. It stays here. Choosing neither is noted, so that being
 // saved or in a playlist doesn't like the item again. For a video that is apart from what YouTube says of it.
 func (s *Store) Rate(ctx context.Context, id int64, rating int) error {
-	var statements []string
+	return s.together(ctx, func(exec execute) error { return rate(exec, id, rating) })
+}
+
+// LikeSaving likes an item and bookmarks it too, for Karakeep to be sent. Taking the like back leaves the bookmark.
+func (s *Store) LikeSaving(ctx context.Context, id int64) error {
+	return s.together(ctx, func(exec execute) error {
+		if err := rate(exec, id, 1); err != nil {
+			return err
+		}
+		return bookmark(exec, id)
+	})
+}
+
+// LikeOpened likes an item whose comments were opened, unless the reader rated it or took their rating back.
+func (s *Store) LikeOpened(ctx context.Context, id int64) error {
+	return s.exec(ctx, `UPDATE items SET rating = 1 WHERE id = ? AND rating = 0 AND NOT `+isUnliked, id)
+}
+
+func rate(exec execute, id int64, rating int) error {
 	if rating == 0 {
-		statements = append(statements, `INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, CASE source WHEN 'youtube' THEN 'unliked' ELSE 'like' END, 0, 0 FROM items WHERE id = ?1 AND NOT `+isPodcast)
+		if _, err := exec(`INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, CASE source WHEN 'youtube' THEN 'unliked' ELSE 'like' END, 0, 0 FROM items WHERE id = ?1 AND NOT `+isPodcast, id); err != nil {
+			return err
+		}
 	}
-	return s.press(ctx, `UPDATE items SET rating = ? WHERE id = ?`, id, rating, statements)
+	_, err := exec(`UPDATE items SET rating = ? WHERE id = ?`, rating, id)
+	return err
 }
 
 // Watch keeps whether an item is in Queue as later, is watched, or is "".

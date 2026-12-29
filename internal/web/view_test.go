@@ -294,3 +294,30 @@ func TestSidebarListsEveryFollowedSubreddit(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestTiersAreTheSmallestTopOfTheDay(t *testing.T) {
+	for _, test := range []struct{ stories, ten, twenty, half int }{{0, 0, 0, 0}, {5, 5, 0, 0}, {30, 10, 10, 0}, {61, 10, 10, 11}} {
+		var day []store.Item
+		for n := range test.stories {
+			day = append(day, store.Item{ID: int64(n + 1), Source: "hn", Points: n + 1, Homepage: n%2 == 0, Read: n%3 == 0, Score: n % 100})
+		}
+		day = append(day, store.Item{ID: 1000, Source: "hn"}) // One without points is in none.
+		got := tiers(day)
+		counts := map[string]int{}
+		for _, tier := range got {
+			counts[tier]++
+		}
+		if counts["10"] != test.ten || counts["20"] != test.twenty || counts["half"] != test.half || got[1000] != "" {
+			t.Errorf("%d stories: got %v", test.stories, counts)
+		}
+		// Each filter keeps just the stories in its tier and those above.
+		for filter, within := range map[string][]string{"10": {"10"}, "20": {"10", "20"}, "half": {"10", "20", "half"}} {
+			kept, _ := (view{Source: "hn", Top: filter}).choose(day)
+			for _, i := range kept {
+				if !slices.Contains(within, got[i.ID]) {
+					t.Errorf("%d stories: %s keeps %d, which is in %q", test.stories, filter, i.Points, got[i.ID])
+				}
+			}
+		}
+	}
+}

@@ -92,6 +92,7 @@ type Thread struct {
 // Comment is a comment with those under it.
 type Comment struct {
 	Author  string
+	Poster  bool // Whether they posted what is discussed.
 	Points  int
 	At      time.Time
 	Body    template.HTML // Only ever from clean.HTML.

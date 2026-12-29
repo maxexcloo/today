@@ -6,7 +6,7 @@
       <h1><a href="{{or $.Thread.Link .URL}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a></h1>
       {{if .Large}}{{template "media" .}}{{end}}
       <div class="actions">
-        {{if eq .Source "hn"}}{{template "arrows" .}}{{else}}{{template "votes" .}}{{end}}{{template "save" .}}{{template "watch" .}}
+        {{template "votes" .}}{{template "save" .}}{{template "watch" .}}
         {{with or .DiscussionURL (and .Thread .URL)}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" title="Original Thread">{{template "icon" "external"}}<span>Original Thread</span></a>{{end}}
       </div>
     </article>
@@ -20,15 +20,18 @@
         {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="{{.Summarise}}">Try Again</a></p>{{else}}<p><a href="{{.Summarise}}" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
-    {{range .Thread.Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}
+    <section class="thread" aria-label="Comments">{{range .Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
   {{end}}
 </main>
 {{template "foot"}}
 
+{{/* Folding needs no script. A line runs from the arrow down past all that folds away with it. */}}
 {{define "comment"}}
-<details class="comment" open>
-  <summary><b>{{.Author}}</b> {{with .Points}}{{plural . "Point"}}, {{end}}{{ago .At}}</summary>
-  <div class="text">{{.Body}}</div>
-  {{range .Replies}}{{template "comment" .}}{{end}}
+<details class="comment {{.Class}}" open>
+  <summary>{{template "icon" "chevron"}}<b>{{.Author}}</b>{{if .Poster}} <span class="poster" title="Original Poster">OP</span>{{end}} <span>{{with .Points}}{{plural . "Point"}}, {{end}}{{ago .At}}</span>{{with .Hides}} <span class="hides">{{if eq . 1}}1 Reply{{else}}{{thousands .}} Replies{{end}} Hidden</span>{{end}}</summary>
+  <div class="said">
+    <div class="text">{{.Body}}</div>
+    {{range .Replies}}{{template "comment" .}}{{end}}
+  </div>
 </details>
 {{end}}

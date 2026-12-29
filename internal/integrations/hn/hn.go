@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/today/internal/clean"
@@ -110,7 +111,7 @@ func (s *Service) Thread(ctx context.Context, i store.Item) (integration.Thread,
 	if err := integration.GetJSON(ctx, s.client, search+"/items/"+i.Thread(), &story); err != nil {
 		return integration.Thread{}, err
 	}
-	return integration.Thread{Body: clean.HTML(story.Text), Link: story.URL, Replies: story.replies()}, nil
+	return integration.Thread{Body: clean.HTML(quoted(story.Text)), Link: story.URL, Replies: story.replies(story.Author)}, nil
 }
 
 type comment struct {
@@ -121,11 +122,28 @@ type comment struct {
 	URL       string // A story's.
 }
 
-func (c comment) replies() []integration.Comment {
+// quoted marks up the paragraphs that quote someone, which Hacker News only starts with a >, and the first, which
+// it leaves bare.
+func quoted(text string) string {
+	parts := strings.Split(text, "<p>")
+	for n, part := range parts {
+		quote, ok := strings.CutPrefix(strings.TrimSpace(part), "&gt;")
+		if ok {
+			parts[n] = "<blockquote>" + strings.TrimSpace(strings.TrimSuffix(quote, "</p>")) + "</blockquote>"
+		} else if part != "" {
+			parts[n] = "<p>" + part
+		}
+	}
+	return strings.Join(parts, "")
+}
+
+func (c comment) replies(poster string) []integration.Comment {
 	var replies []integration.Comment
 	for _, child := range c.Children {
 		if child.Text != "" {
-			replies = append(replies, integration.Comment{Author: child.Author, At: child.CreatedAt, Body: clean.HTML(child.Text), Replies: child.replies()})
+			replies = append(replies, integration.Comment{
+				Author: child.Author, Poster: poster != "" && child.Author == poster, At: child.CreatedAt, Body: clean.HTML(quoted(child.Text)), Replies: child.replies(poster),
+			})
 		}
 	}
 	return replies[:min(integration.MaxThreads, len(replies))]
