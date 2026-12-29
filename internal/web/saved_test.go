@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,9 @@ const (
 	savedRedlib = "https://redlib.example/r/example/comments/mirrored/a_post/"
 	savedThread = "https://news.ycombinator.com/item?id=70"
 )
+
+// againUnder is the current place under a source once more, for when they are folded.
+var againUnder = regexp.MustCompile(`(?s)</details>\s*<div class="places">.*?</div>`)
 
 // withSaved has something from each source in Saved: items here, and Karakeep's bookmarks that are none.
 func withSaved(t *testing.T) apptest.Podcasts {
@@ -56,10 +60,11 @@ func TestSavedIsApartBySource(t *testing.T) {
 		"/saved/karakeep": {"A post", "A story", "An entry", "away", "episode", "link", "mirrored", "thread"},
 		"/saved/podcast":  {"Episode 1"},
 		"/saved/reddit":   {"A post", "away", "mirrored"},
+		"/saved/unsorted": {"A post", "A story", "An entry", "away", "episode", "mirrored"},
 	}
-	places := []string{"/saved All", "/saved/feed Feeds", "/saved/hn Hacker News", "/saved/karakeep Karakeep", "/lists/mine mine", "/lists/shared shared", "/lists/smart smart", "/saved/podcast Pocket Casts", "/saved/reddit Reddit"}
+	places := []string{"/saved All", "/saved/feed Feeds", "/saved/hn Hacker News", "/saved/karakeep Karakeep", "/saved/unsorted Unsorted", "/lists/mine mine", "/lists/shared shared", "/lists/smart smart", "/saved/podcast Pocket Casts", "/saved/reddit Reddit"}
 	for n, title := range []string{"mine", "shared", "smart"} {
-		places[4+n] = l.ListOf("karakeep", title).Address() + " " + title
+		places[5+n] = l.ListOf("karakeep", title).Address() + " " + title
 	}
 	for path, titles := range want {
 		page := l.Page(path + "?sort=title")
@@ -83,6 +88,7 @@ func TestSavedIsApartBySource(t *testing.T) {
 			t.Errorf("%s doesn't unfold Karakeep in %s", path, side)
 		}
 		var listed []string
+		side = againUnder.ReplaceAllString(side, "")
 		for _, link := range sideLink.FindAllStringSubmatch(side, -1) {
 			at, _, _ := strings.Cut(html.UnescapeString(link[1]), "?")
 			listed = append(listed, at+" "+link[3])
@@ -101,7 +107,7 @@ func TestSavedIsApartBySource(t *testing.T) {
 		t.Errorf("showing them made %d items", n-items)
 	}
 
-	for path, view := range map[string]string{"/saved": "cards", "/saved/feed": "cards", "/saved/hn": "list", "/saved/karakeep": "cards", "/saved/podcast": "episodes", "/saved/reddit": "cards"} {
+	for path, view := range map[string]string{"/saved": "cards", "/saved/feed": "cards", "/saved/hn": "list", "/saved/karakeep": "cards", "/saved/podcast": "episodes", "/saved/reddit": "cards", "/saved/unsorted": "cards"} {
 		if got := shownView(l.Page(path)); got != view {
 			t.Errorf("%s opens as %q, want %q", path, got, view)
 		}
@@ -136,7 +142,7 @@ func TestSavedLeavesOutEmptySources(t *testing.T) {
 
 func TestListsPageUnfoldsKarakeep(t *testing.T) {
 	l := withSaved(t)
-	for path, open := range map[string]bool{"/saved": false, "/saved/karakeep": false, l.ListOf("karakeep", "mine").Address(): true, l.ListOf("karakeep", "nested").Address(): true} {
+	for path, open := range map[string]bool{"/saved": false, "/saved/karakeep": false, "/saved/unsorted": true, l.ListOf("karakeep", "mine").Address(): true, l.ListOf("karakeep", "nested").Address(): true} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request.AddCookie(&http.Cookie{Name: "saved", Value: "folded"})
 		response := httptest.NewRecorder()

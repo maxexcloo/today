@@ -98,7 +98,9 @@ person to host themselves.
 - **Saved by Source:** the sidebar on Saved has All, with everything, and then from A to Z:
   Feeds, Hacker News, Karakeep, Pocket Casts and Reddit. All but Karakeep show only once something is in them. Each looks as its
   source does: Hacker News has its rows, Reddit its cards and Pocket Casts, with your starred episodes, its list. Karakeep has every
-  bookmark there, with your lists under it, which fold away except on a list's page. A
+  bookmark there, with Unsorted and then your lists under it, which fold away except on a page of theirs. Unsorted has the
+  bookmarks in none of the lists you can add to, and shows only once something is in it. Being in a smart list doesn't count as
+  sorted. One you add to a list leaves Unsorted the next time you open it. A
   Hacker News or Reddit thread bookmarked in Karakeep is under its source too, and any other link that came from none of them is only in
   All and Karakeep. Those have the title Karakeep has, even once you change it there.
 - **Add to List:** on each story in Saved, puts it in your Karakeep lists or takes it out of them.

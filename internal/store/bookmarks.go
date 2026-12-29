@@ -17,6 +17,10 @@ const (
 	// inKarakeep is every link there, once for each list holding it and once as list 0.
 	inKarakeep = `(SELECT list_id, key, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND ` + stillShown + `
 		UNION ALL SELECT 0, key, url, title, section, at FROM ` + stillKept + `)`
+	// sorted is every link in one of Karakeep's lists that the reader fills, as far as is known while they are read. One
+	// only in a list shared with the reader isn't theirs to sort.
+	sorted = `(SELECT url FROM filed UNION SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND (editable = 1
+		OR owned = 0 AND url NOT IN (SELECT url FROM ` + stillKept + ` UNION ALL SELECT url FROM items WHERE ` + isBookmarked + `)))`
 	// likeSaved likes what is saved, here or in Karakeep, unless the reader rated it or took its like back.
 	likeSaved = `UPDATE items SET rating = 1 WHERE rating = 0 AND NOT ` + isMedia + ` AND NOT ` + isUnliked + `
 		AND (` + isBookmarked + ` OR url IN (SELECT url FROM ` + inKarakeep + `))`
@@ -59,6 +63,13 @@ func (s *Store) Saved(ctx context.Context) ([]Item, error) {
 		i.At, added[i.URL] = time.Unix(at, 0), at
 		items = append(items, i)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sorted, err := s.sorted(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// Of those with the same address, keep one bookmarked here, or else an item over an entry.
 	slices.SortStableFunc(items, func(x, y Item) int { return cmp.Compare(y.Bookmarked, x.Bookmarked) })
 	seen := map[string]bool{}
@@ -72,8 +83,27 @@ func (s *Store) Saved(ctx context.Context) ([]Item, error) {
 	for n, i := range items {
 		_, there := added[i.URL]
 		items[n].Karakeep = there || i.Source != "podcast" // An episode saved here is only starred in Pocket Casts.
+		items[n].Unsorted = items[n].Karakeep && !sorted[i.URL]
 	}
-	return items, rows.Err()
+	return items, nil
+}
+
+// sorted are the links in Karakeep's lists.
+func (s *Store) sorted(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT url FROM `+sorted)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	links := map[string]bool{}
+	for rows.Next() {
+		var link string
+		if err := rows.Scan(&link); err != nil {
+			return nil, err
+		}
+		links[link] = true
+	}
+	return links, rows.Err()
 }
 
 // bookmarkListed bookmarks an item going in a Karakeep list. One already in Karakeep keeps its

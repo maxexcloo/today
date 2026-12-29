@@ -145,6 +145,9 @@ var everySaved = []struct{ label, name string }{
 }
 
 func savedLabel(name string) string {
+	if name == "unsorted" { // Which is under Karakeep, with its lists.
+		return "Unsorted"
+	}
 	for _, each := range everySaved {
 		if each.name == name {
 			return each.label
@@ -154,7 +157,8 @@ func savedLabel(name string) string {
 }
 
 // savedPlaces is Saved's sidebar: everything, then each of its parts with something in it, or that is shown, and
-// Karakeep always, with its lists under it. It also gives what is in the view's part, or everything, for the page.
+// Karakeep always, with what is in none of its lists and then those under it. It also gives what is in the view's part,
+// or everything, for the page.
 func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sideSection, []store.Item, error) {
 	saved, err := s.store.Saved(r.Context())
 	if err != nil {
@@ -172,9 +176,18 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 			}
 		}
 		if each.name == "karakeep" {
-			// A list's page shows where it is.
-			p.Kind, p.Fold, p.Folded = "Lists", "saved", v.List == nil && folded(r, "saved")
-			p.Places = listPlaces(lists, "karakeep", v)
+			unsorted := place{option: at("Unsorted", "unsorted")}
+			for _, i := range saved {
+				if i.Unsorted {
+					unsorted.Count++
+				}
+			}
+			// The page of one of these shows where it is.
+			p.Kind, p.Fold, p.Folded = "Lists", "saved", v.List == nil && !unsorted.Current && folded(r, "saved")
+			if unsorted.Count > 0 || unsorted.Current {
+				p.Places = append(p.Places, unsorted)
+			}
+			p.Places = append(p.Places, listPlaces(lists, "karakeep", v)...)
 		} else if p.Count == 0 && !p.Current {
 			continue
 		}

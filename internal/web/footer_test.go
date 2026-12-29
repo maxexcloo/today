@@ -100,6 +100,7 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		"/saved/hn":                    "Karakeep",
 		"/saved/karakeep":              "Karakeep",
 		"/saved/podcast":               "Pocket Casts",
+		"/saved/unsorted":              "Karakeep",
 		"/lists/91":                    "Karakeep",
 		"/queue":                       "BookOrbit, Pocket Casts, Stremio, YouTube",
 	} {

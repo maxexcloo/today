@@ -62,6 +62,7 @@ type Item struct {
 	Homepage      bool   // Whether a story was on Hacker News's front page when it was last read.
 	Resume        string // Where a show goes on from in Stremio, or "".
 	Karakeep      bool   // Whether its link is in Karakeep or on its way there, which only Saved says.
+	Unsorted      bool   // Whether it is there in none of the lists the reader fills, which only Saved says.
 	Watched       bool   // Whether an episode, show or film was watched in Stremio.
 }
 
