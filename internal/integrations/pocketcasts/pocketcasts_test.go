@@ -516,7 +516,7 @@ func TestPodcastPlaylists(t *testing.T) {
 	if names(page) != "31" || !strings.Contains(page, "Read Only") {
 		t.Errorf("got %s", page)
 	}
-	for _, not := range []string{"Add Playlist", "Rename", "Delete", `aria-label="Move To"`, "Smart", "Unmarked", "Gone", "Connect"} {
+	for _, not := range []string{"Add Playlist", "Rename", "Delete", `aria-label="Move To"`, "Unmarked", "Gone", "Connect"} {
 		if strings.Contains(page, not) {
 			t.Errorf("%s in %s", not, page)
 		}
@@ -549,7 +549,7 @@ func TestPodcastPlaylists(t *testing.T) {
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		places = append(places, link[3]+" "+link[4])
 	}
-	if want := []string{"Everything 4", "Pocket Casts 3", "In Progress 0", "Unplayed 2", "Mine 2", "YouTube 1"}; !slices.Equal(places, want) {
+	if want := []string{"Everything 4", "Pocket Casts 3", "In Progress 0", "Unplayed 2", "Mine 2", "Smart 3", "YouTube 1"}; !slices.Equal(places, want) {
 		t.Errorf("got %q", places)
 	}
 
@@ -571,11 +571,94 @@ func TestPodcastPlaylists(t *testing.T) {
 	if page := l.Page(path); !strings.Contains(page, "This Playlist Is Empty") {
 		t.Errorf("got %s", page)
 	}
-	l.Casts.Playlists = l.Casts.Playlists[1:]
+	l.Casts.Playlists = l.Casts.Playlists[2:]
 	l.Again(false)
 	if l.Count(`SELECT COUNT(*) FROM lists WHERE service = 'podcast'`) != 0 {
 		t.Error("kept a deleted playlist")
 	}
+}
+
+// smartPlaylist gives the episodes of the playlist called Smart, by their numbers and in order.
+func smartPlaylist(l apptest.Podcasts) (numbers string) {
+	l.Helper()
+	for _, title := range episodeTitle.FindAllStringSubmatch(l.Page(l.List("Smart").Address()), -1) {
+		numbers += title[1]
+	}
+	return numbers
+}
+
+func TestSmartPodcastPlaylists(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	for n := 5; n <= 6; n++ {
+		l.Casts.Episodes[apptest.UUID(n)] = maps.Clone(l.Casts.Episodes[apptest.UUID(1)])
+		l.Casts.Set(n, "uuid", apptest.UUID(n))
+		l.Casts.Set(n, "title", fmt.Sprintf("Episode %d", n))
+	}
+	// 1 is unplayed, 2 in progress, 3 played, 4 starred, 5 of another show and 6 archived.
+	for n, minutes := range []int{10, 30, 60, 90, 45, 20} {
+		l.Casts.Set(n+1, "duration", minutes*60)
+		l.Casts.Set(n+1, "published", time.Now().Add(-time.Duration(n*20+1)*time.Hour).UTC().Format(time.RFC3339))
+		l.Casts.Fresh = append(l.Casts.Fresh[:n:n], apptest.UUID(n+1))
+	}
+	start(l, 2)
+	l.Casts.Set(3, "playingStatus", pocketcasts.StatusPlayed)
+	l.Casts.Set(4, "starred", true)
+	l.Casts.Starred = []string{apptest.UUID(4)}
+	l.Casts.Set(5, "podcastUuid", apptest.UUID(101))
+	l.Casts.Set(5, "podcastTitle", "Another Show")
+	l.Casts.Set(6, "isDeleted", true)
+	l.Again(false)
+
+	one, other := apptest.UUID(100), strings.ToUpper(apptest.UUID(101))
+	for _, each := range []struct{ rules, want string }{
+		{`"allPodcasts":true`, "12345"},
+		{`"allPodcasts":true,"podcastUuids":"` + other + `"`, "12345"},
+		{`"allPodcasts":false,"podcastUuids":"` + other + `"`, "5"},
+		{`"podcastUuids":"` + one + `, ` + other + `"`, "12345"},
+		{`"podcasts":"` + one + `"`, "1234"},
+		{`"podcasts":["` + one + `","` + other + `"]`, "12345"},
+		{`"podcasts":"[\"` + other + `\"]"`, "5"},
+		{`"allPodcasts":false,"podcastUuids":"","unplayed":true`, ""},
+		{`"allPodcasts":true,"unplayed":true`, "145"},
+		{`"allPodcasts":true,"partiallyPlayed":true`, "2"},
+		{`"allPodcasts":true,"inProgress":true`, "2"},
+		{`"allPodcasts":true,"finished":true`, "3"},
+		{`"allPodcasts":true,"completed":true`, "3"},
+		{`"allPodcasts":true,"unplayed":true,"partiallyPlayed":true`, "1245"},
+		{`"allPodcasts":true,"unplayed":true,"partiallyPlayed":true,"finished":true`, "12345"},
+		{`"allPodcasts":true,"starred":true`, "4"},
+		{`"allPodcasts":true,"filterHours":24`, "12"},
+		{`"allPodcasts":true,"filterHours":0`, "12345"},
+		{`"allPodcasts":true,"filterHours":9000000000000000`, "12345"},
+		{`"allPodcasts":true,"filterDuration":true,"longerThan":30,"shorterThan":60`, "235"},
+		{`"allPodcasts":true,"filterDuration":true,"longerThan":60`, "34"},
+		{`"allPodcasts":true,"filterDuration":false,"longerThan":60`, "12345"},
+		{`"allPodcasts":true,"sortType":0`, "12345"},
+		{`"allPodcasts":true,"sortType":1`, "54321"},
+		{`"allPodcasts":true,"sortType":2`, "12534"},
+		{`"allPodcasts":true,"sortType":"3"`, "43521"},
+		{`"allPodcasts":true,"sortType":9`, "12345"},
+		{`"podcastUuids":"` + one + `","unplayed":true,"filterHours":72,"filterDuration":true,"longerThan":60,"starred":true`, "4"},
+		// Those that Pocket Casts gives are believed over the rules.
+		{`"allPodcasts":true,"starred":true,"episodes":[{"episode":"` + apptest.UUID(1) + `"},{"episode":"` + apptest.UUID(2) + `"}],"sortType":1`, "21"},
+	} {
+		l.Casts.Say("/user/playlist/list", `{"playlists":[{"uuid":"`+apptest.UUID(200)+`","title":"Smart","manual":false,`+each.rules+`}]}`, 0)
+		l.Again(false)
+		if got := smartPlaylist(l); got != each.want {
+			t.Errorf("%s: got %q, want %q", each.rules, got, each.want)
+		}
+	}
+
+	// Rules that are wrong or missing empty nothing, and neither do only some of the episodes.
+	for _, rules := range []string{`"unplayed":true`, `"podcastUuids":null,"starred":true`, `"podcastUuids":"wrong"`, `"podcastUuids":7`, `"podcasts":["` + one + `",7]`,
+		`"allPodcasts":true,"episodes":[{"episode":"wrong"}]`, `"allPodcasts":true,"episodes":[],"episodeOrder":["` + apptest.UUID(1) + `"]`} {
+		l.Casts.Say("/user/playlist/list", `{"playlists":[{"uuid":"`+apptest.UUID(200)+`","title":"Smart",`+rules+`}]}`, 0)
+		l.Again(true)
+		if got := smartPlaylist(l); got != "21" {
+			t.Errorf("%s: left %q", rules, got)
+		}
+	}
+	l.Changed()
 }
 
 func TestPodcastPlaylistsKeptApartFromQueue(t *testing.T) {
