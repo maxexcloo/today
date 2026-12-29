@@ -217,7 +217,7 @@ async function summarise(link) {
 const unsummarised = document.querySelector(".summary [data-fetch]");
 if (unsummarised) summarise(unsummarised);
 
-// The page to connect Pocket Casts asks how it went until it isn't waiting any more.
+// A page to connect a service with a code asks how it went until it isn't waiting any more.
 async function watchSignIn(box) {
   for (;;) {
     await new Promise((done) => setTimeout(done, 5000));

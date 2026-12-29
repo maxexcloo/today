@@ -40,7 +40,7 @@ func (v view) service() string {
 
 // inQueue is whether the page is one of Queue's.
 func (v view) inQueue() bool {
-	return slices.Contains([]string{"book", "podcast", "youtube"}, v.service())
+	return slices.Contains([]string{"book", "podcast", "trakt", "youtube"}, v.service())
 }
 
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
@@ -83,7 +83,7 @@ func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
-	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "trakt": "/tv", "upnext": "/queue/up-next", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -167,7 +167,7 @@ func (v view) group() string {
 	switch {
 	case v.inQueue():
 		return "youtube"
-	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "youtube":
+	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "trakt" || v.Source == "youtube":
 		return v.Source
 	}
 	return "saved"
@@ -175,7 +175,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "trakt": "TV & Film", "upnext": "Up Next", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {

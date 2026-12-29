@@ -23,6 +23,7 @@ const (
 	HomeAssistant = "homeassistant"
 	Miniflux      = "miniflux"
 	Reddit        = "reddit"
+	Trakt         = "trakt"
 )
 
 // Meta describes an integration. It never changes while the app runs.

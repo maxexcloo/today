@@ -23,10 +23,10 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
 const itsOrigin = `CASE source WHEN 'podcast' THEN IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), '')
   WHEN 'reddit' THEN section WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END`
 
-// Item is a story, post, video, episode, book or saved link.
+// Item is a story, post, video, episode, show, film, book or saved link.
 type Item struct {
 	ID            int64
-	Source        string // book, feed, hn, link, podcast, reddit or youtube
+	Source        string // book, feed, hn, link, podcast, reddit, trakt or youtube
 	ExternalID    string
 	Title         string
 	URL           string
@@ -184,9 +184,10 @@ func (s *Store) Since(ctx context.Context, source string, from time.Time) ([]Ite
 // from leaves only a source's items, and with an origin only those of that subreddit, channel or show.
 const from = `source = ?1 AND (?2 = '' OR ` + itsOrigin + ` = ?2 COLLATE NOCASE)`
 
-// Between are a source's items from one time until another, or only those of an origin.
+// Between are a source's items from one time until another, or only those of an origin. Those only on Trakt's
+// watchlist belong to no day, here and below.
 func (s *Store) Between(ctx context.Context, source, origin string, start, end time.Time) ([]Item, error) {
-	return s.items(ctx, from+` AND at >= ?3 AND at < ?4`, source, origin, start.Unix(), end.Unix())
+	return s.items(ctx, from+` AND at >= ?3 AND at < ?4 AND `+isDated, source, origin, start.Unix(), end.Unix())
 }
 
 // Unread are the unread items of some sources from one time until another.
@@ -195,7 +196,7 @@ func (s *Store) Unread(ctx context.Context, sources []string, start, end time.Ti
 	if err != nil {
 		return nil, err
 	}
-	return s.items(ctx, `read = 0 AND at >= ? AND at < ? AND source IN (SELECT value FROM json_each(?))`, start.Unix(), end.Unix(), encoded)
+	return s.items(ctx, `read = 0 AND at >= ? AND at < ? AND source IN (SELECT value FROM json_each(?)) AND `+isDated, start.Unix(), end.Unix(), encoded)
 }
 
 // InPeriod are a source's items listed for a longer period, or only those of an origin.
@@ -275,7 +276,7 @@ type Tally struct {
 // Reddit's are those of a longer period when there is one.
 func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) ([]Tally, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0) FROM items
-		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 END
+		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1) ELSE at >= ?2 AND at < ?3 AND `+isDated+` END
 		GROUP BY source, origin COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err

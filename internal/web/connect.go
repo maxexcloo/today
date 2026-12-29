@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"time"
 
@@ -10,30 +9,31 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-// pairPage shows a sign-in's code, and how it went.
-func (s *server) pairPage(w http.ResponseWriter, r *http.Request) {
-	look, done := s.chooseLook(w, r, view{Source: "podcast"}, "thumbnails", "zoom")
-	if done {
-		return
+// pairPage shows how a sign-in with a code goes, on a page among those of what the service brings.
+func (s *server) pairPage(m integration.Meta, pairer integration.Pairer) http.HandlerFunc {
+	back, prompt := view{Source: m.Source}, pairer.Prompt()
+	return func(w http.ResponseWriter, r *http.Request) {
+		look, done := s.chooseLook(w, r, back, "thumbnails", "zoom")
+		if done {
+			return
+		}
+		places, err := s.places(r, back, m.Section, store.Midnight(time.Now()))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		shown := pairer.Pairing()
+		if connected := s.registry.Connected(r.Context(), m.ID); connected && shown.State == "" {
+			shown.State = "connected"
+		} else if !connected && shown.State == "connected" {
+			shown.State = "" // It was refused since.
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		s.render(w, "connect.gohtml", map[string]any{
+			"BackAddress": back.address(), "BackLabel": m.Label, "ConnectAddress": prompt.Address, "ConnectedLine": prompt.Soon,
+			"Look": look, "Name": m.Name, "Pairing": shown, "Places": places, "Title": "Connect " + m.Name + " · Today",
+		})
 	}
-	places, err := s.places(r, view{Source: "podcast"}, "Media", store.Midnight(time.Now()))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	pairer, ok := integration.Find[integration.Pairer](s.registry, integration.PocketCasts)
-	if !ok {
-		fail(w, sql.ErrNoRows)
-		return
-	}
-	shown := pairer.Pairing()
-	if connected := s.registry.Connected(r.Context(), integration.PocketCasts); connected && shown.State == "" {
-		shown.State = "connected"
-	} else if !connected && shown.State == "connected" {
-		shown.State = "" // It was refused since.
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	s.render(w, "connect.gohtml", map[string]any{"Look": look, "Pairing": shown, "Places": places, "Title": "Connect Pocket Casts · Today"})
 }
 
 // connection is a service the page offers to connect.
@@ -43,7 +43,7 @@ type connection struct{ Address, Name, Use string }
 // offers only YouTube, as its Queue button is on stories too.
 func (s *server) connect(ctx context.Context, v view) connection {
 	service := v.service()
-	if v.Source == "podcast" || v.Source == "youtube" {
+	if v.Source == "podcast" || v.Source == "trakt" || v.Source == "youtube" {
 		service = v.Source
 	}
 	connector, ok := integration.Find[integration.Connector](s.registry, service)

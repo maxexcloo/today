@@ -25,6 +25,7 @@ type Config struct {
 	Miniflux      Service
 	OpenAI        OpenAI
 	Redlib        Redlib
+	Trakt         Trakt
 }
 
 // Service is where the app reaches a service, and its key there.
@@ -41,6 +42,9 @@ type OpenAI struct{ URL, Key, Model string }
 
 // Redlib is reached by the app at URL, and by the reader's browser at PublicURL.
 type Redlib struct{ URL, PublicURL string }
+
+// Trakt is the reader's own app there.
+type Trakt struct{ ID, Secret string }
 
 // Load reads the settings with getenv, such as os.Getenv. Its error names every setting that is missing,
 // including those an optional service needs once it is chosen, but never a value.
@@ -77,6 +81,9 @@ func Load(getenv func(string) string) (Config, error) {
 	if getenv("GOOGLE_CLIENT_ID") != "" {
 		c.Google = Google{ID: required("GOOGLE_CLIENT_ID"), Secret: required("GOOGLE_CLIENT_SECRET")}
 		c.PublicURL = required("PUBLIC_URL")
+	}
+	if getenv("TRAKT_CLIENT_ID") != "" {
+		c.Trakt = Trakt{ID: required("TRAKT_CLIENT_ID"), Secret: required("TRAKT_CLIENT_SECRET")}
 	}
 	// The time package would use UTC without a word.
 	if zone := strings.TrimPrefix(c.TimeZone, ":"); !filepath.IsAbs(zone) {

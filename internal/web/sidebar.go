@@ -144,7 +144,7 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 	return []sideSection{{Label: "Saved", Places: []place{everything}}}, nil
 }
 
-// queueService is a service whose videos or episodes Queue holds.
+// queueService is a service whose videos, episodes, books, shows or films Queue holds.
 type queueService struct {
 	Label, Name string
 	Kind        string // What its places are, in the plural, or "" when it has none.
@@ -157,6 +157,7 @@ type queueService struct {
 var everyQueue = []queueService{
 	{"BookOrbit", integration.BookOrbit, "", true, (*server).reading, nil},
 	{"Pocket Casts", "podcast", "Up Next & Playlists", false, (*server).listening, (*server).podcastPlaces},
+	{"Trakt", integration.Trakt, "", true, (*server).watchlist, nil},
 	{"YouTube", "youtube", "Playlists", false, (*server).watching, (*server).playlistPlaces},
 }
 
@@ -175,6 +176,8 @@ func queueLabel(name string) string {
 }
 
 func (s *server) reading(ctx context.Context) ([]store.Item, error) { return s.store.Reading(ctx) }
+
+func (s *server) watchlist(ctx context.Context) ([]store.Item, error) { return s.store.Watchlist(ctx) }
 
 func (s *server) watching(ctx context.Context) ([]store.Item, error) {
 	return s.store.Watching(ctx, s.registry.Connected(ctx, integration.YouTube))
