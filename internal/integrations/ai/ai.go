@@ -34,7 +34,7 @@ type Service struct {
 // New is one that isn't started yet.
 func New(conf config.OpenAI, st *store.Store, section func(source string) string) *Service {
 	// Models can take longer to answer than other sources.
-	s := &Service{client: &http.Client{Timeout: 2 * time.Minute}, conf: conf, section: section, store: st}
+	s := &Service{client: integration.KeyClient(&http.Client{Timeout: 2 * time.Minute}), conf: conf, section: section, store: st}
 	s.briefings = integration.NewJob(integration.AI, integration.BriefingJob, time.Hour, s.UpdateBriefing)
 	s.scores = integration.NewJob(integration.AI, integration.RankingJob, 15*time.Minute, s.UpdateScores)
 	return s
