@@ -16,14 +16,16 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
   IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''),
   ` + itsLength + `,
-  IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
+  IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), COALESCE((SELECT position FROM episodes WHERE episodes.item_id = items.id), (SELECT position FROM stremio_progress WHERE stremio_progress.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
   source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''),
-  IFNULL((SELECT watched FROM stremio_library WHERE stremio_library.item_id = items.id), 0)`
+  IFNULL((SELECT watched FROM stremio_library WHERE stremio_library.item_id = items.id), 0),
+  IFNULL((SELECT text FROM flairs WHERE flairs.item_id = items.id), '')`
 
-// itsLength is an episode's or a video's, in seconds, or 0 when it isn't known.
-const itsLength = `COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'), 0)`
+// itsLength is an episode's or a video's, or that of what is in progress in Stremio, in seconds, or 0 when it isn't known.
+const itsLength = `COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'),
+  (SELECT length FROM stremio_progress WHERE stremio_progress.item_id = items.id), 0)`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel, show or library. It is
 // "" when that isn't known.
@@ -52,10 +54,11 @@ type Item struct {
 	Bookmarked    int64  // When the reader bookmarked it, in milliseconds, or 0.
 	Listed        bool   // Whether a list the reader fills holds it.
 	Media         Media
-	Show          string // The ID of an episode's show.
-	Length        int    // An episode's or a video's, in seconds, or 0 when it isn't known.
+	Show          string // The ID of an episode's show, or for what is upcoming in Stremio of the show or film.
+	Flair         string // A Reddit post's, with whether it is marked NSFW or a spoiler, or "".
+	Length        int    // An episode's or a video's, or that of what is in progress in Stremio, in seconds, or 0 when it isn't known.
 	Audio         string // Where an episode's audio is, as its show gave it, or "".
-	Position      int    // How far the reader is in an episode, in seconds.
+	Position      int    // How far the reader is in it, in seconds.
 	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
 	BookStatus    string // BookOrbit's name for a book's, such as reading, or "".
 	BookProgress  int    // How far the reader is in a book, from 0 to 100.
@@ -152,6 +155,14 @@ func (s *Store) Save(ctx context.Context, items ...Item) error {
 		ids = append(ids, id)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE item_id = ?`, id); err != nil {
 			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM flairs WHERE item_id = ?`, id); err != nil {
+			return err
+		}
+		if i.Flair != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO flairs (item_id, text) VALUES (?, ?)`, id, i.Flair); err != nil {
+				return err
+			}
 		}
 		if m := i.Media; m.Kind != "" {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO media (item_id, kind, width, height, hls, mp4) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -252,7 +263,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
-			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Watched); err != nil {
+			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Watched, &i.Flair); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

@@ -150,6 +150,9 @@ func (k kept) title() store.Title {
 	}
 	if k.watching() {
 		t.Section = store.StremioWatching
+		if k.State.Duration > 0 { // A show's next episode has none until it is played. Both are in milliseconds.
+			t.Position, t.Length = int(k.State.TimeOffset/1000), int(k.State.Duration/1000)
+		}
 		if next := k.State.VideoID; t.Kind == store.StremioSeries && next != "" && next != k.ID {
 			t.Resume = address(t.Kind, k.ID, next)
 		}

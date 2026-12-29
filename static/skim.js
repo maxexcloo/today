@@ -1,41 +1,31 @@
 // Marking a story as read, loading more, keyboard shortcuts and swipes. Every page works without them.
 // beginSkimming, at the end, sets what is about the page itself, again for each that takes another's place.
-let undo, undoing, hiding;
-
-async function post(article, change) {
+// post gives whether a change was made. If it wasn't, the bar offers to try again.
+async function post(article, change, again) {
+  const { signal } = stay;
   const response = await fetch(`/item/${article.id}/${change}`, { method: "POST" }).catch(
     () => null,
   );
-  if (!response?.ok) alert("That didn't save. Try again.");
+  if (!response?.ok) fail(unsaved, !signal.aborted && again);
   return response?.ok;
 }
 
 // skip marks a story as read without counting it as opened.
 async function skip(article) {
-  const bar = undo;
+  const { signal } = stay;
   // The server may count it as read from now on, even if its answer is lost.
   for (const each of entries(article)) each.dataset.skipped = true;
-  if (!(await post(article, "skip"))) return;
+  if (!(await post(article, "skip", () => skip(article)))) return;
   for (const each of entries(article)) each.classList.add("read");
-  if (bar !== undo) return; // Another page is here since.
+  if (signal.aborted) return; // Another page is here since.
   tell("1 Story Marked as Read", () => unskip(article));
 }
 
-// tell says what was done for a while, with Undo if there is a way to.
-function tell(text, back) {
-  undoing = back;
-  undo.querySelector("span").textContent = text;
-  undo.querySelector("button").hidden = !back;
-  undo.hidden = false;
-  clearTimeout(hiding);
-  hiding = setTimeout(() => (undo.hidden = true), 10000);
-}
-
 async function unskip(article) {
-  const [back, bar] = [undoing, undo];
-  if (!(await post(article, "unskip"))) return;
+  const back = undoing;
+  if (!(await post(article, "unskip", () => unskip(article)))) return;
   showUnread(article);
-  if (undoing === back) bar.hidden = true;
+  if (undoing === back) hush();
 }
 
 // showUnread undoes a story's look as skipped, unless it was opened since.
@@ -106,7 +96,8 @@ function add(page, address) {
   const place = (node) => box.insertBefore(node, box === main ? more : null);
   const headings = [...box.querySelectorAll(":scope > :is(h2, .divide)")];
   let day = headings.findLast((each) => each.matches("h2"))?.textContent;
-  let divided = headings.at(-1)?.matches(".divide");
+  const divider = (node) => node?.matches(".divide") && node.textContent;
+  let divided = divider(headings.at(-1));
   let waiting = []; // Headings to add once a story under them is.
   const here = new Map([...box.querySelectorAll("article")].map((each) => [nameOf(each), each]));
   let previous = [...here.values()].at(-1);
@@ -120,7 +111,7 @@ function add(page, address) {
       continue;
     }
     if (node.matches(".divide")) {
-      if (waiting.length || !divided) waiting.push(node);
+      if (waiting.length || divided !== divider(node)) waiting.push(node);
       continue;
     }
     const held = here.get(nameOf(node));
@@ -132,7 +123,7 @@ function add(page, address) {
     if (!stories.length) box.querySelector(":scope > .empty")?.remove();
     for (const heading of waiting) {
       place(heading);
-      divided = heading.matches(".divide");
+      divided = divider(heading);
       if (!divided) [day, previous] = [heading.textContent, null];
     }
     waiting = [];
@@ -167,7 +158,8 @@ async function loadMore() {
       });
       page = new DOMParser().parseFromString(await response.text(), "text/html");
       // A sign-in page in front of this one may come instead.
-      if (!response.ok || !page.querySelector("#undo")) throw new Error("Not a page of stories");
+      if (!response.ok || !page.querySelector("main[data-stories]"))
+        throw new Error("Not a page of stories");
     } while (isShrinking(address) && !unread.every(isUnread));
   } catch {
     if (signal.aborted) return; // What these are about is another page's by now.
@@ -251,14 +243,35 @@ function followEnd({ signal }) {
 }
 
 const titles = ".title, h1 a";
+const threads = ".thread > .comment"; // Each comment that answers the story itself.
 let last;
 
 function current() {
-  return document.activeElement.closest("article") ?? last;
+  return document.activeElement.closest(`article, ${threads}`) ?? last;
+}
+
+// currentStory is the one that is about, even from its comments.
+const currentStory = () => current()?.closest("article") ?? document.querySelector(".story");
+
+// moveThread goes to the thread after or before the current one, or before or after the top of the screen.
+function moveThread(step) {
+  const all = [...document.querySelectorAll(`.story, ${threads}`)];
+  const from = current();
+  const top = (each) => each.getBoundingClientRect().top;
+  // One near the end of the page can't be brought to the top, so that is gone on from wherever it is in sight.
+  const isHere = from && top(from) > 50 && top(from) < innerHeight;
+  const next =
+    step > 0 ? all.find((each) => top(each) > 60) : all.findLast((each) => top(each) < 50);
+  const to = isHere ? all[all.indexOf(from) + step] : next;
+  if (!to) return;
+  last = to;
+  to.querySelector(to.matches(".story") ? titles : "summary").focus({ preventScroll: true });
+  to.scrollIntoView();
 }
 
 // move goes to the next or previous story, or the first in sight when the current one isn't.
 function move(step) {
+  if (document.querySelector(threads)) return moveThread(step);
   const articles = [...document.querySelectorAll("article")];
   const inSight = (article) => {
     const { bottom, top } = article.getBoundingClientRect();
@@ -281,25 +294,25 @@ function search() {
   } else document.querySelector('header a[href="/search"]').click();
 }
 
-const press = (selector) => () => current()?.querySelector(selector)?.click();
+const press = (selector) => () => currentStory()?.querySelector(selector)?.click();
 
 // mark marks the current story as read, as swiping it does.
 function mark() {
-  const story = current();
-  if (story?.id && undo && !story.matches(".read")) skip(story);
+  const story = currentStory();
+  if (story?.id && main.matches("[data-stories]") && !story.matches(".read")) skip(story);
 }
 
 // queue presses Queue, or opens a video's playlists where it has those instead.
 function queue() {
-  const story = current();
+  const story = currentStory();
   const button = story?.querySelector('[data-on="later"]') ?? story?.querySelector(".playlists");
   if (button?.matches(".playlists")) button.focus(); // It shows only then, and leads into its menu.
   button?.click();
 }
 
 const shortcuts = {
-  j: ["Next Story", () => move(1)],
-  k: ["Previous Story", () => move(-1)],
+  j: ["Next Story or Thread", () => move(1)],
+  k: ["Previous Story or Thread", () => move(-1)],
   o: ["Open Story", press(titles)],
   c: ["Open Comments", press(".comments")],
   l: ["Like", press('.votes [data-on="1"]')],
@@ -307,7 +320,10 @@ const shortcuts = {
   s: ["Save or Star", press('[action$="/save"] button')],
   q: ["Queue or Playlists", queue],
   m: ["Mark as Read", mark],
-  u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
+  u: [
+    "Undo Mark as Read",
+    () => undo.querySelector(".again").textContent === "Undo" && undoing?.(),
+  ],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],
 };
@@ -400,10 +416,7 @@ const states = new WeakMap();
 function beginSkimming() {
   const { signal } = stay;
   near.disconnect();
-  clearTimeout(hiding);
-  undo = document.querySelector("#undo");
-  if (undo) undo.hidden = true;
-  undo?.querySelector("button").addEventListener("click", () => undoing?.(), { signal });
+  hush();
   main = document.querySelector("main");
   more = document.querySelector(".more");
   news = main.querySelector(".news") ?? document.createElement("p");
@@ -420,7 +433,7 @@ function beginSkimming() {
       stories: new Set(main.querySelectorAll("article")),
     },
   });
-  undoing = swipe = null;
+  swipe = null;
   signal.addEventListener("abort", () => {
     states.set(main, { added, further, last, run });
     delete swipe?.article.dataset.swipe;

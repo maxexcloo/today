@@ -29,6 +29,13 @@ func (s *Service) posts(page *html.Node) []store.Item {
 			Points:   number(clean.Attribute(clean.Find(post, clean.Class("post_score")), "title")),
 			Comments: number(clean.Attribute(comments, "title")),
 		}
+		var flair []string
+		for _, class := range []string{"post_flair", "nsfw", "spoiler"} {
+			if text := clean.Text(clean.Find(title, clean.Class(class))); text != "" {
+				flair = append(flair, text)
+			}
+		}
+		i.Flair = strings.Join(flair, " · ")
 		for link := range clean.Matches(title, func(n *html.Node) bool { return n.Data == "a" }) {
 			i.Title = clean.Text(link) // The last link; flair comes first.
 		}

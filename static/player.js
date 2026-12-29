@@ -9,6 +9,8 @@ const seek = box.querySelector("input");
 const [elapsed, total] = [box.querySelector("output"), box.querySelector(".seek span")];
 const left = box.querySelector(".left");
 const queue = box.querySelector("#player-queue");
+const upNext = queue.querySelector(".next");
+const speeds = [...queue.querySelectorAll(".speeds button")];
 const saveEvery = 30000;
 
 let episode; // What the bar is open for, or undefined.
@@ -49,23 +51,49 @@ function remember(playing) {
   sessionStorage.setItem("player", JSON.stringify({ ...episode, playing, position: position() }));
 }
 
-// tell sends how far the reader is, if that is news. One that fails is sent again with the next.
-async function tell(ended = false) {
+// sendPlace sends how far the reader is, if that is news. One that fails is sent again with the next.
+async function sendPlace() {
   const { id } = episode;
   const [at, before] = [position(), told];
-  if (at === before && !ended) return;
+  if (at === before) return;
   told = at;
   toldAt = Date.now();
-  const body = new URLSearchParams({ position: at });
-  if (ended) body.set("ended", "1");
+  if (!(await send(id, { position: at })) && episode?.id === id && told === at) told = before;
+}
+
+async function send(id, place) {
   const response = await fetch(`/item/${id}/position`, {
-    body,
+    body: new URLSearchParams(place),
     keepalive: true, // It is still sent when the page is left.
     method: "POST",
   }).catch(() => null);
-  if (!response?.ok && episode?.id === id && told === at) told = before;
   return response?.ok;
 }
+
+// finish marks an episode as played, once it ends.
+async function finish(id, at) {
+  if (!(await send(id, { ended: 1, position: at }))) {
+    fail("The episode wasn't marked as played.", () => finish(id, at));
+    return;
+  }
+  const button = buttonOf(id, "watched");
+  if (button) turn(button, true);
+}
+
+// setSpeed plays this and every later episode at a speed, remembered on this device.
+function setSpeed(speed) {
+  audio.defaultPlaybackRate = audio.playbackRate = speed;
+  for (const each of speeds) each.setAttribute("aria-pressed", Number(each.value) === speed);
+}
+
+const speed = Number(localStorage.getItem("speed"));
+setSpeed(speeds.some((each) => Number(each.value) === speed) ? speed : 1);
+
+for (const each of speeds)
+  each.addEventListener("click", () => {
+    setSpeed(Number(each.value));
+    localStorage.setItem("speed", each.value);
+  });
 
 async function play() {
   box.classList.remove("failed");
@@ -145,7 +173,7 @@ document.addEventListener("click", (event) => {
     play();
     return;
   }
-  if (episode) tell();
+  if (episode) sendPlace();
   open({
     audio: chosen.audio,
     id: chosen.episode,
@@ -199,13 +227,13 @@ function queueRow({ audio: sound, id, length: long, link, position: at, show: fr
 function drawQueue(rows) {
   const heading = element("h2", "Up Next");
   if (!rows.length) {
-    queue.replaceChildren(heading, element("p", "Nothing in Up Next"));
+    upNext.replaceChildren(heading, element("p", "Nothing in Up Next"));
     return;
   }
   heading.append(" ", element("small", rows.length));
   const list = element("ul");
   list.append(...rows);
-  queue.replaceChildren(heading, list);
+  upNext.replaceChildren(heading, list);
 }
 
 // buttonOf is one of an episode's buttons, on this page or one that is kept.
@@ -223,7 +251,8 @@ async function takeOut(id, row, button) {
   }).catch(() => null);
   if (!response?.ok) {
     button.disabled = false;
-    alert("That didn't save. Try again.");
+    queue.hidePopover(); // It lies over the bar.
+    fail(unsaved, () => takeOut(id, row, button));
     return;
   }
   const later = buttonOf(id, "later");
@@ -237,14 +266,14 @@ async function takeOut(id, row, button) {
 
 queue.addEventListener("toggle", async ({ newState }) => {
   if (newState !== "open") return;
-  queue.replaceChildren(element("h2", "Up Next"));
+  upNext.replaceChildren(element("h2", "Up Next"));
   const request = (asked = fetch("/player/queue"));
   const episodes = await request
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null);
   if (request !== asked) return;
   if (episodes) drawQueue(episodes.map(queueRow));
-  else queue.replaceChildren(element("h2", "Up Next"), element("p", "Couldn't Load Queue"));
+  else upNext.replaceChildren(element("h2", "Up Next"), element("p", "Couldn't Load Queue"));
 });
 
 // The link itself is played as any other is.
@@ -271,7 +300,7 @@ seek.addEventListener("change", () => {
 });
 
 box.querySelector(".close").addEventListener("click", () => {
-  tell();
+  sendPlace();
   close();
 });
 
@@ -292,27 +321,20 @@ audio.addEventListener("pause", () => {
   // Leaving the page isn't the reader's pause, and the end is told by itself.
   if (!episode || leaving || !audio.paused || audio.ended) return;
   remember(false);
-  tell();
+  sendPlace();
   draw();
 });
 
 audio.addEventListener("timeupdate", () => {
   if (!episode || leaving) return;
   remember(!audio.paused);
-  if (!audio.paused && Date.now() - toldAt >= saveEvery) tell();
+  if (!audio.paused && Date.now() - toldAt >= saveEvery) sendPlace();
   draw();
 });
 
-audio.addEventListener("ended", async () => {
-  const { id } = episode;
-  const played = tell(true);
+audio.addEventListener("ended", () => {
+  finish(episode.id, position());
   close();
-  if (!(await played)) {
-    alert("That didn't save. Mark the episode as played yourself.");
-    return;
-  }
-  const button = buttonOf(id, "watched");
-  if (button) turn(button, true);
 });
 
 audio.addEventListener("error", () => {
@@ -325,7 +347,7 @@ audio.addEventListener("error", () => {
 addEventListener("pagehide", () => {
   if (!episode) return;
   remember(!audio.paused);
-  tell();
+  sendPlace();
   leaving = true;
   audio.pause();
 });

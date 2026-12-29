@@ -26,7 +26,7 @@ func TestBooksPage(t *testing.T) {
 	}
 	for _, want := range []string{
 		"<title>BookOrbit · Today</title>", `<body class="thumbnails`, "<h2>Reading</h2>", "<h2>Want to Read</h2>", "<h2>Recently Added</h2>",
-		"<span>Reading · 42%</span>", "<span>Want to Read</span>", "<span>Finished</span>", `<div class="grid covers">`, `<main class="alone">`, `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
+		"<span>Reading · 42%</span>", "<span>Want to Read</span>", "<span>Finished</span>", `<div class="grid covers">`, `<main data-stories class="alone">`, `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
 		`href="/search?in=book&amp;q=Ann&#43;Author%2C&#43;Ben&#43;Writer"`,
 	} {
 		if !strings.Contains(page, want) {

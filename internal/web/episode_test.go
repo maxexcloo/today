@@ -110,7 +110,7 @@ func TestInProgressAndUnplayedPages(t *testing.T) {
 		if got := pageTitles(page); !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", path, got, want)
 		}
-		if strings.Count(page, "<h1>") != 1 || strings.Contains(page, "<h2>") || !strings.Contains(page, ">Oldest</a>") {
+		if strings.Count(page, "<h1>") != 1 || strings.Contains(main(page), "<h2>") || !strings.Contains(page, ">Oldest</a>") {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}

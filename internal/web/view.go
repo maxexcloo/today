@@ -562,6 +562,7 @@ type group struct {
 	URL          string // Where the heading leads, or "".
 	Row          bool   // Whether its thumbnails are in one row, with more to the side.
 	Unlikely     bool
+	Older        bool // Whether these were there on the last visit, unlike some above them.
 	Cards        []card
 }
 

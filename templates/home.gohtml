@@ -1,5 +1,5 @@
 {{template "head" .}}
-<main>
+<main data-stories>
   {{template "heading" .}}
   <p class="date"><b>{{.Date}}</b>{{with .Day}}{{with .Weather}} <span>{{.}}</span>{{end}}{{end}}</p>
   {{with .Day}}{{if or .Events .Reminders}}
@@ -18,7 +18,7 @@
   {{end}}
   {{range .Rows}}
     <h2><a href="{{.URL}}">{{.Heading}}{{template "icon" "chevron"}}</a></h2>
-    {{template "tiles" .}}
+    <div class="grid strip">{{range .Cards}}{{template "small" .}}{{end}}</div>
   {{end}}
   {{if .Nothing}}
     <section class="card empty">
@@ -36,6 +36,5 @@
   {{with .Status}}
   <footer>{{template "statuses" .}}</footer>
   {{end}}
-  {{template "undo"}}
 </main>
 {{template "foot"}}

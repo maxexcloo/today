@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -190,6 +191,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		groups = append(groups, group{Cards: cards(items, 1)})
 	default:
+		visited := time.Time{}
+		if v.Source == "hn" {
+			if visited, err = s.lastVisit(r.Context()); err != nil {
+				break
+			}
+		}
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
 				return err
@@ -205,6 +212,9 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 						g.Cards[n].Tier = tiers[g.Cards[n].ID]
 					}
 				}
+			}
+			if v.newest() {
+				shown = slices.Concat(since(shown[0], visited, len(groups) > 0), shown[1:])
 			}
 			groups = append(groups, shown...)
 			return nil
@@ -321,6 +331,45 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Title":   v.title(),
 		"View":    v,
 	})
+}
+
+// visitGap is how long the reader is away before what they open next is another visit.
+const visitGap = 30 * time.Minute
+
+// lastVisit is when Hacker News was last open before this visit, on any device, or zero the first time.
+func (s *server) lastVisit(ctx context.Context) (time.Time, error) {
+	const name = "hn-visit"
+	value, err := s.store.Setting(ctx, name)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var before, last int64
+	fmt.Sscan(value, &before, &last)
+	now := time.Now()
+	if now.Sub(time.Unix(last, 0)) >= visitGap {
+		before = last
+	}
+	if before == 0 {
+		return time.Time{}, s.store.SetSetting(ctx, name, fmt.Sprint("0 ", now.Unix()))
+	}
+	return time.Unix(before, 0), s.store.SetSetting(ctx, name, fmt.Sprintf("%d %d", before, now.Unix()))
+}
+
+// newest is whether the stories shown are in the order they came.
+func (v view) newest() bool {
+	return v.Sort == "new" || v.Sort == "" && v.sorts()[1] == "" && v.sorts()[0] == "Newest"
+}
+
+// since parts a day's stories, the newest first, at the last visit when that was on that day and something came
+// after it, there or on a later day.
+func since(day group, visited time.Time, later bool) []group {
+	n := slices.IndexFunc(day.Cards, func(c card) bool { return !c.At.After(visited) })
+	if n < 0 || n == 0 && !later || !store.Midnight(day.Cards[n].At).Equal(store.Midnight(visited)) {
+		return []group{day}
+	}
+	before := day
+	day.Cards, before.Cards, before.Older = day.Cards[:n], day.Cards[n:], true
+	return []group{day, before}
 }
 
 // heading names a day. On Hacker News the last two are by name, as hckrnews.com has them.

@@ -49,17 +49,19 @@ var stremioGroups = map[string]string{
 
 // Title is an episode, show or film in Stremio. A name, section, picture or time that is missing is left as it is.
 type Title struct {
-	ID      string // In Stremio, such as tt1234567, or tt1234567:1:2 for an episode.
-	Kind    string
-	Name    string
-	URL     string // Its own page, which stays the same whichever episode is next.
-	Section string // An episode's show, or what else it is.
-	Picture string
-	Resume  string    // Where a show goes on from, or "".
-	At      time.Time // When it came out, or was last watched or changed.
-	Queued  bool      // Whether a show or film is in progress, or in the library and unwatched.
-	Kept    bool      // Whether a show or film is in the library.
-	Watched bool      // Whether a show or film was watched. SetWatched says so of episodes.
+	ID       string // In Stremio, such as tt1234567, or tt1234567:1:2 for an episode.
+	Kind     string
+	Name     string
+	URL      string // Its own page, which stays the same whichever episode is next.
+	Section  string // An episode's show, or what else it is.
+	Picture  string
+	Resume   string    // Where a show goes on from, or "".
+	Position int       // How far the reader is in a film or that episode, in seconds.
+	Length   int       // How long that is, or 0 when it isn't known or wasn't started.
+	At       time.Time // When it came out, or was last watched or changed.
+	Queued   bool      // Whether a show or film is in progress, or in the library and unwatched.
+	Kept     bool      // Whether a show or film is in the library.
+	Watched  bool      // Whether a show or film was watched. SetWatched says so of episodes.
 }
 
 // stored is the ID the title is stored under.
@@ -127,6 +129,10 @@ func (s *Store) SaveLibrary(ctx context.Context, titles []Title, whole bool) err
 				ON CONFLICT (item_id) DO UPDATE SET kept = excluded.kept, watched = excluded.watched`, t.stored(), t.Kept, t.Watched); err != nil {
 				return err
 			}
+			if _, err := exec(`INSERT INTO stremio_progress (item_id, position, length) SELECT id, ?2, ?3 FROM items WHERE source = 'stremio' AND external_id = ?1
+				ON CONFLICT (item_id) DO UPDATE SET position = excluded.position, length = excluded.length`, t.stored(), t.Position, t.Length); err != nil {
+				return err
+			}
 		}
 		held, err := array(saved)
 		if err != nil {
@@ -138,7 +144,7 @@ func (s *Store) SaveLibrary(ctx context.Context, titles []Title, whole bool) err
 		}
 		const gone = ` AND item_id IN (SELECT id FROM items WHERE source = 'stremio'
 			AND IIF(?1, external_id NOT IN (SELECT value FROM json_each(?2)), external_id IN (SELECT value FROM json_each(?3))))`
-		for _, statement := range []string{`UPDATE stremio SET queued = 0, resume = '' WHERE queued = 1`, `UPDATE stremio_library SET kept = 0 WHERE kept = 1`} {
+		for _, statement := range []string{`UPDATE stremio SET queued = 0, resume = '' WHERE queued = 1`, `UPDATE stremio_library SET kept = 0 WHERE kept = 1`, `DELETE FROM stremio_progress WHERE TRUE`} {
 			if _, err := exec(statement+gone, whole, held, left); err != nil {
 				return err
 			}
@@ -239,7 +245,7 @@ func (s *Store) StremioCounts(ctx context.Context) (map[string]int, error) {
 }
 
 func (s *Store) upcoming(ctx context.Context, from string) ([]Item, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, url, section, picture, at FROM `+from+` ORDER BY at, section, LENGTH(id), id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, url, section, picture, at, kept_id FROM `+from+` ORDER BY at, section, LENGTH(id), id`)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +254,7 @@ func (s *Store) upcoming(ctx context.Context, from string) ([]Item, error) {
 	for rows.Next() {
 		i := Item{Source: "stremio"}
 		var at int64
-		if err := rows.Scan(&i.ExternalID, &i.Title, &i.URL, &i.Section, &i.Picture, &at); err != nil {
+		if err := rows.Scan(&i.ExternalID, &i.Title, &i.URL, &i.Section, &i.Picture, &at, &i.Show); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

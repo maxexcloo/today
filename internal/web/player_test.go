@@ -36,7 +36,7 @@ func TestPlayOnEpisodes(t *testing.T) {
 		}
 		player := page[strings.Index(page, `<section id="player"`):]
 		player, _, _ = strings.Cut(player, "</section>")
-		for _, want := range []string{`popovertarget="player-queue" aria-label="Queue" title="Queue"`, `<div popover id="player-queue" class="popup player-queue" role="region" aria-label="Up Next"></div>`} {
+		for _, want := range []string{`popovertarget="player-queue"`, `<div popover id="player-queue" class="popup player-queue" role="region" aria-label="Up Next &amp; Speed">`, `aria-label="Speed"><button type="button" value="1">1×</button>`} {
 			if strings.Count(player, want) != 1 {
 				t.Errorf("%s: no %s in %s", path, want, player)
 			}

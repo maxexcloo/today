@@ -13,14 +13,18 @@
   {{end}}
   {{with .Thread.Body}}<div class="text">{{.}}</div>{{end}}
   {{if .Failed}}
-    <p>The comments didn't load. Try again shortly, or open the original.</p>
+    <section class="card empty">
+      <h2>The Comments Didn't Load</h2>
+      <p>Try again shortly, or open the original thread.</p>
+      <div class="buttons"><a href="{{.Item.Page}}">Retry</a></div>
+    </section>
   {{else}}
     {{if .Summarisable}}
       <div class="summary" aria-live="polite">
-        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="{{.Summarise}}">Try Again</a></p>{{else}}<p><a href="{{.Summarise}}" data-fetch>Summarise the Comments</a></p>{{end}}
+        {{if .Summary}}<h2>What {{plural .Comments "Comment"}} Say</h2><p>{{.Summary}}</p>{{else if .SummaryFailed}}<p>The summary didn't load. <a href="{{.Summarise}}">Retry</a></p>{{else}}<p><a href="{{.Summarise}}" data-fetch>Summarise the Comments</a></p>{{end}}
       </div>
     {{end}}
-    <section class="thread" aria-label="Comments">{{range .Replies}}{{template "comment" .}}{{else}}<p>No comments yet.</p>{{end}}</section>
+    <section class="thread" aria-label="Comments">{{range .Replies}}{{template "comment" .}}{{else}}<div class="card empty"><h2>No Comments Yet</h2></div>{{end}}</section>
   {{end}}
 </main>
 {{template "foot"}}

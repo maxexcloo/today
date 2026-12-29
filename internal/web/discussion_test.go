@@ -30,7 +30,7 @@ func TestSlowCommentsDoNotHoldUpTheirPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	if page := l.Page(path); !strings.Contains(page, "A post") || time.Since(started) > 2*time.Second {
+	if page := l.Page(path); !strings.Contains(page, "A post") || !strings.Contains(page, `<a href="`+path+`">Retry</a>`) || time.Since(started) > 2*time.Second {
 		t.Errorf("after %v got %s", time.Since(started), page)
 	}
 }
