@@ -37,25 +37,6 @@ function show(button, on) {
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
-  showListed(button.closest("article"));
-}
-
-// showListed turns a story's Playlists or Lists button on while anything in its menu is, or Save while it is
-// saved. Smart lists hold only what is saved.
-function showListed(article) {
-  const button = article.querySelector(".lists");
-  if (!button) return;
-  const menu = button.popoverTargetElement;
-  const save = menu.querySelector('[action$="/save"] button');
-  const on = !!(save
-    ? save.matches('[aria-pressed="true"]')
-    : menu.querySelector('[aria-pressed="true"]'));
-  button.setAttribute("aria-pressed", on);
-  if (!save) return;
-  button.title = on ? "Saved" : "Save";
-  if (!on)
-    for (const list of menu.querySelectorAll("[name=remove]"))
-      list.setAttribute("aria-pressed", false);
 }
 
 // Saving a story, or adding a video to a playlist, likes it too. One found on all of Hacker News has no Like button.
@@ -64,7 +45,7 @@ function showLiked(form) {
   if (like) show(like, true);
 }
 
-// file adds a story to a list or removes it, keeping the menu open for others.
+// file adds a video to a playlist or removes it, keeping the menu open for others.
 async function file(button) {
   const menu = button.form;
   const adding = button.name === "add";
@@ -78,22 +59,10 @@ async function file(button) {
   }
   button.name = adding ? "remove" : "add";
   button.setAttribute("aria-pressed", adding);
-  const article = menu.closest("article");
-  // Adding to a Karakeep list or a YouTube playlist likes it too, and removing it leaves the like.
-  if (adding) showLiked(menu);
-  if (menu.dataset.service !== "karakeep") {
-    showListed(article);
-    return;
-  }
-  // Karakeep's lists hold only bookmarks, so adding to one saves the story too, and keeps it so.
-  const save = article.querySelector('[action$="/save"] button');
-  save.setAttribute("aria-pressed", true);
-  save.value = "0";
-  save.disabled = !!menu.querySelector("[name=remove][data-holds]");
-  save.title = save.disabled ? "Saved, as a Karakeep List Holds It" : "Save";
-  if (save.disabled) save.setAttribute("aria-label", save.title);
-  else save.removeAttribute("aria-label");
-  showListed(article);
+  // Playlists is on while any of them has it.
+  const isListed = !!menu.querySelector('[aria-pressed="true"]');
+  menu.closest("article").querySelector(".playlists").setAttribute("aria-pressed", isListed);
+  if (adding) showLiked(menu); // Removing it leaves the like.
 }
 
 // A thumbnail's menu stays open for its buttons, but not once a link in it is followed.

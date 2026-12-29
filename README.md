@@ -33,7 +33,7 @@ person to host themselves.
 - **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
   it or disconnect it, which deletes nothing. The end of each page shows only the syncs it is made from. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
   on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
-- **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
+- **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts. On a phone, swipe a story right to
   save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
   artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are
@@ -59,10 +59,9 @@ person to host themselves.
   this one's. A thread that isn't held here links to the original.
 - **Saved:** stories and feed entries you save are bookmarked in
   [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
-  With lists there, Save opens a menu with Saved first and then every list. Everything saved starts liked,
-  even when it was saved in Karakeep, until you take the like back or dislike it. Turning
-  Saved off, or taking the link out of a list, leaves the like. Turning Saved off deletes the link from
-  Karakeep, but it stays on while one of your lists holds the link: take it out of those first. Unstarring
+  Everything saved starts liked, even when it was saved in Karakeep, until you take the like back or
+  dislike it. Turning Saved off leaves the like, and deletes the link from Karakeep, but it stays on
+  while one of your lists holds the link: take it out of those in Karakeep first. Unstarring
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
@@ -85,15 +84,15 @@ person to host themselves.
   episode only in them is left out of Everything and its service's page and count. It still shows there if it is also
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
   playlist called Music open in YouTube Music.
-- **Lists:** every video can go in your YouTube playlists, from Playlists, and every story in your Karakeep
-  lists, from Save, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
+- **Lists:** every video can go in your YouTube playlists, from Playlists. Save only saves a story: Add Link on
+  a Karakeep list's page puts one in it, as does Karakeep itself. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
   notes and files. Playlists in Pocket Casts are only shown here, and changed there. A list's page, count and search also cover
-  the lists nested in it, which have no place of their own in the sidebar. A story's Save menu has every list, a
-  nested one with the names of those it is in, such as `Bookmarks / Other Bookmarks`. On a list's page,
-  Move takes a story or video to another list, leaving the old one only once the new one has it.
+  the lists nested in it, which have no place of their own in the sidebar. On a list's page,
+  Move takes a story or video to another list, leaving the old one only once the new one has it. It names a
+  nested list with those it is in, such as `Bookmarks / Other Bookmarks`.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit,
   channel or show, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends

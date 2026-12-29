@@ -142,14 +142,14 @@ func TestSyncedBookmarksAreLikedOnce(t *testing.T) {
 	l.Rated(3, 1)
 }
 
-func TestStoriesHaveOneSaveMenu(t *testing.T) {
+func TestStoriesSaveAtOnce(t *testing.T) {
 	l, _ := apptest.WithKept(t)
 	l.Web = map[string]string{"https://hn.algolia.com/api/v1/items/1": `{}`}
 	mine, nested := apptest.Itoa(l.ListOf("karakeep", "mine").ID), apptest.Itoa(l.ListOf("karakeep", "nested").ID)
-	menu := regexp.MustCompile(`(?s)<div popover id="lists-1".*?</div>`)
-	pages := func(check func(where, page string)) {
+	save := regexp.MustCompile(`(?s)action="/item/1/save">\s*<button ([^>]*)>`)
+	expect := func(want string) {
 		t.Helper()
-		for _, path := range []string{"/", "/saved", "/item?id=1", "/search?q=story"} {
+		for _, path := range []string{"/", "/saved", "/item?id=1", "/search?q=story", "/lists/" + mine} {
 			for _, view := range []string{"cards", "list", "thumbnails"} {
 				request := httptest.NewRequest(http.MethodGet, path, nil)
 				request.AddCookie(&http.Cookie{Name: "view-hn", Value: view})
@@ -157,64 +157,50 @@ func TestStoriesHaveOneSaveMenu(t *testing.T) {
 				response := httptest.NewRecorder()
 				l.Handler().ServeHTTP(response, request)
 				page := response.Body.String()
-				checkMarkup(t, path+" as "+view, page)
+				where := path + " as " + view
+				checkMarkup(t, where, page)
 				_, main, _ := strings.Cut(page, "<main")
-				if strings.Contains(main, `title="Lists"`) || strings.Contains(main, "<span>Lists</span>") {
-					t.Errorf("%s as %s still has Lists", path, view)
+				for _, not := range []string{"lists-1", `action="/item/1/lists"`, `title="Lists"`} {
+					if strings.Contains(main, not) {
+						t.Errorf("%s has %s", where, not)
+					}
 				}
-				check(path+" as "+view, main)
+				found := save.FindAllStringSubmatch(page, -1)
+				if path == "/lists/"+mine && len(found) == 0 {
+					continue // It isn't in that list now.
+				}
+				if len(found) != 1 || strings.TrimSpace(found[0][1]) != want {
+					t.Errorf("%s: got %q, want %q", where, found, want)
+				}
 			}
 		}
 	}
-	expect := func(saved string, held bool, lists ...string) {
-		t.Helper()
-		pages(func(where, page string) {
-			t.Helper()
-			found := menu.FindString(page)
-			want := []string{`action="/item/1/save"`, `action="/item/1/lists"`, `>mine / nested</button>`, `title="smart" disabled>smart</button>`}
-			if held {
-				want = append(want, `title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled>Saved<`)
-			} else {
-				want = append(want, `aria-pressed="`+saved+`" title="Save">Saved<`)
-			}
-			for _, each := range append(want, lists...) {
-				if !strings.Contains(found, each) {
-					t.Errorf("%s has no %s in %s", where, each, found)
-				}
-			}
-			title := map[string]string{"true": "Saved", "false": "Save"}[saved]
-			if strings.Count(page, `popovertarget="lists-1"`) != 1 || !strings.Contains(page, `popovertarget="lists-1" aria-pressed="`+saved+`" title="`+title+`"`) || strings.Count(page, `action="/item/1/save"`) != 1 {
-				t.Errorf("%s: the button is wrong", where)
-			}
-			if at, first := strings.Index(found, ">Saved<"), strings.Index(found, ">mine<"); at < 0 || first < at {
-				t.Errorf("%s: Saved isn't first in %s", where, found)
-			}
-		})
-	}
-	expect("true", false, `name="add" value="`+mine+`"`)
+	const (
+		off  = `name="value" value="1" data-on="1" aria-pressed="false" title="Save"`
+		on   = `name="value" value="0" data-on="1" aria-pressed="true" title="Save"`
+		held = `name="value" value="0" data-on="1" aria-pressed="true" title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled`
+	)
+	expect(on)
 	l.Presses("/item/1/lists", url.Values{"add": {nested}})
-	expect("true", true, `name="remove" value="`+nested+`"`)
+	expect(held)
 	if code := l.Post("/item/1/save", url.Values{"value": {"0"}}); code != http.StatusConflict {
 		t.Errorf("got %d", code)
 	}
 	l.Presses("/item/1/lists", url.Values{"remove": {nested}})
-	expect("true", false, `name="add" value="`+nested+`"`)
+	expect(on)
 
-	// Move names nested lists in full too.
+	// Move still has every list, naming nested ones in full.
 	l.Presses("/item/1/lists", url.Values{"add": {mine}})
-	page := l.Page("/lists/" + mine)
-	checkMarkup(t, "a list", page)
-	if !strings.Contains(page, `name="to" value="`+nested+`" title="mine / nested">mine / nested</button>`) {
+	expect(held)
+	if page := l.Page("/lists/" + mine); !strings.Contains(page, `name="to" value="`+nested+`" title="mine / nested">mine / nested</button>`) {
 		t.Errorf("got %s", page)
 	}
+	l.Presses("/item/1/lists", url.Values{"remove": {mine}})
 
-	// Without any lists it saves at once.
-	l.Do(`DELETE FROM changes`)
-	l.Do(`DELETE FROM lists WHERE service = 'karakeep'`)
-	page = l.Page("/")
-	checkMarkup(t, "without lists", page)
-	if strings.Contains(page, "lists-1") || strings.Contains(page, `title="Lists"`) || strings.Count(page, `action="/item/1/save"`) != 1 || !strings.Contains(page, `aria-pressed="true" title="Save"><svg`) {
-		t.Errorf("got %s", page)
+	l.Mark("0")
+	page := l.Page("/")
+	if found := save.FindStringSubmatch(page); len(found) != 2 || strings.TrimSpace(found[1]) != off {
+		t.Errorf("got %q, want %q", found, off)
 	}
 }
 

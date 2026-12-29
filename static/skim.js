@@ -304,13 +304,11 @@ for (const [key, [label]] of Object.entries(shortcuts)) {
   keys.append(name, does);
 }
 help.append(keys);
-document.body.append(help);
 
-const showHelp = document.createElement("button");
-showHelp.className = "help";
+const showHelp = document.querySelector(".help");
+showHelp.after(help);
 showHelp.popoverTargetElement = help;
-showHelp.textContent = "Keyboard Shortcuts";
-document.querySelector("footer")?.append(showHelp);
+showHelp.hidden = false;
 
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();

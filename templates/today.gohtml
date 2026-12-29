@@ -55,9 +55,11 @@
     </section>
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
+  {{with .Status}}
   <footer>
-    {{range .Status}}<span>{{.Name}} {{if .Failed}}<b class="error">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
+    {{range .}}<span>{{.Name}} {{if .Failed}}<b class="error">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
   </footer>
+  {{end}}
   {{template "undo"}}
 </main>
 {{template "foot"}}
