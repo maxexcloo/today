@@ -27,12 +27,21 @@ async function ask(address, options) {
   clearTimeout(slow);
   slow = setTimeout(() => (document.querySelector("main").ariaBusy = "true"), 150);
   let found = null;
-  try {
+  const load = async () => {
     const response = await fetch(address, { ...options, signal });
+    return [response, await response.text()];
+  };
+  try {
+    // Chrome can cancel what is asked for while it is still going back or forward, so that is asked for again.
+    const [response, text] = await load().catch(async (error) => {
+      if (signal.aborted || options) throw error;
+      await new Promise((done) => setTimeout(done, 100));
+      return load();
+    });
     const isPage = response.headers.get("Content-Type")?.startsWith("text/html");
     // A refused form is shown again with what is wrong.
     if (isPage && (response.ok || options) && !elsewhere.test(new URL(response.url).pathname)) {
-      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const page = new DOMParser().parseFromString(text, "text/html");
       // A sign-in page in front of this one may come instead.
       if (page.querySelector("header .pill") && page.querySelector(".page > main"))
         found = { ok: response.ok, page, url: response.url };
