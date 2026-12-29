@@ -3781,6 +3781,15 @@ body:has(.player:not([hidden])) {
     scrollbar-width: none;
   }
 
+  /* The boxes leave no room for these, and a press there only selects. */
+  main:has(#selecting:checked) .line :is(.lead form, .tail > :not(time)) {
+    display: none;
+  }
+
+  main:has(#selecting:checked) .line .tail time {
+    white-space: nowrap;
+  }
+
   main:has(#selecting:checked) .undo {
     bottom: calc(124px + var(--player, 0px));
   }
