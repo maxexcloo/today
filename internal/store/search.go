@@ -64,13 +64,15 @@ type Stray struct {
 	Filing
 	Title, Section string
 	At             time.Time
+	Length         int // A video's, in seconds, or 0 when it isn't known.
 }
 
 // Strays are every list's. Joining these to the items found would take seconds, as entries have no index by
 // address.
 func (s *Store) Strays(ctx context.Context) ([]Stray, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT list_id, url, title, section, at FROM (SELECT list_id, url, entries.title, section, at, service FROM entries JOIN lists ON lists.id = list_id
-		UNION ALL SELECT 0, url, title, section, at, 'karakeep' FROM `+stillKept+`)
+	rows, err := s.db.QueryContext(ctx, `SELECT list_id, url, title, section, at, CASE service WHEN 'youtube' THEN IFNULL((SELECT length FROM video_lengths WHERE video_lengths.url = held.url), 0) ELSE 0 END
+		FROM (SELECT list_id, url, entries.title, section, at, service FROM entries JOIN lists ON lists.id = list_id
+		UNION ALL SELECT 0, url, title, section, at, 'karakeep' FROM `+stillKept+`) held
 		WHERE CASE WHEN service IN ('podcast', 'youtube') THEN (service, url) NOT IN (SELECT source, url FROM items) ELSE url NOT IN (SELECT url FROM items WHERE NOT `+isMedia+`) END`)
 	if err != nil {
 		return nil, err
@@ -80,7 +82,7 @@ func (s *Store) Strays(ctx context.Context) ([]Stray, error) {
 	for rows.Next() {
 		var e Stray
 		var at int64
-		if err := rows.Scan(&e.List, &e.URL, &e.Title, &e.Section, &at); err != nil {
+		if err := rows.Scan(&e.List, &e.URL, &e.Title, &e.Section, &at, &e.Length); err != nil {
 			return nil, err
 		}
 		e.At = time.Unix(at, 0)

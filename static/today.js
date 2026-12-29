@@ -58,7 +58,7 @@ function showListed(article) {
       list.setAttribute("aria-pressed", false);
 }
 
-// Saving a story likes it too. One found on all of Hacker News has no Like button.
+// Saving a story, or adding a video to a playlist, likes it too. One found on all of Hacker News has no Like button.
 function showLiked(form) {
   const like = form.closest("article").querySelector('.votes [data-on="1"]');
   if (like) show(like, true);
@@ -79,12 +79,13 @@ async function file(button) {
   button.name = adding ? "remove" : "add";
   button.setAttribute("aria-pressed", adding);
   const article = menu.closest("article");
+  // Adding to a Karakeep list or a YouTube playlist likes it too, and removing it leaves the like.
+  if (adding) showLiked(menu);
   if (menu.dataset.service !== "karakeep") {
     showListed(article);
     return;
   }
   // Karakeep's lists hold only bookmarks, so adding to one saves the story too, and keeps it so.
-  if (adding) showLiked(menu);
   const save = article.querySelector('[action$="/save"] button');
   save.setAttribute("aria-pressed", true);
   save.value = "0";

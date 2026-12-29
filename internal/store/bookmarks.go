@@ -113,7 +113,7 @@ func (s *Store) Bookmark(ctx context.Context, id int64, already bool) error {
 		if err := bookmark(exec, id); err != nil || already {
 			return err
 		}
-		return s.like(exec, id)
+		return like(exec, id)
 	})
 }
 
@@ -127,7 +127,7 @@ func (s *Store) SaveLink(ctx context.Context, i Item, l *List) error {
 		if err != nil {
 			return err
 		}
-		return s.like(exec, i.ID)
+		return like(exec, i.ID)
 	})
 }
 

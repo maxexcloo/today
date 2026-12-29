@@ -6,8 +6,13 @@ import (
 	"time"
 )
 
-// isUnliked are the items, other than videos and episodes, whose like or dislike the reader took back.
-const isUnliked = `id IN (SELECT item_id FROM synced WHERE kind = 'like' AND value = 0)`
+// isUnliked are the items, other than episodes, whose like or dislike the reader took back, here or on YouTube.
+const isUnliked = `id IN (SELECT item_id FROM synced WHERE kind IN ('like', 'unliked') AND value = 0)`
+
+// likePlaylisted likes the videos in YouTube playlists, unless the reader rated them or took their like back. An
+// earlier version may have left a rating that was still to be sent.
+const likePlaylisted = `UPDATE items SET rating = 1 WHERE rating = 0 AND source = 'youtube' AND NOT ` + isUnliked + `
+	AND id NOT IN (SELECT item_id FROM unsent WHERE kind = 'like') AND url IN (SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE service = 'youtube')`
 
 const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
@@ -33,20 +38,16 @@ type Press struct {
 	Item   int64
 	Kind   string
 	Entry  int64 // Its ID in Miniflux, or 0.
-	Video  string
-	Value  int  // What is chosen now, or an episode's position in seconds.
-	Held   bool // Whether the service already has it so.
+	Value  int   // What is chosen now, or an episode's position in seconds.
+	Held   bool  // Whether the service already has it so.
 }
 
-// Rate keeps whether the reader likes an item: -1, 0 or 1. That of an episode stays here. Choosing neither is
-// noted, so that being saved doesn't like the item again.
+// Rate keeps whether the reader likes an item: -1, 0 or 1. It stays here. Choosing neither is noted, so that being
+// saved or in a playlist doesn't like the item again. For a video that is apart from what YouTube says of it.
 func (s *Store) Rate(ctx context.Context, id int64, rating int) error {
 	var statements []string
-	if s.SendsLikes {
-		statements = append(statements, unsent("like", "source = 'youtube'"))
-	}
 	if rating == 0 {
-		statements = append(statements, `INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, 'like', 0, 0 FROM items WHERE id = ?1 AND NOT `+isMedia)
+		statements = append(statements, `INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, CASE source WHEN 'youtube' THEN 'unliked' ELSE 'like' END, 0, 0 FROM items WHERE id = ?1 AND NOT `+isPodcast)
 	}
 	return s.press(ctx, `UPDATE items SET rating = ? WHERE id = ?`, id, rating, statements)
 }
@@ -72,13 +73,18 @@ func (s *Store) press(ctx context.Context, change string, id int64, value any, s
 	})
 }
 
-// like goes with the reader's saving an item, as if they pressed Like too. One already liked isn't sent again.
-func (s *Store) like(exec execute, id int64) error {
-	liked, err := exec(`UPDATE items SET rating = 1 WHERE id = ? AND rating != 1`, id)
-	if err == nil && liked > 0 && s.SendsLikes {
-		_, err = exec(unsent("like", "source = 'youtube'"), id)
-	}
+// like goes with the reader's saving an item or adding a video to a playlist, as if they pressed Like too.
+func like(exec execute, id int64) error {
+	_, err := exec(`UPDATE items SET rating = 1 WHERE id = ? AND rating != 1`, id)
 	return err
+}
+
+// SettleLikes likes the videos already in YouTube playlists, and forgets the ratings an earlier version was still to
+// send to YouTube, but for that one was taken back.
+func (s *Store) SettleLikes(ctx context.Context) error {
+	return s.each(ctx, nil,
+		`INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, 'unliked', 0, 0 FROM items JOIN unsent ON item_id = id WHERE kind = 'like' AND rating = 0`,
+		`DELETE FROM unsent WHERE kind = 'like'`, likePlaylisted)
 }
 
 // Read marks an item as read by opening it, even if it was skipped over before.
@@ -105,8 +111,8 @@ func (s *Store) Presses(ctx context.Context, kinds ...string) ([]Press, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, u.kind != 'position' AND IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
-		(SELECT number, id, kind, external_id, url, CASE kind WHEN 'read' THEN read WHEN 'like' THEN rating
+	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, chosen, u.kind != 'position' AND IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
+		(SELECT number, id, kind, external_id, CASE kind WHEN 'read' THEN read
 			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN IFNULL((SELECT wanted FROM bookmarks WHERE item_id = id), 0) WHEN 'upnext' THEN watch = 'later'
 			WHEN 'position' THEN IFNULL((SELECT position FROM episodes WHERE item_id = id), 0) ELSE `+isStarrable+` END AS chosen
 		FROM unsent JOIN items ON id = item_id WHERE kind IN (SELECT value FROM json_each(?))) u
@@ -118,12 +124,11 @@ func (s *Store) Presses(ctx context.Context, kinds ...string) ([]Press, error) {
 	var presses []Press
 	for rows.Next() {
 		var p Press
-		var entry, url string
-		if err := rows.Scan(&p.Number, &p.Item, &p.Kind, &entry, &url, &p.Value, &p.Held); err != nil {
+		var entry string
+		if err := rows.Scan(&p.Number, &p.Item, &p.Kind, &entry, &p.Value, &p.Held); err != nil {
 			return nil, err
 		}
 		p.Entry, _ = strconv.ParseInt(entry, 10, 64)
-		p.Video = Item{URL: url}.Video()
 		presses = append(presses, p)
 	}
 	return presses, rows.Err()
@@ -168,9 +173,9 @@ var takings = map[string]map[int][]string{
 			saved("source = 'feed'"), likeSaved + ` AND id = ?1 AND ?2 IN (0, 1)`},
 	},
 	"like": {
-		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
+		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 AND NOT ` + isUnliked + ` OR ?2)`},
 		0:  {`UPDATE items SET rating = 0 WHERE id = ?1 AND ?2`},
-		1:  {`UPDATE items SET rating = 1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
+		1:  {`UPDATE items SET rating = 1 WHERE id = ?1 AND (rating = 0 AND NOT ` + isUnliked + ` OR ?2)`},
 	},
 	"played": {
 		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND watch = 'watched' AND ?2`},

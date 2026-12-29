@@ -128,7 +128,8 @@ CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER N
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 -- What a service last said of an item, or was last sent and when. The kind is later, like, read or star,
 -- or for an episode archived, played, position, progress, starred or upnext. Progress is whether it is among those
--- Pocket Casts has as in progress. A like of 0 for anything but a video is that the reader took it back.
+-- Pocket Casts has as in progress. A like of 0 is that the reader took it back, for a video on YouTube. One taken
+-- back here, where a video's likes stay, is unliked.
 CREATE TABLE IF NOT EXISTS synced (
   item_id INTEGER NOT NULL,
   kind TEXT NOT NULL,
@@ -145,6 +146,8 @@ CREATE TABLE IF NOT EXISTS unsent (
 ) STRICT;
 -- What Trakt's items are, episode, show or movie, and whether a show or film is on the reader's watchlist there.
 CREATE TABLE IF NOT EXISTS trakt (item_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0) STRICT;
+-- How long videos are, in seconds, or 0 for those YouTube gave no length of, such as live or deleted ones.
+CREATE TABLE IF NOT EXISTS video_lengths (url TEXT PRIMARY KEY, length INTEGER NOT NULL) STRICT, WITHOUT ROWID;
 -- The IDs of the channels that videos are from.
 CREATE TABLE IF NOT EXISTS videos (url TEXT PRIMARY KEY, channel TEXT NOT NULL) STRICT, WITHOUT ROWID;
 -- How often each subreddit's page was opened on a day, such as 2026-01-31, or a channel's or show's, whose
@@ -158,13 +161,7 @@ CREATE TABLE IF NOT EXISTS visits (
 `
 
 // Store is the open database.
-type Store struct {
-	db *sql.DB
-
-	// SendsLikes is whether likes and dislikes of videos are kept to be sent to YouTube, as they are once it
-	// is set up. It is set before anything is pressed.
-	SendsLikes bool
-}
+type Store struct{ db *sql.DB }
 
 // Open opens the database at a path, making what it lacks.
 func Open(path string) (*Store, error) {

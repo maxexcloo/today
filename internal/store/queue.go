@@ -143,9 +143,10 @@ func (s *Store) Listening(ctx context.Context, connected bool) ([]Item, error) {
 }
 
 // entries are those of a service's lists, without the ones whose IDs are in apart, each address once and
-// without an ID.
+// without an ID. Videos are liked, as they will be once they are items.
 func (s *Store) entries(ctx context.Context, service, apart, where string) ([]Item, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT url, entries.title, section, MAX(at) FROM entries JOIN lists ON lists.id = list_id
+	rows, err := s.db.QueryContext(ctx, `SELECT url, entries.title, section, MAX(at), IFNULL((SELECT length FROM video_lengths WHERE video_lengths.url = entries.url), 0)
+		FROM entries JOIN lists ON lists.id = list_id
 		WHERE service = ? AND list_id NOT IN (SELECT value FROM json_each(?)) AND `+where+` GROUP BY url`, service, apart)
 	if err != nil {
 		return nil, err
@@ -153,9 +154,9 @@ func (s *Store) entries(ctx context.Context, service, apart, where string) ([]It
 	defer rows.Close()
 	var items []Item
 	for rows.Next() {
-		i := Item{Source: service}
+		i := StartingAs(service)
 		var at int64
-		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at); err != nil {
+		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at, &i.Length); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

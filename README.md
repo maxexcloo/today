@@ -22,7 +22,8 @@ person to host themselves.
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
-  play videos in place. YouTube's player loads only when you press play.
+  play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
+  channel, except a live one.
   Thumbnails have a thumbs up and down below the picture, and on it a video's Playlists, or an episode's Play and Queue.
   Whatever else there is, by name, is in the menu beside the title.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
@@ -71,8 +72,9 @@ person to host themselves.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
-- **Queue:** a video's Playlists has every YouTube playlist of yours. Take videos out there, or on YouTube once
-  watched, such as on a TV. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
+- **Queue:** a video's Playlists has every YouTube playlist of yours. Everything in them starts liked, even when it was
+  added on YouTube, until you take the like back or dislike it. Take videos out there, or on YouTube once
+  watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
   that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
   sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next,
   In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with your
@@ -195,12 +197,16 @@ says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
 4. Set the client's ID and secret, then choose **Connect YouTube** on the YouTube page. Google
    warns that the app is unverified, as it is your own.
 
-Changes to playlists, Queue, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
+Changes to playlists and Queue are sent straight away, each costing 50 of the 10,000 units Google
 allows a day, or about 100 for a move, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
-a playlist still has as many videos. Dislikes there show within an hour, for videos of the last two days or rated
-before. Looking for changes takes about 700 units a day. YouTube shows apps nothing in its own Watch Later.
+a playlist still has as many videos. Looking for changes takes about 700 units a day, and asking how long videos are one more
+for every 50 new ones. YouTube shows apps nothing in its own Watch Later.
 Earlier versions made a private playlist called Today for Queue. It isn't among your playlists here, but videos in it
 still show in Queue. No new one is made.
+
+**Like** and **Dislike** stay here, for For You and Most Liked, and are never sent to YouTube. Those you press on YouTube
+are taken in: likes within ten minutes, and dislikes within an hour, for videos of the last two days or rated before. They
+don't change what you chose here until you change them there again.
 
 Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
 you unsubscribe from are removed from it. The sidebar lists them, and any other channel whose YouTube feed is in
@@ -327,7 +333,7 @@ past the one in front of the app.
 }
 ```
 
-With BookOrbit, `by_source` and `queue` also count each `book`, and with Trakt what is from `trakt`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's
+With BookOrbit, `by_source` and `queue` also count each `book`, and with Trakt what is from `trakt`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's or a video's
 seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
 off. `day` is Home Assistant's `weather`, `events` and `reminders` for today as text, and when they were read, as `at`. Each is
 left out when there is none, and so is `day`. The last event or reminder can be `+2 more`, counting the rest. An error is

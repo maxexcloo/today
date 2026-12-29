@@ -114,10 +114,8 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 			continue
 		}
 		seen[service+e.URL] = true
-		i := store.Item{Source: "feed", URL: e.URL, Title: e.Title, Section: e.Section, At: e.At, Rating: 1} // What is in Karakeep starts liked.
-		if service != "karakeep" {
-			i.Source, i.Rating = service, 0
-		}
+		i := store.StartingAs(service)
+		i.URL, i.Title, i.Section, i.At, i.Length = e.URL, e.Title, e.Section, e.At, e.Length
 		found = append(found, i)
 	}
 

@@ -14,7 +14,8 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT score FROM scores WHERE item_id = items.id), 50),
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
-  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0),
+  IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''),
+  COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'), 0),
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0)`
@@ -46,7 +47,7 @@ type Item struct {
 	Listed        bool   // Whether a list the reader fills holds it.
 	Media         Media
 	Show          string // The ID of an episode's show.
-	Length        int    // An episode's, in seconds, or 0 when it isn't known.
+	Length        int    // An episode's or a video's, in seconds, or 0 when it isn't known.
 	Audio         string // Where an episode's audio is, as its show gave it, or "".
 	Position      int    // How far the reader is in an episode, in seconds.
 	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
@@ -108,7 +109,8 @@ func (i Item) Thread() string {
 	return ""
 }
 
-// Save adds items, or refreshes what changes on ones already held. Those in Karakeep start liked.
+// Save adds items, or refreshes what changes on ones already held. Those in Karakeep or a YouTube playlist start
+// liked.
 func (s *Store) Save(ctx context.Context, items ...Item) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -143,8 +145,10 @@ func (s *Store) Save(ctx context.Context, items ...Item) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, likeSaved+` AND id IN (SELECT value FROM json_each(?))`, encoded); err != nil {
-		return err
+	for _, like := range []string{likeSaved, likePlaylisted} {
+		if _, err := tx.ExecContext(ctx, like+` AND id IN (SELECT value FROM json_each(?))`, encoded); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

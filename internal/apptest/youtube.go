@@ -21,9 +21,12 @@ type YouTube struct {
 	Full    bool
 	Spent   bool
 	Empty   bool // Whether it gives no entries or ratings by mistake.
+	Broken  bool // Whether it answers about videos without any items.
 	Entries map[string]string
 	Likes   []string          // The playlist of liked videos.
 	Ratings map[string]string // By video.
+	Lengths map[string]string // As it gives them, by video. It has no others.
+	Timed   [][]string        // The videos asked about together for their lengths.
 	Added   func()            // Runs before an addition is answered.
 }
 
@@ -43,6 +46,18 @@ func (y *YouTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.URL.Path == "/channels":
 		items = append(items, integration.Object{"contentDetails": integration.Object{"relatedPlaylists": integration.Object{"likes": "likes"}}})
+	case r.URL.Path == "/videos":
+		ids := strings.Split(r.FormValue("id"), ",")
+		y.Timed = append(y.Timed, ids)
+		if y.Broken {
+			fmt.Fprint(w, "{}")
+			return
+		}
+		for _, id := range ids {
+			if length, ok := y.Lengths[id]; ok {
+				items = append(items, integration.Object{"id": id, "contentDetails": integration.Object{"duration": length}})
+			}
+		}
 	case r.URL.Path == "/videos/rate":
 		y.Ratings[r.FormValue("id")] = r.FormValue("rating")
 		return

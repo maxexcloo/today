@@ -127,7 +127,7 @@ type entry struct {
 	Points   int        `json:"points"`
 	Comments int        `json:"comments"`
 	At       *time.Time `json:"at"`
-	Duration int        `json:"duration"` // An episode's, in seconds, or 0.
+	Duration int        `json:"duration"` // An episode's or a video's, in seconds, or 0.
 }
 
 // entries are the first items, up to a limit.

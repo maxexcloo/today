@@ -34,7 +34,7 @@ func (s *server) list(ctx context.Context, id string) (store.List, error) {
 }
 
 // fileItem adds an item to a list or removes it, from the item's menu. Adding it to a Karakeep list
-// bookmarks and likes it too.
+// bookmarks and likes it too, and adding a video to a playlist likes it.
 func (s *server) fileItem(w http.ResponseWriter, r *http.Request) {
 	add := r.FormValue("add")
 	i, err := s.posted(r)
