@@ -276,6 +276,12 @@ func TestAPISavedAndSearch(t *testing.T) {
 	if n := len(ask(t, l, http.MethodGet, "/api/saved?limit=2", http.StatusOK).Items); n != 2 {
 		t.Errorf("got %d of 2", n)
 	}
+	if n := len(ask(t, l, http.MethodGet, "/api/search?q=example.com", http.StatusOK).Items); n < 2 {
+		t.Errorf("got %d matching example.com, want at least 2", n)
+	}
+	if n := len(ask(t, l, http.MethodGet, "/api/search?q=example.com&limit=1", http.StatusOK).Items); n != 1 {
+		t.Errorf("got %d of 1", n)
+	}
 	mine := apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	for path, want := range map[string][]string{
 		"/api/saved?list=" + mine: {"away"},
@@ -285,7 +291,6 @@ func TestAPISavedAndSearch(t *testing.T) {
 		"/api/search?q=story&in=reddit":        {},
 		"/api/search?q=story&in=saved":         {"A story"},
 		"/api/search?q=away&in=" + mine:        {"away"},
-		"/api/search?q=example.com&limit=1":    {"A story"},
 		"/api/search?q=nothing-is-called-this": {},
 	} {
 		got := ask(t, l, http.MethodGet, path, http.StatusOK)
