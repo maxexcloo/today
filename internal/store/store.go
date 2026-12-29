@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+-- The IDs of the libraries in BookOrbit that books are in.
+CREATE TABLE IF NOT EXISTS book_libraries (item_id INTEGER PRIMARY KEY, library_id TEXT NOT NULL) STRICT, WITHOUT ROWID;
 -- What else is known of the books among the items: BookOrbit's name for their status and how far the reader is,
 -- from 0 to 100.
 CREATE TABLE IF NOT EXISTS books (item_id INTEGER PRIMARY KEY, status TEXT NOT NULL, progress INTEGER NOT NULL) STRICT;
@@ -87,7 +89,7 @@ CREATE TABLE IF NOT EXISTS kept (
   at INTEGER NOT NULL
 ) STRICT;
 -- What each service last said the reader follows: YouTube's channels, by their IDs, as youtube and by
--- their feeds in Miniflux as miniflux, and Pocket Casts' shows as podcast.
+-- their feeds in Miniflux as miniflux, Pocket Casts' shows as podcast, and BookOrbit's libraries as book.
 CREATE TABLE IF NOT EXISTS follows (service TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, PRIMARY KEY (service, id)) STRICT, WITHOUT ROWID;
 -- The IDs there of the stories on Hacker News's front page when it was last read.
 CREATE TABLE IF NOT EXISTS hn_homepage (external_id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
@@ -152,8 +154,8 @@ CREATE TABLE IF NOT EXISTS trakt (item_id INTEGER PRIMARY KEY, kind TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS video_lengths (url TEXT PRIMARY KEY, length INTEGER NOT NULL) STRICT, WITHOUT ROWID;
 -- The IDs of the channels that videos are from.
 CREATE TABLE IF NOT EXISTS videos (url TEXT PRIMARY KEY, channel TEXT NOT NULL) STRICT, WITHOUT ROWID;
--- How often each subreddit's page was opened on a day, such as 2026-01-31, or a channel's or show's, whose
--- ID follows youtube: or podcast: there.
+-- How often each subreddit's page was opened on a day, such as 2026-01-31, or a channel's, show's or library's,
+-- whose ID follows youtube:, podcast: or book: there.
 CREATE TABLE IF NOT EXISTS visits (
   sub TEXT NOT NULL COLLATE NOCASE,
   day TEXT NOT NULL,

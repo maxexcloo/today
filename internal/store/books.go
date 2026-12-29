@@ -12,7 +12,7 @@ var ActiveBooks = []string{"reading", "rereading", WantToRead}
 // WantToRead is the one of those for a book that isn't started.
 const WantToRead = "want_to_read"
 
-// Book is an eBook or audiobook in BookOrbit. A title, authors or time that is missing is left as it is.
+// Book is an eBook or audiobook in BookOrbit. A title, authors, time or library that is missing is left as it is.
 type Book struct {
 	ID       string // At BookOrbit.
 	Title    string
@@ -22,6 +22,7 @@ type Book struct {
 	At       time.Time
 	Status   string // As BookOrbit names it, or "" when it has none.
 	Progress int    // From 0 to 100.
+	Library  string // The ID of its library there, or "" when it isn't known.
 }
 
 // SaveBooks adds books, or refreshes ones already held, but for what the reader did with them here. When whole,
@@ -49,6 +50,13 @@ func (s *Store) SaveBooks(ctx context.Context, books []Book, whole bool) error {
 				ON CONFLICT (item_id) DO UPDATE SET status = excluded.status, progress = excluded.progress`, b.ID, b.Status, b.Progress); err != nil {
 				return err
 			}
+			if b.Library == "" {
+				continue
+			}
+			if _, err := exec(`INSERT INTO book_libraries (item_id, library_id) SELECT id, ?2 FROM items WHERE source = 'book' AND external_id = ?1
+				ON CONFLICT (item_id) DO UPDATE SET library_id = excluded.library_id`, b.ID, b.Library); err != nil {
+				return err
+			}
 		}
 		if !whole {
 			return nil
@@ -69,7 +77,7 @@ func (s *Store) SaveBooks(ctx context.Context, books []Book, whole bool) error {
 
 // Reading are the books being read and then those to read, each with the last added first.
 func (s *Store) Reading(ctx context.Context) ([]Item, error) {
-	books, err := s.Books(ctx)
+	books, err := s.Books(ctx, "")
 	books = slices.DeleteFunc(books, func(i Item) bool { return !slices.Contains(ActiveBooks, i.BookStatus) })
 	slices.SortStableFunc(books, func(x, y Item) int {
 		switch {
@@ -83,7 +91,7 @@ func (s *Store) Reading(ctx context.Context) ([]Item, error) {
 	return books, err
 }
 
-// Books is every book held, the last added first.
-func (s *Store) Books(ctx context.Context) ([]Item, error) {
-	return s.items(ctx, `source = 'book'`)
+// Books is every book held, or only those in the library with an ID, the last added first.
+func (s *Store) Books(ctx context.Context, library string) ([]Item, error) {
+	return s.items(ctx, from, "book", library)
 }

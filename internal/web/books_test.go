@@ -174,3 +174,58 @@ func TestBookOrbitKeyIsNeverShown(t *testing.T) {
 		}
 	}
 }
+
+func TestLibrariesHavePages(t *testing.T) {
+	l, _ := apptest.WithBooks(t)
+	sidebar := func(path string) (links []string) {
+		for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page(path)), -1) {
+			// The current one is there again, for when the rest are folded away.
+			if shown := link[1] + " " + link[3] + " " + link[4] + " " + link[2]; strings.HasPrefix(link[1], "/books") && !slices.Contains(links, shown) {
+				links = append(links, shown)
+			}
+		}
+		return links
+	}
+	const current = `aria-current="page"`
+	for _, test := range []struct {
+		path, title     string
+		titles, sidebar []string
+	}{
+		{"/books", "Books", []string{"A Tale", "A Plan", "A Novelty"}, []string{"/books Books 3 " + current, "/books/1 Fiction 2 ", "/books/2 Non-Fiction 1 "}},
+		{"/books/1", "Fiction", []string{"A Tale", "A Novelty"}, []string{"/books Books 3 ", "/books/1 Fiction 2 " + current, "/books/2 Non-Fiction 1 "}},
+		{"/books/2", "Non-Fiction", []string{"A Plan"}, []string{"/books Books 3 ", "/books/2 Non-Fiction 1 " + current, "/books/1 Fiction 2 "}},
+	} {
+		page := l.Page(test.path)
+		if got := pageTitles(page); !slices.Equal(got, test.titles) {
+			t.Errorf("%s: got %q, want %q", test.path, got, test.titles)
+		}
+		if !strings.Contains(page, "<title>"+test.title+" · Today</title>") {
+			t.Errorf("%s isn't named %s", test.path, test.title)
+		}
+		if got := sidebar(test.path); !slices.Equal(got, test.sidebar) {
+			t.Errorf("%s: got %q, want %q", test.path, got, test.sidebar)
+		}
+		l.Do(`DELETE FROM visits`) // Opening one moves it up.
+	}
+	if page := l.Page("/books/1"); !strings.Contains(page, "<h2>Reading</h2>") || strings.Contains(page, "<h2>Want to Read</h2>") || !strings.Contains(page, "<h2>Recently Added</h2>") {
+		t.Error("the library has the wrong shelves")
+	}
+
+	l.Do(`UPDATE items SET read = 1 WHERE source = 'book' AND external_id = '11'`)
+	if got := pageTitles(l.Page("/books/1?unread=1")); !slices.Equal(got, []string{"A Novelty"}) {
+		t.Errorf("got %q", got)
+	}
+	l.Do(`DELETE FROM visits`)
+	if got, want := sidebar("/books"), []string{"/books Books 2 " + current, "/books/1 Fiction 1 ", "/books/2 Non-Fiction 1 "}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// One with books but no name isn't given their authors', and one with neither isn't there.
+	l.Do(`DELETE FROM follows WHERE service = 'book'`)
+	if page := l.Page("/books/1"); !strings.Contains(page, "<title>Untitled · Today</title>") {
+		t.Error("a library without a name isn't Untitled")
+	}
+	if code := l.Code("/books/99"); code != http.StatusNotFound {
+		t.Errorf("got %d", code)
+	}
+}

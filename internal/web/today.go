@@ -172,7 +172,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "book" {
-		items, err := s.store.Books(r.Context())
+		items, err := s.store.Books(r.Context(), v.Sub)
 		if err != nil {
 			fail(w, err)
 			return

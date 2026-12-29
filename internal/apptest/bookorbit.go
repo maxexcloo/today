@@ -20,8 +20,9 @@ const BookKey = "hidden-bookorbit"
 type BookOrbit struct {
 	sync.Mutex
 	Active, Recent []string // The books that each query finds, as JSON.
+	Libraries      string   // The answer listing them, as JSON.
 	Broken         string   // What to answer the first of them with instead, when it isn't "".
-	Down           bool     // Whether both fail, quoting the key.
+	Down           bool     // Whether all fail, quoting the key.
 	Cover          http.HandlerFunc
 	Asked          []string // The bodies of the queries, and the paths of covers.
 }
@@ -32,6 +33,14 @@ func (b *BookOrbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer b.Unlock()
 	if r.Header.Get("Authorization") != "Bearer "+BookKey {
 		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/libraries" {
+		if b.Down {
+			http.Error(w, "refused "+BookKey, http.StatusBadGateway)
+			return
+		}
+		io.WriteString(w, b.Libraries)
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -62,15 +71,16 @@ func (b *BookOrbit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, `{"items":[`+strings.Join(found, ",")+`]}`)
 }
 
-// WithBooks has a book being read, one to read and one just added, and BookOrbit set up.
+// WithBooks has a book being read, one to read and one just added, in two libraries, and BookOrbit set up.
 func WithBooks(t *testing.T) (*Test, *BookOrbit) {
 	b := &BookOrbit{
 		Active: []string{
-			`{"id":12,"title":"A Plan","authors":["Ann Author"],"readingProgress":null,"readStatus":{"status":"want_to_read"},"addedAt":"2026-01-30T10:00:00Z","hasCover":false}`,
-			`{"id":11,"title":"A Tale","authors":["Ann Author","Ben Writer"],"readingProgress":0.42,"readStatus":{"status":"reading","updatedAt":"2026-01-31T10:00:00Z"},"addedAt":"2026-01-10T10:00:00Z","hasCover":true,"coverVersion":"a b"}`,
+			`{"id":12,"libraryId":2,"title":"A Plan","authors":["Ann Author"],"readingProgress":null,"readStatus":{"status":"want_to_read"},"addedAt":"2026-01-30T10:00:00Z","hasCover":false}`,
+			`{"id":11,"libraryId":1,"title":"A Tale","authors":["Ann Author","Ben Writer"],"readingProgress":0.42,"readStatus":{"status":"reading","updatedAt":"2026-01-31T10:00:00Z"},"addedAt":"2026-01-10T10:00:00Z","hasCover":true,"coverVersion":"a b"}`,
 		},
-		Recent: []string{`{"id":13,"title":"A Novelty","authors":[],"readingProgress":100,"readStatus":{"status":"read"},"addedAt":"2026-01-31T10:00:00Z","hasCover":true}`},
-		Cover:  http.NotFound,
+		Recent:    []string{`{"id":13,"libraryId":1,"title":"A Novelty","authors":[],"readingProgress":100,"readStatus":{"status":"read"},"addedAt":"2026-01-31T10:00:00Z","hasCover":true}`},
+		Libraries: `[{"id":1,"name":"Fiction","displayOrder":0,"bookCount":2},{"id":2,"name":" Non-Fiction ","displayOrder":1,"bookCount":1}]`,
+		Cover:     http.NotFound,
 	}
 	server := httptest.NewServer(b)
 	t.Cleanup(server.Close)

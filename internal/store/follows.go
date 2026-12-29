@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Follow is a subreddit, channel or show the reader follows. A subreddit's ID is its name.
+// Follow is a subreddit, channel or show the reader follows, or a library of their books. A subreddit's ID is its name.
 type Follow struct{ ID, Title string }
 
 // Follows are those of a source, as last read.
@@ -61,8 +61,8 @@ func (s *Store) SetFollows(ctx context.Context, service string, follows []Follow
 	})
 }
 
-// OriginName is the title of a channel or show: the followed one's, or else that on the newest item held
-// from it. There is none when it is neither.
+// OriginName is the title of a channel, show or library: the followed one's, or else that on the newest item held
+// from it, though a book doesn't have its library's. There is none when it is neither.
 func (s *Store) OriginName(ctx context.Context, source, id string) (string, error) {
 	follows, err := s.Follows(ctx, source)
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *Store) OriginName(ctx context.Context, source, id string) (string, erro
 		}
 	}
 	title := ""
-	err = s.db.QueryRowContext(ctx, `SELECT section FROM items WHERE source = ? AND `+itsOrigin+` = ? ORDER BY at DESC LIMIT 1`, source, id).Scan(&title)
+	err = s.db.QueryRowContext(ctx, `SELECT IIF(source = 'book', '', section) FROM items WHERE source = ? AND `+itsOrigin+` = ? ORDER BY at DESC LIMIT 1`, source, id).Scan(&title)
 	return cmp.Or(title, "Untitled"), err
 }
 
@@ -105,7 +105,7 @@ func (s *Store) SetChannels(ctx context.Context, channels map[string]string) err
 // visitsSince is the first day that counts towards the sidebar's order.
 func visitsSince() time.Time { return Midnight(time.Now()).AddDate(0, 0, -90) }
 
-// VisitName is what visits to a subreddit, channel or show are kept under. No subreddit has a colon.
+// VisitName is what visits to a subreddit, channel, show or library are kept under. No subreddit has a colon.
 func VisitName(source, id string) string {
 	if source == "reddit" {
 		return id
@@ -129,7 +129,7 @@ func (s *Store) Affinity(ctx context.Context) (map[string]int, error) {
 		SELECT sub AS name, count AS points FROM visits WHERE day >= ?
 		UNION ALL SELECT CASE source WHEN 'reddit' THEN '' ELSE source || ':' END || `+itsOrigin+`,
 			5 * rating + 3 * (`+isBookmarked+` OR `+isListed+`) + 3 * (watch IN ('later', 'watched')) + (`+isOpened+`)
-			FROM items WHERE source IN ('podcast', 'reddit', 'youtube') AND at >= ?
+			FROM items WHERE source IN ('book', 'podcast', 'reddit', 'youtube') AND at >= ?
 		) GROUP BY LOWER(name)`, since.Format(time.DateOnly), since.Unix())
 	if err != nil {
 		return nil, err
@@ -178,6 +178,6 @@ func (s *Store) Channels(ctx context.Context, addresses []string) (map[string]st
 // stored with.
 func (s *Store) MatchChannels(ctx context.Context) error {
 	return s.exec(ctx, `INSERT OR IGNORE INTO videos SELECT url, channel FROM items
-		JOIN (SELECT title AS name, MIN(id) AS channel FROM follows WHERE service != 'podcast' GROUP BY title HAVING COUNT(DISTINCT id) = 1) ON name = section
+		JOIN (SELECT title AS name, MIN(id) AS channel FROM follows WHERE service IN ('miniflux', 'youtube') GROUP BY title HAVING COUNT(DISTINCT id) = 1) ON name = section
 		WHERE source = 'youtube'`)
 }

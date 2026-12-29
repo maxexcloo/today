@@ -12,14 +12,14 @@ import (
 
 type view struct {
 	Day    string      // The newest day shown, or today when empty.
-	Name   string      // The title of the channel or show shown.
+	Name   string      // The title of the channel, show or library shown.
 	List   *store.List // The list shown, when Source is list.
 	Period string      // "" for days, or one of the longer periods on Reddit
 	Queued string      // The only service shown in Queue, or "" for every one.
 	Ranked bool        // Whether a model scores stories, so that For You can be offered.
 	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
-	Sub    string      // The only subreddit, or ID of the only channel or show, shown, or "" for all.
+	Sub    string      // The only subreddit, or ID of the only channel, show or library, shown, or "" for all.
 	Top    string      // "" for everything, 10, 20, half, or homepage on Hacker News
 	Unread bool
 }
@@ -111,6 +111,8 @@ func (v view) address() string {
 		path = "/queue/" + v.Queued
 	case v.Source == "hn" && v.Day != "":
 		path = "/front"
+	case v.Sub != "" && v.Source == "book":
+		path = "/books/" + url.PathEscape(v.Sub)
 	case v.Sub != "" && v.Source == "podcast":
 		path = "/podcasts/" + url.PathEscape(v.Sub)
 	case v.Sub != "" && v.Source == "youtube":
@@ -152,7 +154,7 @@ func (v view) With(name, value string) string {
 	case "source":
 		v.List, v.Queued, v.Source, v.Sub = nil, "", value, ""
 		return v.address()
-	case "podcast", "reddit", "youtube": // One of its subreddits, channels or shows.
+	case "book", "podcast", "reddit", "youtube": // One of its subreddits, channels, shows or libraries.
 		v.List, v.Queued, v.Source, v.Sub = nil, "", name, value
 		return v.address()
 	}

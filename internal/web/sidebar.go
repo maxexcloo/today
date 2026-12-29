@@ -19,7 +19,7 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Podcasts' its shows, a service's in Queue its playlists, and Saved's Karakeep's lists.
+// channels, Podcasts' its shows, Books' its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -43,7 +43,8 @@ func hasPage(m integration.Meta) bool {
 	return m.Source != "" && (m.Configured || m.ID == integration.YouTube)
 }
 
-// places are the sidebar's sections, or only the named one, with unread counts for the two days up to last.
+// places are the sidebar's sections, or only the named one, with unread counts for the two days up to last,
+// or of every book.
 func (s *server) places(r *http.Request, v view, only string, last time.Time) ([]sideSection, error) {
 	tallies, err := s.store.Tallies(r.Context(), last.AddDate(0, 0, -1), last.AddDate(0, 0, 1), v.Period)
 	if err != nil {
@@ -89,7 +90,7 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 	return sections, nil
 }
 
-// followed are links to a source's subreddits, channels or shows, and to the one shown if it isn't among
+// followed are links to a source's subreddits, channels, shows or libraries, and to the one shown if it isn't among
 // them, with the most liked first.
 func (s *server) followed(ctx context.Context, v view, source string, tallies []store.Tally, affinity map[string]int) ([]place, error) {
 	follows, err := s.store.Follows(ctx, source)
@@ -260,7 +261,7 @@ func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) 
 	return append(places, listPlaces(lists, "podcast", v)...), nil
 }
 
-// visit counts opening a followed subreddit's, channel's or show's page, unless it was reached from that
+// visit counts opening a followed subreddit's, channel's, show's or library's page, unless it was reached from that
 // same page, as by changing one of its choices, or shows more of it. A failure only leaves the visit out.
 func (s *server) visit(r *http.Request, v view) {
 	from := strings.TrimSuffix(cameFrom(r).EscapedPath(), "/")

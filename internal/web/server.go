@@ -55,6 +55,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("/api/search", answer(s.searchJSON))
 	if s.registry.Has(integration.BookOrbit) {
 		mux.HandleFunc("GET /books", s.today(view{Source: "book"}))
+		mux.HandleFunc("GET /books/{sub}", s.today(view{Source: "book"}))
 	}
 	mux.HandleFunc("GET /channel/{sub}", s.today(view{Source: "youtube"}))
 	mux.HandleFunc("GET /feeds", s.today(view{Source: "feed"}))
