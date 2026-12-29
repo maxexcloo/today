@@ -32,7 +32,7 @@ person to host themselves.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
   channel, except a live one.
-  Thumbnails have a thumbs up and down below the picture, and on it a video's Playlists, or an episode's Play and Queue.
+  Thumbnails have a thumbs up and down below the picture, except Stremio's, which isn't ranked, and on it a video's Playlists, or an episode's Play and Queue.
   Whatever else there is, by name, is in the menu beside the title, or below it for a book.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
   the same menu.
@@ -40,9 +40,11 @@ person to host themselves.
   on a tint and the rest of its Top 50% in bold, whichever filter or order is chosen.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
-- **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
-  it or disconnect it, which deletes nothing. The end of each page shows only the syncs it is made from. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
-  on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
+- **Settings:** at the end of the same menu, lists every service with how its syncs are going. Each opens to sync it now, connect
+  it, disconnect it, which deletes nothing, or change its own settings: AI Ranking, the Daily Briefing and its hours under AI, and
+  the entities to show under Home Assistant. One that isn't updating is open already. The order of subscriptions on a new device
+  and the playlists to keep apart from Queue are below them. All of these are for every device. The end of each page shows only
+  the syncs it is made from.
 - **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts, such as M to mark a story as read. On a phone, swipe a story right to
   save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
@@ -50,7 +52,7 @@ person to host themselves.
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
-  Your libraries there are under BookOrbit in the sidebar, each with a page of its own books.
+  Your libraries there are under BookOrbit in the sidebar, each with a page of those of these books that are in it.
 - **Stremio:** new episodes of the shows in your [Stremio](https://www.stremio.com) library by day, with what you are
   watching and the rest of your library in Queue. Each opens in Stremio, and a show in progress at the episode to go on from.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
@@ -78,7 +80,7 @@ person to host themselves.
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has All, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
-  An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. Starred
+  An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. With Karakeep, starred
   episodes are in Saved too. A video has Playlists instead, and those saved before stay in Saved until you delete their
   bookmarks in Karakeep.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
