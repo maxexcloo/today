@@ -2,7 +2,7 @@
 // videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
-  if (event.target.matches(".menu:not(.move)")) {
+  if (event.target.matches('.menu [action$="/lists"]')) {
     event.preventDefault();
     file(button);
     return;
@@ -37,6 +37,14 @@ function show(button, on) {
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
+  showListed(button.closest("article"));
+}
+
+// showListed turns a story's Lists or Playlists button on while anything in its menu is.
+function showListed(article) {
+  const button = article.querySelector(".lists");
+  const on = button?.popoverTargetElement.querySelector('[aria-pressed="true"]');
+  button?.setAttribute("aria-pressed", !!on);
 }
 
 // Saving a story likes it too. One found on all of Hacker News has no Like button.
@@ -60,9 +68,7 @@ async function file(button) {
   button.name = adding ? "remove" : "add";
   button.setAttribute("aria-pressed", adding);
   const article = menu.closest("article");
-  article
-    .querySelector(".lists")
-    .setAttribute("aria-pressed", !!menu.querySelector("[name=remove]"));
+  showListed(article);
   // Karakeep's lists hold only bookmarks, so adding to one saves the story too, and keeps it so.
   if (menu.dataset.service !== "karakeep") return;
   if (adding) showLiked(menu);

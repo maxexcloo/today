@@ -71,7 +71,7 @@
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
   </div>
   {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork{{if eq .Source "book"}} cover{{end}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" /></a>{{else}}{{with .Picture}}<a class="picture" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
-  <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+  <div class="actions">{{if .Known}}{{if eq .Source "hn"}}{{template "arrows" .}}{{else}}{{template "votes" .}}{{end}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
@@ -79,7 +79,7 @@
 {{define "line"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
   <span class="number">{{.Number}}.</span>
-  {{if .Known}}{{template "votes" .}}{{else}}<span></span>{{end}}
+  {{if .Known}}{{template "arrows" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
@@ -92,7 +92,7 @@
 {{define "tiles"}}<div class="grid{{if .Square}} square{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
 
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
-   hold them, and are in the menu too, by name with the rest. */}}
+   hold them. The menu has all but the votes by name, and a video's only Move, as Playlists has the rest. */}}
 {{define "tile"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
   <div class="thumb">
@@ -100,7 +100,9 @@
       {{template "icon" .Kind}}
       {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
     </a>
-    {{if .Queues}}
+    {{if .Picks}}
+      <div class="quick">{{template "lists" .}}</div>
+    {{else if .Queues}}
       <div class="quick">
         {{template "play" .}}
         <form method="post" action="/item/{{.ID}}/watch">{{template "entry" .}}{{template "later" .}}</form>
@@ -109,24 +111,21 @@
   </div>
   <div class="about">
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
-    {{template "dots" .}}
+    {{if .Extras karakeep}}{{template "dots" .}}{{end}}
     {{template "meta" .}}
+    {{if .Known}}{{template "votes" .}}{{end}}
   </div>
-  {{template "options" .}}
+  {{if .Extras karakeep}}
+    <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
+      {{if not .Known}}{{template "hit" .}}{{else}}{{if ne .Source "youtube"}}{{template "play" .}}{{template "watch" .}}{{template "save" .}}{{template "lists" .}}{{end}}{{template "move" .}}{{template "comments" .}}{{end}}
+    </div>
+  {{end}}
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
 
-{{/* The button for every action by name, and the menu it opens. */}}
-{{define "dots"}}{{if or .Known .DiscussionURL}}<button type="button" class="dots" popovertarget="actions-{{template "key" .}}" aria-label="Actions" title="Actions">{{template "icon" "dots"}}</button>{{end}}{{end}}
-
-{{define "options"}}
-{{if or .Known .DiscussionURL}}
-  <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
-    {{if .Known}}{{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "move" .}}{{template "comments" .}}{{else}}{{template "hit" .}}{{end}}
-  </div>
-{{end}}
-{{end}}
+{{/* The button for a menu of actions by name. */}}
+{{define "dots"}}<button type="button" class="dots" popovertarget="actions-{{template "key" .}}" aria-label="Actions" title="Actions">{{template "icon" "dots"}}</button>{{end}}
 
 {{/* A podcast's episode in a list, as podcast apps show one. */}}
 {{define "episode"}}
@@ -142,7 +141,9 @@
     {{template "save" .}}
     {{template "dots" .}}
   </div>
-  {{template "options" .}}
+  <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
+    {{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "move" .}}
+  </div>
   {{template "menu" .}}{{template "destinations" .}}
 </article>
 {{end}}

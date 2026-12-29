@@ -64,14 +64,19 @@ func TestHeldBookmarkIsOnAndPressingItOffDeletesIt(t *testing.T) {
 	shows(l, bookmarkOff)
 }
 
-func TestHeldVideoIsOnInQueue(t *testing.T) {
+func TestHeldVideoHasNoSave(t *testing.T) {
 	l, _ := apptest.WithKept(t)
 	l.Karakeep.Bookmarks["video"] = store.VideoURL("video")
 	l.SyncAll(false)
 	l.Watch("2", "later")
-	if page := l.Page("/queue"); !strings.Contains(page, bookmarkOn) {
+	if page := l.Page("/queue"); !strings.Contains(page, `id="2"`) || strings.Contains(page, `/save"`) {
 		t.Errorf("got %s", page)
 	}
+	if code := l.Post("/item/2/save", url.Values{"value": {"1"}}); code != http.StatusNotFound {
+		t.Errorf("saving it gave %d", code)
+	}
+	l.SyncAll(false)
+	l.Holds("video", true)
 }
 
 func TestEntryThatIsNoItemCanBeTakenOff(t *testing.T) {

@@ -23,7 +23,8 @@ person to host themselves.
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
-  Thumbnails have Queue and an episode's Play on the picture, and every button by name in the menu beside the title.
+  Thumbnails have a thumbs up and down below the picture, and on it a video's Playlists, or an episode's Play and Queue.
+  Whatever else there is, by name, is in the menu beside the title.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
   the same menu.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
@@ -32,7 +33,7 @@ person to host themselves.
   it or disconnect it, which deletes nothing. The end of each page shows only the syncs it is made from. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
   on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
-  save it, or star an episode, or left to mark it as read, which can be undone.
+  save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
   artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are
   your Up Next, what you have played and your stars there.
@@ -46,8 +47,8 @@ person to host themselves.
   too, and they are listed under YouTube and Podcasts in the same way. More there skips the
   days without anything.
 - **Most Liked or A–Z:** the top of the sidebar changes the order of subreddits, channels and shows, remembered on
-  each device. Most Liked goes by the last 90 days: a like counts most, then saving, adding to a list, queueing,
-  watching and playing, then opening a post or visiting the page. A dislike takes away as much as a like adds. Those
+  each device. Most Liked goes by the last 90 days: a like counts most, then saving, adding to a list or playlist, queueing
+  and playing, then opening a post or visiting the page. A dislike takes away as much as a like adds. Those
   liked the same are from A to Z.
 - **More from Here:** a story's subreddit, channel or show links to its page, and its site or feed to a search for it. So
   does a channel or show Today can't identify.
@@ -55,21 +56,23 @@ person to host themselves.
 - **Short Addresses:** pages have the same addresses as on Hacker News, Reddit and YouTube where those have
   one, such as `/item?id=1`, `/r/name/top?t=week`, `/channel/ID` and `/playlist?list=ID`, so you can swap the site's name for
   this one's. A thread that isn't held here links to the original.
-- **Saved:** stories, videos and feed entries you save are bookmarked in
+- **Saved:** stories and feed entries you save are bookmarked in
   [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
-  Saving something, or adding it to a Karakeep list, likes it too, on YouTube as well for a video. Turning
+  Saving something, or adding it to a Karakeep list, likes it too. Turning
   Save off, or taking the link out of the list, leaves the like. Turning Save off deletes the link from
   Karakeep, but it stays on while one of your lists holds the link: use Lists to take it out first. Unstarring
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
   An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. Starred
-  episodes are in Saved too.
+  episodes are in Saved too. A video has Playlists instead, and those saved before stay in Saved until you delete their
+  bookmarks in Karakeep.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
-- **Queue:** videos you queue go to a private YouTube playlist called Today, and
-  leave it once watched. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
+- **Queue:** a video's Playlists has Today first, a private YouTube playlist that Queue shows, then every other playlist
+  of yours. Take videos out there, or on YouTube once watched, such as on a TV. Until YouTube is connected, videos have
+  Queue instead, which keeps them here. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
   sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next and your playlists there, Trakt with your watchlist, and YouTube with the Today
   playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
@@ -78,7 +81,7 @@ person to host themselves.
   episode only in them is left out of Everything and its service's page and count. It still shows there if it is also
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
   playlist called Music open in YouTube Music.
-- **Lists:** every video can go in your YouTube playlists, and every story in your Karakeep
+- **Lists:** every video can go in your YouTube playlists, from Playlists, and every story in your Karakeep
   lists, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
@@ -91,8 +94,8 @@ person to host themselves.
   channel or show, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends
   your words to [Algolia](https://hn.algolia.com).
-- **Ranking:** an AI model learns from what you like, dislike, open, watch, save,
-  queue and add to lists. It judges each story, video and episode by itself, as you may like only some of a
+- **Ranking:** an AI model learns from what you like, dislike, open, play, save,
+  queue and add to lists or playlists. It judges each story, video and episode by itself, as you may like only some of a
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new

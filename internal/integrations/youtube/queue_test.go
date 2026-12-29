@@ -53,7 +53,7 @@ func TestQueueFullPlaylist(t *testing.T) {
 
 	// Taking one out makes room, so that goes first.
 	l.Watch("2", "later")
-	l.Watch("3", "watched")
+	l.Watch("3", "")
 	l.SyncQueue(false, 3)
 	if want := []string{"POST /playlistItems", "DELETE /playlistItems", "POST /playlistItems"}; !slices.Equal(l.YouTube.Changes, want) {
 		t.Errorf("asked YouTube for %v", l.YouTube.Changes)

@@ -115,19 +115,28 @@
 {{define "votes"}}
 <form class="votes" method="post" action="/item/{{.ID}}/rating">
   {{template "entry" .}}
+  <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">{{template "icon" "thumb-up"}}<span>Like</span></button>
+  <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">{{template "icon" "thumb-down"}}<span>Dislike</span></button>
+</form>
+{{end}}
+
+{{/* The same, as Hacker News has them. */}}
+{{define "arrows"}}
+<form class="votes" method="post" action="/item/{{.ID}}/rating">
+  {{template "entry" .}}
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">{{template "icon" "like"}}<span>Like</span></button>
   <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">{{template "icon" "dislike"}}<span>Dislike</span></button>
 </form>
 {{end}}
 
-{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. */}}
+{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. A video goes in playlists instead. */}}
 {{define "save"}}
 {{if eq .Source "podcast"}}
   <form method="post" action="/item/{{.ID}}/save">
     {{template "entry" .}}
     <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" title="Star">{{template "icon" "star"}}<span>Star<span class="past">red</span></span></button>
   </form>
-{{else if karakeep}}
+{{else if and karakeep (ne .Source "youtube")}}
   <form method="post" action="/item/{{.ID}}/save">
     {{template "entry" .}}
     <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled{{else}}title="Save"{{end}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
@@ -135,29 +144,46 @@
 {{end}}
 {{end}}
 
+{{/* Only an episode can be marked as played. A video leaves its playlists on YouTube once watched. */}}
 {{define "watch"}}
-{{if .Queues}}
-  {{$done := "Watched"}}{{if eq .Source "podcast"}}{{$done = "Played"}}{{end}}
+{{if and .Queues (not .Picks)}}
   <form method="post" action="/item/{{.ID}}/watch">
     {{template "entry" .}}
     {{template "later" .}}
-    <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}" title="{{$done}}">{{template "icon" "watched"}}<span>{{$done}}</span></button>
+    {{if eq .Source "podcast"}}<button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}" title="Played">{{template "icon" "watched"}}<span>Played</span></button>{{end}}
   </form>
 {{end}}
 {{end}}
 
 {{define "later"}}<button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span><span class="past">In </span>Queue</span></button>{{end}}
 
-{{define "lists"}}{{if .Lists}}<button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>{{end}}{{end}}
+{{/* A video's has the Today playlist too, so there is no Queue beside it. */}}
+{{define "lists"}}
+{{if .Picks}}
+  <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{or .Listed (eq .Watch "later")}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
+{{else if .Lists}}
+  <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>
+{{end}}
+{{end}}
 
 {{define "key"}}{{if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
 
 {{define "menu"}}
-{{if .Lists}}
-  <form popover id="lists-{{template "key" .}}" class="menu" method="post" action="/item/{{.ID}}/lists" aria-label="Lists" data-service="{{.Shelf}}">
-    {{template "entry" .}}
-    {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if .Holds}}data-holds{{end}} title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
-  </form>
+{{if or .Picks .Lists}}
+  <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else}}Lists{{end}}">
+    {{if .Picks}}
+      <form method="post" action="/item/{{.ID}}/watch">
+        {{template "entry" .}}
+        <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Today</button>
+      </form>
+    {{end}}
+    {{if .Lists}}
+      <form method="post" action="/item/{{.ID}}/lists" data-service="{{.Shelf}}">
+        {{template "entry" .}}
+        {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if .Holds}}data-holds{{end}} title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
+      </form>
+    {{end}}
+  </div>
 {{end}}
 {{end}}
 

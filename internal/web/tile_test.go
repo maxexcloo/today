@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,15 +61,19 @@ func checkMarkup(t *testing.T, path, page string) {
 	}
 }
 
+const thumbs = `(?s)class="votes".*?title="Like"><svg aria-hidden="true"><use href="#icon-thumb-up".*?title="Dislike"><svg aria-hidden="true"><use href="#icon-thumb-down"`
+
 func TestTilesHaveTheirActions(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Again(false)
 	l.Sync(false)
 	l.Watch("2", "later")
-	for path, want := range map[string][]string{
-		"/podcasts":       {">Play<", "Queue<", ">Played<", ">Like<", ">Dislike<", ">Star<"},
-		"/youtube":        {"Queue<", ">Watched<", ">Like<", ">Dislike<", ">Save<", ">Lists<"},
-		"/queue/playlist": {"Queue<", ">Watched<", ">Like<", ">Dislike<", ">Save<", ">Lists<", ">Move<"},
+	votes := regexp.MustCompile(thumbs)
+	names := regexp.MustCompile(`<span>(?:<span class="past">In </span>)?(\w+)`)
+	for path, want := range map[string]struct{ picture, menu []string }{
+		"/podcasts":       {[]string{"Play", "Queue"}, []string{"Play", "Queue", "Played", "Star"}},
+		"/youtube":        {[]string{"Playlists"}, nil},
+		"/queue/playlist": {[]string{"Playlists"}, []string{"Move"}},
 	} {
 		page := l.Page(path)
 		checkMarkup(t, path, page)
@@ -75,18 +81,110 @@ func TestTilesHaveTheirActions(t *testing.T) {
 		if len(tiles) == 0 {
 			t.Fatalf("%s has no tiles", path)
 		}
+		found := func(part string) (found []string) {
+			for _, each := range names.FindAllStringSubmatch(part, -1) {
+				found = append(found, each[1])
+			}
+			return found
+		}
 		for _, each := range tiles {
 			picture, rest, _ := strings.Cut(each, `<div class="about">`)
-			_, menu, found := strings.Cut(rest, `class="menu options"`)
-			if !found || strings.Count(picture, `data-on="later"`) != 1 || strings.Contains(picture, `class="play"`) != (path == "/podcasts") {
-				t.Errorf("%s: got %s", path, each)
+			about, _, _ := strings.Cut(rest, "popover ")
+			_, menu, _ := strings.Cut(rest, `class="menu options"`)
+			menu, _, _ = strings.Cut(menu, "</div>")
+			if !slices.Equal(found(picture), want.picture) || !slices.Equal(found(menu), want.menu) {
+				t.Errorf("%s: got %q on the picture and %q in the menu", path, found(picture), found(menu))
 			}
-			for _, name := range want {
-				if !strings.Contains(menu, name) {
-					t.Errorf("%s has no %q in %s", path, name, menu)
+			if !votes.MatchString(about) || strings.Count(each, `class="votes"`) != 1 {
+				t.Errorf("%s has no votes below the picture, or more: %s", path, each)
+			}
+			if strings.Contains(each, `class="dots"`) != (want.menu != nil) || strings.Contains(each, `class="menu options"`) != (want.menu != nil) {
+				t.Errorf("%s has an empty menu, or none: %s", path, each)
+			}
+		}
+	}
+}
+
+func TestOnlyListsHaveArrows(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.Sync(false)
+	const arrow = `#icon-like"`
+	if page := l.Page("/"); !strings.Contains(page, arrow) || regexp.MustCompile(thumbs).MatchString(page) {
+		t.Errorf("Hacker News: got %s", page)
+	}
+	if page := inList(l, "/youtube"); !strings.Contains(page, arrow) || regexp.MustCompile(thumbs).MatchString(page) {
+		t.Errorf("a list: got %s", page)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/youtube", nil)
+	request.AddCookie(&http.Cookie{Name: "view-youtube", Value: "cards"})
+	response := httptest.NewRecorder()
+	l.Handler().ServeHTTP(response, request)
+	if page := response.Body.String(); !strings.Contains(page, `class="card `) || strings.Contains(page, arrow) || !regexp.MustCompile(thumbs).MatchString(page) {
+		t.Errorf("cards: got %s", page)
+	}
+}
+
+func TestVideosHaveOnePlaylistMenu(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.YouTube.Others = []string{"fixed"}
+	l.Sync(false)
+	l.Do(`UPDATE lists SET editable = 0 WHERE title = 'fixed'`)
+	mine := apptest.Itoa(l.ListOf("youtube", "mine").ID)
+	menu := regexp.MustCompile(`(?s)<div popover id="lists-2".*?</div>`)
+	expect := func(on, today, listed bool) {
+		t.Helper()
+		for _, view := range []string{"cards", "list", "thumbnails"} {
+			request := httptest.NewRequest(http.MethodGet, "/youtube", nil)
+			request.AddCookie(&http.Cookie{Name: "view-youtube", Value: view})
+			response := httptest.NewRecorder()
+			l.Handler().ServeHTTP(response, request)
+			page := response.Body.String()
+			checkMarkup(t, view, page)
+			choice := `name="add" value="` + mine + `"`
+			if listed {
+				choice = `name="remove" value="` + mine + `"`
+			}
+			found := menu.FindString(page)
+			if at, other := strings.Index(found, ">Today<"), strings.Index(found, ">mine<"); at < 0 || other < at {
+				t.Errorf("%s: got %s", view, found)
+			}
+			for _, want := range []string{`action="/item/2/watch"`, fmt.Sprintf(`data-on="later" aria-pressed="%t">Today<`, today), `action="/item/2/lists"`, choice, `title="fixed" disabled>`} {
+				if !strings.Contains(found, want) {
+					t.Errorf("%s has no %s in %s", view, want, found)
+				}
+			}
+			if strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, on)) {
+				t.Errorf("%s: the button is wrong in %s", view, page)
+			}
+			for _, not := range []string{`title="Queue"`, `title="Lists"`, `title="Save"`, "Watched"} {
+				if _, article, _ := strings.Cut(page, "<article"); strings.Contains(article, not) {
+					t.Errorf("%s has %s", view, not)
 				}
 			}
 		}
+	}
+	expect(false, false, false)
+	l.Watch("2", "later")
+	expect(true, true, false)
+	l.Presses("/item/2/lists", url.Values{"add": {mine}})
+	expect(true, true, true)
+	l.Watch("2", "")
+	expect(true, false, true)
+	l.Presses("/item/2/lists", url.Values{"remove": {mine}})
+	expect(false, false, false)
+
+	// With no playlists the menu has only Today, and without YouTube there is Queue instead.
+	l.Do(`DELETE FROM lists WHERE service = 'youtube'`)
+	page := l.Page("/youtube")
+	checkMarkup(t, "/youtube", page)
+	if found := menu.FindString(page); !strings.Contains(found, ">Today<") || strings.Contains(found, `/lists"`) {
+		t.Errorf("without playlists: got %s", found)
+	}
+	l.Do(`DELETE FROM settings WHERE name = 'youtube-token'`)
+	page = l.Page("/youtube")
+	checkMarkup(t, "/youtube", page)
+	if !strings.Contains(page, `data-on="later" aria-pressed="false" title="Queue"`) || strings.Contains(page, "lists-2") || strings.Contains(page, `class="dots"`) {
+		t.Errorf("without YouTube: got %s", page)
 	}
 }
 

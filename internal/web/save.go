@@ -53,7 +53,8 @@ func (s *server) save(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveItem keeps whether the reader wants an item saved, for Karakeep to be sent. An episode is starred in Pocket
-// Casts instead, so it needs no Karakeep, and a list there doesn't hold it.
+// Casts instead, so it needs no Karakeep, and a list there doesn't hold it. A video goes in playlists instead, though
+// one saved before can still be taken off.
 func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 	value := r.FormValue("value")
 	if value != "0" && value != "1" {
@@ -61,7 +62,7 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i, err := s.posted(r)
-	if err == nil && i.Source != "podcast" && !s.registry.Has(integration.Karakeep) {
+	if err == nil && i.Source != "podcast" && (!s.registry.Has(integration.Karakeep) || i.Source == "youtube" && value == "1") {
 		err = sql.ErrNoRows
 	}
 	held, already := false, i.Bookmarked != 0
@@ -162,24 +163,29 @@ func (s *server) mark(change func(context.Context, int64) error) http.HandlerFun
 // rate keeps whether the reader likes an item.
 func (s *server) rate(w http.ResponseWriter, r *http.Request) {
 	rating, ok := map[string]int{"-1": -1, "0": 0, "1": 1}[r.FormValue("value")]
-	s.press(w, r, ok, func(id int64) error { return s.store.Rate(r.Context(), id, rating) })
+	s.press(w, r, ok, func(i store.Item) error { return s.store.Rate(r.Context(), i.ID, rating) })
 }
 
-// watch keeps whether an item is in Queue, or was watched or played.
+// watch keeps whether an item is in Queue, or an episode was played.
 func (s *server) watch(w http.ResponseWriter, r *http.Request) {
 	value := r.FormValue("value")
-	s.press(w, r, value == "" || value == "later" || value == "watched", func(id int64) error { return s.store.Watch(r.Context(), id, value) })
+	s.press(w, r, value == "" || value == "later" || value == "watched", func(i store.Item) error {
+		if value == "watched" && i.Source != "podcast" {
+			return sql.ErrNoRows
+		}
+		return s.store.Watch(r.Context(), i.ID, value)
+	})
 }
 
 // press makes a change the reader chose, if it is one there is, and has the services sent it.
-func (s *server) press(w http.ResponseWriter, r *http.Request, ok bool, change func(id int64) error) {
+func (s *server) press(w http.ResponseWriter, r *http.Request, ok bool, change func(store.Item) error) {
 	if !ok {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
 	i, err := s.posted(r)
 	if err == nil {
-		err = change(i.ID)
+		err = change(i)
 	}
 	if err != nil {
 		fail(w, err)

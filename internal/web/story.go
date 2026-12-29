@@ -24,6 +24,18 @@ type card struct {
 	Moves  []choice // The lists it can move to.
 	Music  bool     // Whether it is a song, which opens in YouTube Music.
 	Number int
+	Picks  bool // Whether it is a video whose playlists, with the Today one, are chosen in one menu.
+}
+
+// Extras is whether its thumbnail has anything for a menu, beyond the votes and what is on the picture.
+func (c card) Extras(karakeep bool) bool {
+	if !c.Known() {
+		return c.DiscussionURL != ""
+	}
+	if len(c.Moves) > 0 || c.Page() != "" {
+		return true
+	}
+	return c.Source != "youtube" && (karakeep || c.Queues() || len(c.Lists) > 0)
 }
 
 // Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes

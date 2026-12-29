@@ -55,30 +55,32 @@ func TestSavingAnEntryThatIsNoItemLikesIt(t *testing.T) {
 	}
 }
 
-func TestBookmarkedVideoIsLikedOnYouTube(t *testing.T) {
+func TestVideosAreNotSaved(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Sync(false)
-	bookmark := func(value string) {
-		t.Helper()
-		l.Presses("/item/2/save", url.Values{"value": {value}})
+	for path, form := range map[string]url.Values{"/item/2/save": {"value": {"1"}}, "/item/2/watch": {"value": {"watched"}}, "/item/1/watch": {"value": {"watched"}}} {
+		if code := l.Post(path, form); code != http.StatusNotFound {
+			t.Errorf("%s: got %d", path, code)
+		}
 	}
-	l.Presses("/item/2/rating", url.Values{"value": {"-1"}})
-	l.Likes(1)
-	bookmark("1")
-	l.Likes(2)
-	if l.YouTube.Ratings["video"] != "like" {
-		t.Errorf("got %v", l.YouTube.Ratings)
+	l.Sync(false)
+	l.Rated(2, 0)
+	if i := l.Item(2); i.Bookmarked != 0 || i.Watch != "" || len(l.Karakeep.Bookmarks) != 0 {
+		t.Errorf("got %+v and %v", i, l.Karakeep.Bookmarks)
 	}
-	bookmark("0")
-	l.Rated(2, 1)
-	bookmark("1")
-	if n := l.Count(`SELECT COUNT(*) FROM unsent WHERE kind = 'like'`); n != 0 {
-		t.Error("a video already liked is to be sent again")
+
+	// One saved or watched before that stays so, and can still be taken off or queued.
+	l.Do(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (2, 1, 1)`)
+	l.Do(`UPDATE items SET watch = 'watched' WHERE id = 2`)
+	page := l.Page("/youtube")
+	checkMarkup(t, "/youtube", page)
+	if strings.Contains(page, `/save"`) || !strings.Contains(page, `value="later" data-on="later" aria-pressed="false">Today<`) || !strings.Contains(l.Page("/saved"), ">A video<") {
+		t.Errorf("got %s", page)
 	}
-	l.Likes(2)
-	l.Presses("/item/2/rating", url.Values{"value": {"0"}})
-	if l.Item(2).Bookmarked == 0 {
-		t.Error("turning Like off took the bookmark")
+	l.Presses("/item/2/save", url.Values{"value": {"0"}})
+	l.Watch("2", "later")
+	if i := l.Item(2); i.Bookmarked != 0 || i.Watch != "later" {
+		t.Errorf("got %+v", i)
 	}
 }
 
@@ -87,10 +89,9 @@ func TestBookmarkingAgainDoesNotLike(t *testing.T) {
 	l, _ := apptest.WithKept(t)
 	l.Mark("1")
 	l.Rated(1, 0)
-	l.Presses("/item/2/save", url.Values{"value": {"1"}})
-	l.Presses("/item/2/rating", url.Values{"value": {"-1"}})
-	l.Presses("/item/2/save", url.Values{"value": {"1"}})
-	l.Rated(2, -1)
+	l.Presses("/item/1/rating", url.Values{"value": {"-1"}})
+	l.Mark("1")
+	l.Rated(1, -1)
 }
 
 func TestTakingOutOfAListLeavesTheLike(t *testing.T) {
@@ -112,7 +113,7 @@ func TestWhatDoesNotLike(t *testing.T) {
 	l.Presses("/item/2/move", url.Values{"from": {"0"}, "to": {apptest.Itoa(l.ListOf("youtube", "mine").ID)}})
 	l.Presses("/item/1/move", url.Values{"from": {apptest.Itoa(l.ListOf("karakeep", "mine").ID)}, "to": {apptest.Itoa(l.ListOf("karakeep", "nested").ID)}})
 	l.Sync(false)
-	l.Watch("2", "watched")
+	l.Watch("2", "")
 	if l.Item(1).Bookmarked == 0 || len(l.Karakeep.Lists["nested"]) != 1 {
 		t.Errorf("got %+v and %v", l.Item(1), l.Karakeep.Lists)
 	}
@@ -143,12 +144,13 @@ func TestWhatServicesSayDoesNotLike(t *testing.T) {
 
 	// Nor does sending a save again after its like was taken back.
 	l.Karakeep.Down = true
-	l.Presses("/item/2/save", url.Values{"value": {"1"}})
-	l.Presses("/item/2/rating", url.Values{"value": {"0"}})
+	l.Presses("/save", url.Values{"url": {"https://example.com/new"}})
+	l.Rated(4, 1)
+	l.Presses("/item/4/rating", url.Values{"value": {"0"}})
 	l.SyncAll(true)
 	l.Karakeep.Down = false
 	l.SyncAll(false)
-	l.Rated(2, 0)
+	l.Rated(4, 0)
 }
 
 func TestSavingAndLikingHappenTogether(t *testing.T) {
@@ -435,7 +437,7 @@ func TestSavedShowsWhatListsHold(t *testing.T) {
 	}
 	expect("Away", "A story", "Old")
 	l.Post("/item/1/save", url.Values{"value": {"1"}})
-	l.Post("/item/2/save", url.Values{"value": {"1"}})
+	l.Do(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (2, 1, ?)`, time.Now().UnixMilli()) // Saved when videos could be.
 	l.Post("/item/0/lists", url.Values{"remove": {apptest.Itoa(mine)}, "url": {old.URL}})
 	items, _ := l.Store.Saved(t.Context())
 	if len(items) != 3 || items[2].Title != "Away" {
@@ -452,7 +454,7 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 	l.Sync(false)
 	l.Watch("2", "later")
 	page := l.Page("/queue")
-	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 5 || strings.Contains(page, `>Move<`) {
+	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 3 || strings.Contains(page, `>Move<`) {
 		t.Errorf("got %s", page)
 	}
 	l.Page("/saved")
@@ -460,7 +462,7 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 		t.Errorf("showing them made %d items", n)
 	}
 	video := url.Values{"source": {"youtube"}, "url": {store.VideoURL("elsewhere")}}
-	for path, value := range map[string]string{"/item/0/rating": "1", "/item/0/watch": "watched"} {
+	for path, value := range map[string]string{"/item/0/rating": "1", "/item/0/watch": "later"} {
 		video.Set("value", value)
 		if code := l.Post(path, video); code != http.StatusSeeOther {
 			t.Errorf("%s gave %d", path, code)
@@ -469,7 +471,7 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 	if code := l.Post("/item/0/rating", url.Values{"source": {"feed"}, "url": {"https://example.com/one"}, "value": {"-1"}}); code != http.StatusSeeOther {
 		t.Errorf("got %d", code)
 	}
-	if i := l.Item(3); i.Rating*i.Rating != 1 || l.Item(4).Rating*l.Item(4).Rating != 1 || l.Count(`SELECT COUNT(*) FROM items WHERE watch = 'watched' AND source = 'youtube'`) != 1 {
+	if i := l.Item(3); i.Rating*i.Rating != 1 || l.Item(4).Rating*l.Item(4).Rating != 1 || l.Count(`SELECT COUNT(*) FROM items WHERE watch = 'later' AND source = 'youtube'`) != 2 {
 		t.Errorf("got %+v and %+v", i, l.Item(4))
 	}
 	if code := l.Post("/item/0/rating", url.Values{"url": {"https://example.com/unknown"}, "value": {"1"}}); code != http.StatusNotFound {
