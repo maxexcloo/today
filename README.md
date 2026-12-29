@@ -293,7 +293,8 @@ what you press here stays here. The AI model isn't sent any of it, and it isn't 
 - **Continue Watching:** shows and films in progress, in Queue, even those you never added to your library.
 - **Library:** the shows and films you added there and haven't watched, in Queue too. The last watched or added comes first.
 - **New Episodes:** those of your library's shows that came out in the last 30 days, without specials. They come from
-  Stremio's catalogue, Cinemeta, for the 50 shows you watched or changed last that have an ID at IMDb.
+  Stremio's catalogue, Cinemeta, for the 50 shows you watched or changed last that have an ID at IMDb, and each show's are
+  read every three hours.
 
 A show or film leaves Queue once it is watched there or taken out of the library. An error or an empty answer changes
 nothing. Disconnecting keeps everything already here. Posters and stills come straight to your browser from Stremio's

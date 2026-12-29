@@ -4,6 +4,7 @@ package hn
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -45,7 +46,7 @@ func (s *Service) Meta() integration.Meta {
 func (s *Service) Connected(context.Context) bool { return true }
 
 // update saves the front page, with which stories are on it, and refreshes the last two days' stories. An error or
-// an empty front page leaves the ones last on it.
+// an empty front page leaves the ones last on it, and a story that fails doesn't hold up the rest.
 func (s *Service) update(ctx context.Context) error {
 	var front []int64
 	if err := integration.GetJSON(ctx, s.client, api+"/topstories.json", &front); err != nil {
@@ -66,22 +67,23 @@ func (s *Service) update(ctx context.Context) error {
 			ids[i.ExternalID] = true
 		}
 	}
-	group, each := errgroup.WithContext(ctx)
+	var group errgroup.Group
 	group.SetLimit(6)
 	for id := range ids {
 		group.Go(func() error {
-			story, err := s.Story(each, id)
+			story, err := s.Story(ctx, id)
 			if err != nil || story.Title == "" {
 				return err
 			}
 			story.At = time.Now()
-			return s.store.Save(each, story)
+			return s.store.Save(ctx, story)
 		})
 	}
-	if err := group.Wait(); err != nil || len(homepage) == 0 {
-		return err
+	failed := group.Wait()
+	if len(homepage) == 0 {
+		return failed
 	}
-	return s.store.SetHomepage(ctx, homepage)
+	return errors.Join(failed, s.store.SetHomepage(ctx, homepage))
 }
 
 // Story is a story dated when it was posted, or an empty item if the ID isn't one's.

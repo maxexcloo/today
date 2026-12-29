@@ -96,16 +96,24 @@ func TestHomepageIsTheLatestTop30(t *testing.T) {
 		expect("after "+empty, 21, 50)
 	}
 	l.Web[api+"/topstories.json"] = front(60, 70)
-	delete(l.Web, api+"/item/65.json")
+	delete(l.Web, api+"/item/70.json")
 	if err := hn.Update(l.App.HackerNews, t.Context()); err == nil {
 		t.Error("a missing story worked")
 	}
-	expect("after a story failed", 21, 50)
+	expect("after a story failed", 60, 69)
+	if n := l.Count(`SELECT COUNT(*) FROM items WHERE CAST(external_id AS INTEGER) BETWEEN 60 AND 70`); n != 10 {
+		t.Errorf("%d of the other 10 were saved", n)
+	}
+	l.Web[api+"/topstories.json"] = front(60, 70)
+	if err := hn.Update(l.App.HackerNews, t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect("once it no longer fails", 60, 70)
 	delete(l.Web, api+"/topstories.json")
 	if err := hn.Update(l.App.HackerNews, t.Context()); err == nil {
 		t.Error("a missing front page worked")
 	}
-	expect("after an error", 21, 50)
+	expect("after an error", 60, 70)
 }
 
 func TestThreadIsCleaned(t *testing.T) {

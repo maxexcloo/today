@@ -33,7 +33,7 @@ const every = 5 * time.Minute
 
 // New is one that isn't started yet.
 func New(conf config.Service, client *http.Client, st *store.Store) *Service {
-	k := &Service{Signal: integration.NewSignal(), client: client, conf: conf, store: st}
+	k := &Service{Signal: integration.NewSignal(), client: integration.KeyClient(client), conf: conf, store: st}
 	k.Track(integration.Karakeep, "Karakeep")
 	k.ListSync = &integration.ListSync{Every: every, Service: integration.Karakeep, Shelf: k, Signal: k.Signal, Store: st}
 	return k

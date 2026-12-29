@@ -41,6 +41,7 @@ type Service struct {
 	API      string                // Where YouTube's own is, which tests replace.
 	ListSync *integration.ListSync // Keeps the lists here and there the same.
 
+	client     *http.Client
 	feeds      Feeds
 	oauth      *oauth2.Config
 	queue      queuePlaylist
@@ -51,9 +52,9 @@ type Service struct {
 
 // Feeds is where the channels subscribed to have their feeds, as Miniflux does.
 type Feeds interface {
-	// KeepChannels removes the feeds of channels no longer subscribed to, and gives the category for them and
-	// the channels without a feed.
-	KeepChannels(ctx context.Context, subscribed map[string]bool) (category int64, missing []string, err error)
+	// KeepChannels removes the feeds of channels no longer subscribed to, when the subscriptions are whole, and
+	// gives the category for them and the channels without a feed.
+	KeepChannels(ctx context.Context, subscribed map[string]bool, whole bool) (category int64, missing []string, err error)
 	// AddChannel adds a channel's feed. Again is whether to try one that failed later.
 	AddChannel(ctx context.Context, category int64, channel string) (again bool, err error)
 }
@@ -67,10 +68,11 @@ type queuePlaylist struct {
 
 // New is one that isn't started yet. Public is this app's own address, where Google sends the reader back to.
 // Without feeds, subscriptions aren't read.
-func New(conf config.Google, public string, st *store.Store, feeds Feeds) *Service {
+func New(conf config.Google, public string, client *http.Client, st *store.Store, feeds Feeds) *Service {
 	y := &Service{
 		Signal: integration.NewSignal(),
 		API:    "https://www.googleapis.com/youtube/v3",
+		client: integration.KeyClient(client),
 		feeds:  feeds,
 		oauth: &oauth2.Config{
 			ClientID: conf.ID, ClientSecret: conf.Secret, RedirectURL: public + "/youtube/callback",
@@ -143,7 +145,7 @@ func (y *Service) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "That sign-in expired. Go back and connect YouTube again.", http.StatusBadRequest)
 		return
 	}
-	token, err := y.oauth.Exchange(r.Context(), r.FormValue("code"))
+	token, err := y.oauth.Exchange(context.WithValue(r.Context(), oauth2.HTTPClient, y.client), r.FormValue("code"))
 	if err != nil {
 		log.Printf("YouTube sign-in: %v", err)
 		http.Error(w, "Google didn't complete the sign-in. Go back and try again.", http.StatusBadGateway)
@@ -199,27 +201,59 @@ func (y *Service) sync(ctx context.Context) error {
 	if y.feeds != nil {
 		err = errors.Join(err, y.SyncSubscriptions(ctx))
 	}
-	var refused *oauth2.RetrieveError
-	if errors.As(err, &refused) && refused.ErrorCode == "invalid_grant" {
-		log.Printf("YouTube: %v", err)
-		return cmp.Or(y.store.SetSetting(ctx, tokenSetting, ""), errConnect) // The page offers to connect again.
+	if errors.Is(err, errConnect) {
+		return errConnect // What came after it only failed for want of a sign-in.
 	}
 	return err
 }
 
-func (y *Service) call(ctx context.Context, method, path string, body, into any) error {
+// signedIn is a client with the sign-in, which is renewed and kept when it has run out. One that Google ended is
+// forgotten, so that the page offers to connect again.
+func (y *Service) signedIn(ctx context.Context) (*http.Client, error) {
 	saved, err := y.store.Setting(ctx, tokenSetting)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if saved == "" {
-		return errDisconnected
+		return nil, errDisconnected
 	}
 	var token oauth2.Token
 	if err := json.Unmarshal([]byte(saved), &token); err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, y.client)
+	fresh, err := y.oauth.TokenSource(ctx, &token).Token()
+	var refused *oauth2.RetrieveError
+	ended := errors.As(err, &refused) && refused.ErrorCode == "invalid_grant"
+	if refused != nil && !ended {
+		return nil, fmt.Errorf("Google didn't renew the sign-in: %s", refused.Response.Status) // Its answer isn't for a page.
+	}
+	if err != nil && !ended {
+		return nil, err
+	}
+	if ended || fresh.AccessToken != token.AccessToken {
+		renewed := ""
+		if !ended {
+			encoded, _ := json.Marshal(fresh)
+			renewed = string(encoded)
+		}
+		// The reader may have signed in again or out since.
+		if swapped, err := y.store.SwapSetting(ctx, tokenSetting, saved, renewed); err != nil || !swapped {
+			return nil, cmp.Or(err, errors.New("the sign-in changed meanwhile"))
+		}
+	}
+	if ended {
+		return nil, errConnect
+	}
+	return oauth2.NewClient(ctx, oauth2.StaticTokenSource(fresh)), nil
+}
+
+func (y *Service) call(ctx context.Context, method, path string, body, into any) error {
+	client, err := y.signedIn(ctx)
+	if err != nil {
 		return err
 	}
-	content, err := integration.Request(ctx, y.oauth.Client(ctx, &token), method, y.API+path, nil, body)
+	content, err := integration.Request(ctx, client, method, y.API+path, nil, body)
 	if reason(err) == "quotaExceeded" {
 		// Everything waits for the next day's allowance, so this counts as YouTube being down
 		// rather than as an answer about one video.

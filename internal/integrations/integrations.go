@@ -36,8 +36,8 @@ type All struct {
 	YouTube       *youtube.Service
 }
 
-// New makes every integration, whether it is set up or not. Nothing runs until the registry is started. The
-// client is shared by those that don't need one of their own.
+// New makes every integration, whether it is set up or not. Nothing runs until the registry is started. Those
+// sent a key make their own client from the one given.
 func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	r := &integration.Registry{}
 	a := &All{
@@ -48,7 +48,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 		HomeAssistant: homeassistant.New(conf.HomeAssistant, client, st),
 		Karakeep:      karakeep.New(conf.Karakeep, client, st),
 		Miniflux:      miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
-		PocketCasts:   pocketcasts.New(st),
+		PocketCasts:   pocketcasts.New(client, st),
 		Reddit:        reddit.New(conf.Redlib, client, st),
 		Stremio:       stremio.New(client, st),
 	}
@@ -56,7 +56,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	if conf.Miniflux.URL != "" {
 		feeds = a.Miniflux
 	}
-	a.YouTube = youtube.New(conf.Google, conf.PublicURL, st, feeds)
+	a.YouTube = youtube.New(conf.Google, conf.PublicURL, client, st, feeds)
 	a.YouTube.OnMoved(func() { r.SendNow(integration.Miniflux) })
 
 	// This is the sidebar's order: from A to Z by section, then by label.

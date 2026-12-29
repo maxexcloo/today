@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 	"time"
 
@@ -158,4 +159,31 @@ func TestFeedsLeaveOutShorts(t *testing.T) {
 	if last, _ := l.Store.Setting(t.Context(), "miniflux-entry"); last != "2" {
 		t.Errorf("got %q as the last entry", last)
 	}
+}
+
+func TestPressesShareOneSend(t *testing.T) {
+	l, m := apptest.WithFeeds(t)
+	l.App.Miniflux.Reading().Lock() // As a slow update does.
+	before := runtime.NumGoroutine()
+	for range 200 {
+		l.App.Miniflux.SendNow()
+	}
+	more := runtime.NumGoroutine() - before
+	l.Do(`UPDATE items SET read = 1 WHERE id = 3`)
+	l.Do(`INSERT INTO unsent (item_id, kind) VALUES (3, 'read')`)
+	l.App.Miniflux.SendNow()
+	l.App.Miniflux.Reading().Unlock()
+	if more > 5 {
+		t.Errorf("%d are waiting to send", more)
+	}
+	for range 100 {
+		m.Lock()
+		read := m.Entries[3].Status == "read"
+		m.Unlock()
+		if read {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the last press was never sent")
 }

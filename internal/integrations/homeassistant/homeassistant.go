@@ -38,10 +38,7 @@ type Service struct {
 
 // New is one that isn't started yet.
 func New(conf config.Service, client *http.Client, st *store.Store) *Service {
-	own := *client
-	// Home Assistant has no reason to send the token anywhere else.
-	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	s := &Service{client: &own, conf: conf, store: st}
+	s := &Service{client: integration.KeyClient(client), conf: conf, store: st}
 	s.Job = integration.NewJob(integration.HomeAssistant, "Home Assistant", every, s.Update)
 	return s
 }

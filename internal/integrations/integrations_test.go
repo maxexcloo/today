@@ -2,6 +2,9 @@ package integrations_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -116,4 +119,40 @@ func TestLoopsSyncAtTheStartAndWhenAsked(t *testing.T) {
 	asked := time.Now()
 	r.SyncNow()
 	since(asked)
+}
+
+func TestRedirectsFromServicesWithAKeyAreNotFollowed(t *testing.T) {
+	l, _ := apptest.WithFeeds(t)
+	followed := make(chan string, 100)
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		followed <- fmt.Sprint(r.Method, " ", r.URL, " ", r.Header)
+		fmt.Fprint(w, "{}")
+	}))
+	defer elsewhere.Close()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/sign-in", http.StatusFound)
+	}))
+	defer proxy.Close()
+	l.Config.Karakeep.URL, l.YouTubeAPI = proxy.URL, proxy.URL
+	l.SetMiniflux(proxy.URL)
+	l.Do(`INSERT INTO unsent (item_id, kind) VALUES (3, 'read')`)
+	l.Do(`INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created) VALUES (3, 0, 1, 'one', 1)`)
+
+	l.App.Miniflux.Send()
+	l.Feeds(true)
+	if n := l.Count(`SELECT COUNT(*) FROM unsent WHERE kind = 'read'`); n != 1 {
+		t.Error("the press to Miniflux counts as sent")
+	}
+	if err := l.App.Karakeep.SyncBookmarks(t.Context()); err == nil {
+		t.Error("Karakeep worked")
+	}
+	if n := l.Count(`SELECT COUNT(*) FROM bookmarks WHERE bookmark_id = 'one'`); n != 1 {
+		t.Error("the press to Karakeep counts as sent")
+	}
+	if _, err := l.App.YouTube.Lists(t.Context()); err == nil {
+		t.Error("YouTube worked")
+	}
+	if len(followed) > 0 {
+		t.Errorf("a redirect was followed: %s", <-followed)
+	}
 }
