@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -254,7 +255,7 @@ func (i story) Headline() string {
 }
 
 // Place is where the item is from, as it is named: its subreddit, channel, feed, show, authors or site. A show in
-// progress has the episode it goes on from, such as S01E04, and other titles in Stremio say what they are.
+// progress has the episode it goes on from, such as S01E04 or Episode 88, and other titles in Stremio say what they are.
 func (i story) Place() string {
 	switch {
 	case i.Source == "reddit":
@@ -264,8 +265,11 @@ func (i story) Place() string {
 	case strings.HasPrefix(i.ExternalID, store.StremioMovie+":"):
 		return "Film"
 	}
-	parts := strings.Split(i.Resume, ":")
+	parts := strings.Split(path.Base(i.Resume), ":")
 	if n := len(parts); n > 2 {
+		if slices.Contains([]string{"anidb", "anilist", "kitsu", "mal"}, parts[0]) { // These number episodes without seasons.
+			return "Episode " + parts[n-1]
+		}
 		season, one := strconv.Atoi(parts[n-2])
 		episode, other := strconv.Atoi(parts[n-1])
 		if one == nil && other == nil {

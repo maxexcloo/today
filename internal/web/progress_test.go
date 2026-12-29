@@ -64,6 +64,12 @@ func TestContinueWatchingSaysWhereItGoesOn(t *testing.T) {
 			}
 		}
 	}
+	// Some catalogues number a show's episodes without seasons.
+	c.Library[1] = apptest.StremioTitle("series", "tt200", "A Series", 3, integration.Object{"timeOffset": 600000, "duration": 1800000, "video_id": "kitsu:12:34"})
+	l.Shows(false)
+	if card := article(l.Page("/tv/continue-watching"), "A Series"); !strings.Contains(card, "Episode 34") {
+		t.Errorf("got %s", card)
+	}
 	// Once finished nothing is left of it.
 	c.Library[1] = apptest.StremioTitle("series", "tt200", "A Series", 3)
 	l.Shows(false)
