@@ -98,7 +98,11 @@
   </div>
   <div class="playing"><a target="_blank" rel="noopener noreferrer"></a><small></small></div>
   <div class="seek"><output>0:00</output><input type="range" min="0" max="0" value="0" step="1" aria-label="Position" /><span>0:00</span></div>
-  <button type="button" class="close" aria-label="Close Player" title="Close Player">{{template "icon" "close"}}</button>
+  <div class="ends">
+    <button type="button" popovertarget="player-queue" aria-label="Queue" title="Queue">{{template "icon" "queue"}}</button>
+    <div popover id="player-queue" class="popup player-queue" role="region" aria-label="Up Next"></div>
+    <button type="button" class="close" aria-label="Close Player" title="Close Player">{{template "icon" "close"}}</button>
+  </div>
 </section>
 {{end}}
 

@@ -2391,7 +2391,7 @@ pre {
   box-shadow: 0 -4px 16px #00000033;
   display: grid;
   gap: 0 16px;
-  grid-template-areas: "controls playing seek close";
+  grid-template-areas: "controls playing seek ends";
   grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr) auto;
   left: 0;
   padding: 6px var(--side) calc(6px + env(safe-area-inset-bottom));
@@ -2423,7 +2423,8 @@ pre {
   width: 44px;
 }
 
-.player button:hover {
+.player button:hover,
+.player button:has(+ :popover-open) {
   background: var(--raised);
   color: var(--text);
 }
@@ -2451,9 +2452,81 @@ pre {
   display: none;
 }
 
-.player .close {
-  grid-area: close;
+.ends {
+  display: flex;
+  grid-area: ends;
   margin-right: -10px;
+}
+
+/* Up Next, above the player at its end. */
+.player-queue {
+  inset: auto var(--side) calc(var(--player, 58px) + env(safe-area-inset-bottom) + 8px) auto;
+  margin: 0;
+  max-height: min(420px, 60dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  position-area: none;
+  width: min(360px, 100vw - 24px);
+}
+
+.player-queue h2 small,
+.player-queue p {
+  color: var(--muted);
+}
+
+.player-queue p {
+  padding-bottom: 6px;
+}
+
+.player-queue ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.player-queue li {
+  align-items: center;
+  display: flex;
+}
+
+.player-queue a {
+  border-radius: 5px;
+  flex: 1;
+  line-height: 1.3;
+  min-width: 0;
+  outline-offset: -2px;
+  padding: 6px;
+}
+
+.player-queue a:hover,
+.player-queue [aria-current] {
+  background: var(--raised);
+  text-decoration: none;
+}
+
+.player-queue [aria-current] span {
+  color: var(--accent);
+}
+
+.player-queue :is(a span, a small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-queue a span {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.player-queue a small {
+  color: var(--muted);
+}
+
+.player-queue button svg {
+  height: 18px;
+  width: 18px;
 }
 
 .playing {
@@ -2513,13 +2586,18 @@ body:has(.player:not([hidden])) {
     --side: 12px;
     gap: 0 10px;
     grid-template-areas:
-      "controls playing close"
+      "controls playing ends"
       "seek seek seek";
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .full .player {
     --side: 12px;
+  }
+
+  .player-queue {
+    left: var(--side);
+    width: auto;
   }
 }
 

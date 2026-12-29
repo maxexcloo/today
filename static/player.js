@@ -7,6 +7,7 @@ const title = box.querySelector(".playing a");
 const about = box.querySelector(".playing small");
 const seek = box.querySelector("input");
 const [elapsed, total] = [box.querySelector("output"), box.querySelector(".seek span")];
+const queue = box.querySelector("#player-queue");
 const saveEvery = 30000;
 
 let episode; // What the bar is open for, or undefined.
@@ -15,6 +16,7 @@ let told; // The last position Today has.
 let toldAt = 0;
 let leaving = false;
 let dragging = false;
+let asked; // The last request for the queue, as an earlier one can answer after it.
 
 const position = () => Math.floor(start ?? audio.currentTime);
 const length = () => (Number.isFinite(audio.duration) ? audio.duration : episode.length);
@@ -98,6 +100,7 @@ function open(next) {
 function close() {
   episode = undefined;
   start = undefined;
+  queue.hidePopover();
   box.hidden = true;
   sessionStorage.removeItem("player");
   audio.pause();
@@ -148,6 +151,93 @@ document.addEventListener("click", (event) => {
     title: chosen.title,
   });
   if (episode) latest(episode);
+});
+
+// element makes one with only text in it, as titles come from the shows.
+function element(name, text = "") {
+  const made = document.createElement(name);
+  made.textContent = text;
+  return made;
+}
+
+// queueRow has a link that plays as Play does or, for an episode without audio, opens in Pocket Casts.
+function queueRow({ audio: sound, id, length: long, link, position: at, show: from, title: name }) {
+  const row = element("li");
+  const open = element("a");
+  open.href = link;
+  open.rel = "noopener noreferrer";
+  open.target = "_blank";
+  open.title = name;
+  if (sound)
+    Object.assign(open.dataset, {
+      audio: sound,
+      episode: id,
+      length: long,
+      position: at,
+      show: from,
+      title: name,
+    });
+  if (episode?.id === String(id)) open.setAttribute("aria-current", "true");
+  const details = [from, long > 0 && clock(long)].filter(Boolean).join(" · ");
+  open.append(element("span", name), element("small", details));
+  const remove = element("button");
+  remove.type = "button";
+  remove.title = "Remove From Queue";
+  remove.setAttribute("aria-label", `Remove ${name} From Queue`);
+  remove.append(box.querySelector(".close svg").cloneNode(true));
+  remove.addEventListener("click", () => takeOut(id, row, remove));
+  row.append(open, remove);
+  return row;
+}
+
+function drawQueue(rows) {
+  const heading = element("h2", "Up Next");
+  if (!rows.length) {
+    queue.replaceChildren(heading, element("p", "Nothing in Up Next"));
+    return;
+  }
+  heading.append(" ", element("small", rows.length));
+  const list = element("ul");
+  list.append(...rows);
+  queue.replaceChildren(heading, list);
+}
+
+async function takeOut(id, row, button) {
+  button.disabled = true;
+  const response = await fetch(`/item/${id}/watch`, {
+    body: new URLSearchParams({ value: "" }),
+    method: "POST",
+  }).catch(() => null);
+  if (!response?.ok) {
+    button.disabled = false;
+    alert("That didn't save. Try again.");
+    return;
+  }
+  const later = document.getElementById(id)?.querySelector('[data-on="later"]');
+  if (later) show(later, false);
+  if (!row.isConnected) return; // The queue was opened again since.
+  const beside = row.nextElementSibling ?? row.previousElementSibling;
+  drawQueue([...queue.querySelectorAll("li")].filter((each) => each !== row));
+  if (queue.matches(":popover-open"))
+    (beside?.querySelector("button") ?? box.querySelector("[popovertarget]")).focus();
+}
+
+queue.addEventListener("toggle", async ({ newState }) => {
+  if (newState !== "open") return;
+  queue.replaceChildren(element("h2", "Up Next"));
+  const request = (asked = fetch("/player/queue"));
+  const episodes = await request
+    .then((response) => (response.ok ? response.json() : null))
+    .catch(() => null);
+  if (request !== asked) return;
+  if (episodes) drawQueue(episodes.map(queueRow));
+  else queue.replaceChildren(element("h2", "Up Next"), element("p", "Couldn't Load Queue"));
+});
+
+// The link itself is played as any other is.
+queue.addEventListener("click", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest("a")) queue.hidePopover();
 });
 
 toggle.addEventListener("click", () => {

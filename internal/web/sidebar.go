@@ -244,13 +244,13 @@ func (s *server) playlistPlaces(ctx context.Context, v view, lists []store.List)
 	return []place{today}, nil
 }
 
-// podcastPlaces are Up Next, In Progress and Unplayed, and then the playlists.
+// podcastPlaces are In Progress and Unplayed, and then the playlists.
 func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) ([]place, error) {
 	var places []place
 	for _, each := range []struct {
 		label, source string
 		items         func(context.Context) ([]store.Item, error)
-	}{{"Up Next", "upnext", s.store.UpNext}, {"In Progress", "inprogress", s.store.InProgress}, {"Unplayed", "unplayed", s.store.Unplayed}} {
+	}{{"In Progress", "inprogress", s.store.InProgress}, {"Unplayed", "unplayed", s.store.Unplayed}} {
 		items, err := each.items(ctx)
 		if err != nil {
 			return nil, err

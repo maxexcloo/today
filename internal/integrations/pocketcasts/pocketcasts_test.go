@@ -2,6 +2,7 @@ package pocketcasts_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -251,8 +252,8 @@ func TestOnePartFailingLeavesTheRest(t *testing.T) {
 	l.Casts.Say("/user/new_releases", "", http.StatusInternalServerError)
 	l.Casts.Say("/user/playlist/list", "", http.StatusBadGateway)
 	l.Again(true)
-	if page := l.Page("/queue/up-next"); !strings.Contains(page, "Episode 3") {
-		t.Errorf("got %s", page)
+	if got := upNext(l); got != "3" {
+		t.Errorf("got %q", got)
 	}
 	if page := l.Page("/"); !strings.Contains(page, "A story") {
 		t.Errorf("got %s", page)
@@ -274,9 +275,8 @@ func TestUpNextOnlyTakesInAtFirst(t *testing.T) {
 	l.IsWatch(5, "watched")
 	starred(l, 4, true)
 	l.Rated(4, 0)
-	page := l.Page("/queue/up-next")
-	if !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 3") || strings.Contains(page, "Episode 2") {
-		t.Errorf("got %s", page)
+	if got := upNext(l); got != "13" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -297,8 +297,8 @@ func TestUpNextShapes(t *testing.T) {
 			l := apptest.WithPodcasts(t)
 			l.Casts.Say("/up_next/list", answer, 0)
 			l.Again(false)
-			if page := l.Page("/queue/up-next"); strings.Count(page, "<article") != 2 || !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 3") {
-				t.Errorf("got %s", page)
+			if got := upNext(l); len(got) != 2 || !strings.Contains(got, "1") || !strings.Contains(got, "3") {
+				t.Errorf("got %q", got)
 			}
 		})
 	}
@@ -347,7 +347,7 @@ func TestQueueingAnEpisode(t *testing.T) {
 	l.Changed(fmt.Sprintf(`/up_next/play_last {"episode":{"podcast":"%s","published":"%s","title":"Episode 1","url":"https://audio.example/1.mp3","uuid":"%s"},"version":2}`, apptest.UUID(100), published, apptest.UUID(1)))
 	l.Send(false)
 	l.Changed() // It is sent once.
-	if len(l.YouTube.Changes) != 0 || !strings.Contains(l.Page("/queue/up-next"), "Episode 1") {
+	if len(l.YouTube.Changes) != 0 || upNext(l) != "1" {
 		t.Errorf("asked YouTube for %v", l.YouTube.Changes)
 	}
 
@@ -403,7 +403,7 @@ func TestRefusedEpisodeIsNotSentAgain(t *testing.T) {
 		t.Errorf("asked for %q", l.Casts.Asked[asked:])
 	}
 	const line = "Pocket Casts refused to add to Up Next: Episode 1<"
-	for path, want := range map[string]bool{"/queue": true, "/queue/podcast": true, "/queue/up-next": true, "/queue/youtube": false, "/queue/playlist": false} {
+	for path, want := range map[string]bool{"/queue": true, "/queue/podcast": true, "/queue/unplayed": true, "/queue/youtube": false, "/queue/playlist": false} {
 		if page := l.Page(path); strings.Contains(page, line) != want {
 			t.Errorf("%s: got %s", path, page)
 		}
@@ -531,7 +531,7 @@ func TestPodcastPlaylists(t *testing.T) {
 
 	// Everything has both services' items once each, and each service's page only its own.
 	l.Watch("2", "later")
-	for path, want := range map[string][]string{"/queue": {"A video", "Episode 1", "Episode 2", "Episode 3"}, "/queue/podcast": {"Episode 1", "Episode 2", "Episode 3"}, "/queue/youtube": {"A video"}, "/queue/up-next": {"Episode 1", "Episode 2"}} {
+	for path, want := range map[string][]string{"/queue": {"A video", "Episode 1", "Episode 2", "Episode 3"}, "/queue/podcast": {"Episode 1", "Episode 2", "Episode 3"}, "/queue/youtube": {"A video"}} {
 		page := l.Page(path)
 		if strings.Count(page, "<article") != len(want) {
 			t.Errorf("%s: got %s", path, page)
@@ -542,11 +542,14 @@ func TestPodcastPlaylists(t *testing.T) {
 			}
 		}
 	}
+	if got := upNext(l); got != "12" {
+		t.Errorf("got %q in Up Next", got)
+	}
 	var places []string
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		places = append(places, link[3]+" "+link[4])
 	}
-	if want := []string{"Everything 4", "Pocket Casts 3", "Up Next 2", "In Progress 0", "Unplayed 2", "Mine 2", "YouTube 1"}; !slices.Equal(places, want) {
+	if want := []string{"Everything 4", "Pocket Casts 3", "In Progress 0", "Unplayed 2", "Mine 2", "YouTube 1"}; !slices.Equal(places, want) {
 		t.Errorf("got %q", places)
 	}
 
@@ -600,7 +603,7 @@ func TestPodcastPlaylistsKeptApartFromQueue(t *testing.T) {
 		}
 	}
 	// Episode 1 is in Up Next too, and 2 in another playlist and new.
-	expect("Everything 2", "Pocket Casts 2", "Up Next 1", "In Progress 0", "Unplayed 2", "Mine 1", "MUSIC 3", "YouTube 0")
+	expect("Everything 2", "Pocket Casts 2", "In Progress 0", "Unplayed 2", "Mine 1", "MUSIC 3", "YouTube 0")
 	for path, shown := range map[string]bool{"/queue": false, "/queue/podcast": false, l.List("MUSIC").Address(): true} {
 		page := l.Page(path)
 		if !strings.Contains(page, `title="Episode 1"`) || !strings.Contains(page, `title="Episode 2"`) || strings.Contains(page, `title="Episode 3"`) != shown {
@@ -636,7 +639,7 @@ func TestPodcastPlaylistsAreNotChanged(t *testing.T) {
 func TestPodcastsNotConnected(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
-	for _, path := range []string{"/podcasts", "/queue/podcast", "/queue/up-next", "/queue/in-progress", "/queue/unplayed"} {
+	for _, path := range []string{"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed"} {
 		if page := l.Page(path); !strings.Contains(page, "Connect Pocket Casts") || strings.Contains(page, "Connect YouTube") {
 			t.Errorf("%s: got %s", path, page)
 		}
@@ -933,15 +936,31 @@ func TestRefusedPositionIsNotSentAgain(t *testing.T) {
 	placed(l, 50)
 }
 
-// queued checks which episodes, by their numbers and newest first, each of Pocket Casts' places in Queue has, that
-// the sidebar counts them so, and that its own page has them all once.
-func queued(l apptest.Podcasts, upNext, inProgress, unplayed, all string) {
+// upNext are the numbers of the episodes in the player's queue, the newest first.
+func upNext(l apptest.Podcasts) (numbers string) {
 	l.Helper()
+	var episodes []struct{ Title string }
+	if err := json.Unmarshal([]byte(l.Page("/player/queue")), &episodes); err != nil {
+		l.Fatal(err)
+	}
+	for _, e := range episodes {
+		numbers += strings.TrimPrefix(e.Title, "Episode ")
+	}
+	return numbers
+}
+
+// queued checks which episodes, by their numbers and newest first, Up Next and each of Pocket Casts' places in Queue
+// have, that the sidebar counts them so, and that its own page has them all once.
+func queued(l apptest.Podcasts, next, inProgress, unplayed, all string) {
+	l.Helper()
+	if got := upNext(l); got != next {
+		l.Errorf("Up Next has %q, want %q", got, next)
+	}
 	counts := map[string]string{}
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		counts[link[3]] = link[4]
 	}
-	for _, each := range []struct{ path, label, want string }{{"/queue/up-next", "Up Next", upNext}, {"/queue/in-progress", "In Progress", inProgress}, {"/queue/unplayed", "Unplayed", unplayed}, {"/queue/podcast", "Pocket Casts", all}} {
+	for _, each := range []struct{ path, label, want string }{{"/queue/in-progress", "In Progress", inProgress}, {"/queue/unplayed", "Unplayed", unplayed}, {"/queue/podcast", "Pocket Casts", all}} {
 		got := ""
 		for _, title := range episodeTitle.FindAllStringSubmatch(l.Page(each.path), -1) {
 			got += title[1]
