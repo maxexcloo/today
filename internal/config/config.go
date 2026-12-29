@@ -22,6 +22,7 @@ type Config struct {
 	Google        Google
 	HomeAssistant Service
 	Karakeep      Service
+	KarakeepTabs  Service // A second account on the same server, which browser tabs are synced to.
 	Miniflux      Service
 	OpenAI        OpenAI
 	Redlib        Redlib
@@ -60,6 +61,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if getenv("KARAKEEP_URL") != "" {
 		c.Karakeep = Service{Key: required("KARAKEEP_API_KEY"), URL: required("KARAKEEP_URL")}
+		if key := getenv("KARAKEEP_TABS_API_KEY"); key != "" {
+			c.KarakeepTabs = Service{Key: key, URL: c.Karakeep.URL}
+		}
 	}
 	if getenv("MINIFLUX_URL") != "" {
 		c.Miniflux = Service{Key: required("MINIFLUX_API_KEY"), URL: required("MINIFLUX_URL")}

@@ -46,7 +46,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 		BookOrbit:     bookorbit.New(conf.BookOrbit, client, st),
 		HackerNews:    hn.New(client, st),
 		HomeAssistant: homeassistant.New(conf.HomeAssistant, client, st),
-		Karakeep:      karakeep.New(conf.Karakeep, client, st),
+		Karakeep:      karakeep.New(conf.Karakeep, conf.KarakeepTabs, client, st, func() { r.SendNow(integration.Miniflux) }),
 		Miniflux:      miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
 		PocketCasts:   pocketcasts.New(client, st),
 		Reddit:        reddit.New(conf.Redlib, client, st),

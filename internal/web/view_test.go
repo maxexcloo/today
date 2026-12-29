@@ -219,7 +219,7 @@ func open(t *testing.T, integrations func(st *store.Store) []integration.Integra
 
 func TestListLabelsAndOrder(t *testing.T) {
 	s := open(t, func(st *store.Store) []integration.Integration {
-		return []integration.Integration{karakeep.New(config.Service{Key: "key", URL: "http://127.0.0.1:1"}, http.DefaultClient, st)}
+		return []integration.Integration{karakeep.New(config.Service{Key: "key", URL: "http://127.0.0.1:1"}, config.Service{}, http.DefaultClient, st, nil)}
 	})
 	for n, made := range []struct {
 		parents, title string

@@ -174,6 +174,9 @@ CREATE TABLE IF NOT EXISTS unsent (
   kind TEXT NOT NULL,
   UNIQUE (item_id, kind)
 ) STRICT;
+-- Every link ever seen in the Karakeep account that browser tabs are synced to, by its bookmark's ID there. Each
+-- counts once, so they stay when their tabs are closed.
+CREATE TABLE IF NOT EXISTS tabs (key TEXT PRIMARY KEY, url TEXT NOT NULL) STRICT, WITHOUT ROWID;
 -- What Trakt's items were, from before Stremio took its place. Nothing reads or changes these now.
 CREATE TABLE IF NOT EXISTS trakt (item_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0) STRICT;
 -- How long videos are, in seconds, or 0 for those YouTube gave no length of, such as live or deleted ones.
@@ -236,16 +239,20 @@ func (s *Store) together(ctx context.Context, run func(exec execute) error) erro
 		return err
 	}
 	defer tx.Rollback()
-	if err := run(func(query string, args ...any) (int64, error) {
+	if err := run(executes(ctx, tx)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func executes(ctx context.Context, tx *sql.Tx) execute {
+	return func(query string, args ...any) (int64, error) {
 		result, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
 			return 0, err
 		}
 		return result.RowsAffected()
-	}); err != nil {
-		return err
 	}
-	return tx.Commit()
 }
 
 // each runs statements that take the same values in one transaction.

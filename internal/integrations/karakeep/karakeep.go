@@ -24,16 +24,26 @@ type Service struct {
 
 	ListSync *integration.ListSync // Keeps the lists here and there the same.
 
+	account
+	store *store.Store
+	tabs  *tabs // What the reader opened in a browser, from a second account.
+}
+
+// account is one of the reader's on Karakeep.
+type account struct {
 	client *http.Client
 	conf   config.Service
-	store  *store.Store
 }
 
 const every = 5 * time.Minute
 
-// New is one that isn't started yet.
-func New(conf config.Service, client *http.Client, st *store.Store) *Service {
-	k := &Service{Signal: integration.NewSignal(), client: integration.KeyClient(client), conf: conf, store: st}
+// New is one that isn't started yet, with the account that tabs are synced to if there is one. It calls opened once
+// some of those marked items as read.
+func New(conf, tabsConf config.Service, client *http.Client, st *store.Store, opened func()) *Service {
+	k := &Service{Signal: integration.NewSignal(), account: account{client: integration.KeyClient(client), conf: conf}, store: st}
+	if tabsConf.Key != "" {
+		k.tabs = newTabs(tabsConf, client, st, opened)
+	}
 	k.Track(integration.Karakeep, "Karakeep")
 	k.ListSync = &integration.ListSync{Every: every, Service: integration.Karakeep, Shelf: k, Signal: k.Signal, Store: st}
 	return k
@@ -51,7 +61,28 @@ func (k *Service) Connected(context.Context) bool { return k.conf.URL != "" }
 func (k *Service) Reports() []integration.Status { return []integration.Status{k.Status()} }
 
 // Start keeps bookmarks and lists the same here and there in the background.
-func (k *Service) Start(ctx context.Context) { go k.run(ctx) }
+func (k *Service) Start(ctx context.Context) {
+	go k.run(ctx)
+	if k.tabs != nil {
+		k.tabs.Start(ctx)
+	}
+}
+
+// SyncNow asks for both accounts to be read soon.
+func (k *Service) SyncNow() {
+	k.Signal.SyncNow()
+	if k.tabs != nil {
+		k.tabs.SyncNow()
+	}
+}
+
+// Extras is how reading the synced tabs goes, or nothing without them.
+func (k *Service) Extras() []integration.Status {
+	if k.tabs == nil {
+		return nil
+	}
+	return k.tabs.Reports()
+}
 
 func (k *Service) run(ctx context.Context) {
 	for {
@@ -79,8 +110,8 @@ func (k *Service) run(ctx context.Context) {
 	}
 }
 
-func (k *Service) call(ctx context.Context, method, path string, body, into any) error {
-	content, err := integration.Request(ctx, k.client, method, k.conf.URL+"/api/v1"+path, http.Header{"Authorization": {"Bearer " + k.conf.Key}}, body)
+func (a account) call(ctx context.Context, method, path string, body, into any) error {
+	content, err := integration.Request(ctx, a.client, method, a.conf.URL+"/api/v1"+path, http.Header{"Authorization": {"Bearer " + a.conf.Key}}, body)
 	if err != nil || into == nil {
 		return err
 	}
@@ -127,7 +158,7 @@ func (k *Service) listsHolding(ctx context.Context, id string) ([]list, error) {
 }
 
 // bookmarks reads every page of them, giving the links and every ID.
-func (k *Service) bookmarks(ctx context.Context, from string) (entries []store.Entry, ids []string, err error) {
+func (a account) bookmarks(ctx context.Context, from string) (entries []store.Entry, ids []string, err error) {
 	for cursor := ""; ; {
 		var page struct {
 			Bookmarks []struct {
@@ -141,7 +172,7 @@ func (k *Service) bookmarks(ctx context.Context, from string) (entries []store.E
 		if cursor != "" {
 			path += "&cursor=" + url.QueryEscape(cursor)
 		}
-		if err := k.call(ctx, http.MethodGet, path, nil, &page); err != nil {
+		if err := a.call(ctx, http.MethodGet, path, nil, &page); err != nil {
 			return nil, nil, err
 		}
 		for _, b := range page.Bookmarks {

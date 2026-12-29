@@ -27,8 +27,9 @@ type service struct {
 	Connected   bool
 	Connect     integration.Prompt // Empty when there is nothing to connect now.
 	Disconnects bool
-	Hides       bool // Whether its lists aren't shown while it is disconnected.
-	Open        bool // Whether it needs attention or was just changed, and is folded otherwise.
+	Hides       bool                 // Whether its lists aren't shown while it is disconnected.
+	Extras      []integration.Status // What it also syncs.
+	Open        bool                 // Whether it needs attention or was just changed, and is folded otherwise.
 }
 
 // Both parts have these.
@@ -57,6 +58,10 @@ func (s *server) services(ctx context.Context, changed string) []service {
 		_, shown.Hides = each.(integration.Shelf)
 		shown.Disconnects = shown.Connected && disconnects
 		shown.Open = shown.Connected && shown.Failed || m.ID == changed
+		if extra, ok := each.(integration.Extra); ok && m.Configured {
+			shown.Extras = extra.Extras()
+		}
+		shown.Open = shown.Open || slices.ContainsFunc(shown.Extras, func(e integration.Status) bool { return e.Failed })
 		switch {
 		case !m.Configured:
 			shown.State = "Not Configured"

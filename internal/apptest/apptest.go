@@ -153,6 +153,15 @@ func WithLists(t *testing.T) *Test {
 	return l
 }
 
+// WithTabs is WithLists with a second account in Karakeep, holding nothing yet.
+func WithTabs(t *testing.T) *Test {
+	l := WithLists(t)
+	l.Karakeep.Tabs = &Karakeep{Bookmarks: map[string]string{}}
+	l.Config.KarakeepTabs = config.Service{Key: "tabs", URL: l.Config.Karakeep.URL}
+	l.Build()
+	return l
+}
+
 // WithPages is WithLists with some of the internet, and the lists read.
 func WithPages(t *testing.T) *Test {
 	l := WithLists(t)

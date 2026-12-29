@@ -18,6 +18,10 @@
       <div class="status">
         {{with .Upcoming}}<p>Next Sync at {{.}}</p>{{end}}
         {{if and .Configured .Failed}}<p class="error">Not Updating: {{.LastError}}</p>{{end}}
+        {{range .Extras}}
+          <p>{{.Name}} {{if .Updated.IsZero}}Not Yet Synced{{else}}Updated <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Updated.Local.Format "2 January, 3:04 pm"}}">{{ago .Updated}}</time>{{end}}</p>
+          {{if .Failed}}<p class="error">{{.Name}} Not Updating: {{.LastError}}</p>{{end}}
+        {{end}}
         {{with .Connect.Use}}<p>{{.}}</p>{{end}}
         {{if not .Configured}}<p>To use it, set {{range $n, $name := .Env}}{{if $n}}, {{end}}<code>{{$name}}</code>{{end}} and restart Today.</p>{{end}}
       </div>

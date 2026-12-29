@@ -2,6 +2,7 @@ package store
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -40,6 +41,36 @@ func IsRedditPost(address string) bool {
 	site := "." + link.Hostname()
 	parts := strings.Split(link.Path, "/")
 	return strings.HasSuffix(site, ".reddit.com") || strings.HasSuffix(site, ".redd.it") || len(parts) > 4 && parts[1] == "r" && parts[3] == "comments"
+}
+
+// postID is the ID in the address of a post on Reddit, or on a Redlib, or "".
+func postID(address string) string {
+	link, err := url.Parse(address)
+	if err != nil || !IsRedditPost(address) {
+		return ""
+	}
+	parts := strings.Split(link.Path, "/")
+	if link.Hostname() == "redd.it" && len(parts) > 1 {
+		return strings.ToLower(parts[1])
+	}
+	if n := slices.Index(parts, "comments"); n > 0 && n+1 < len(parts) {
+		return strings.ToLower(parts[n+1])
+	}
+	return ""
+}
+
+// pageOf is an address in the one form shared by every other that opens the same thread, post or video.
+func pageOf(address string) string {
+	if id := ThreadID(address); id != "" {
+		return HackerNewsThread + id
+	}
+	if id := (Item{URL: address}).Video(); id != "" {
+		return VideoURL(id)
+	}
+	if id := postID(address); id != "" {
+		return "https://redd.it/" + id
+	}
+	return strings.TrimSuffix(address, "/") // Karakeep takes one with and without it as the same.
 }
 
 // ThreadID is the ID in a Hacker News thread's address, or "".

@@ -110,7 +110,24 @@ func (s *Store) SettleLikes(ctx context.Context) error {
 
 // Read marks an item as read by opening it, even if it was skipped over before.
 func (s *Store) Read(ctx context.Context, id int64) error {
-	return s.each(ctx, []any{id}, `UPDATE items SET read = 1 WHERE id = ?1`, `DELETE FROM skipped WHERE item_id = ?1`, unsent("read", isEntry))
+	return s.together(ctx, func(exec execute) error { return read(exec, id) })
+}
+
+func read(exec execute, ids ...int64) error {
+	encoded, err := array(ids)
+	if err != nil {
+		return err
+	}
+	const these = `(SELECT value FROM json_each(?1))`
+	for _, statement := range []string{
+		`UPDATE items SET read = 1 WHERE id IN ` + these, `DELETE FROM skipped WHERE item_id IN ` + these,
+		`INSERT OR REPLACE INTO unsent (item_id, kind) SELECT id, 'read' FROM items WHERE id IN ` + these + ` AND ` + isEntry,
+	} {
+		if _, err := exec(statement, encoded); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Skip marks an unread item as read without opening it. Nothing reads batch, which older databases need.
