@@ -65,7 +65,7 @@ func TestTilesHaveTheirActions(t *testing.T) {
 	l.Sync(false)
 	l.Watch("2", "later")
 	for path, want := range map[string][]string{
-		"/podcasts":       {">Play<", "Queue<", ">Played<", ">Like<", ">Dislike<", ">Save<"},
+		"/podcasts":       {">Play<", "Queue<", ">Played<", ">Like<", ">Dislike<", ">Star<"},
 		"/youtube":        {"Queue<", ">Watched<", ">Like<", ">Dislike<", ">Save<", ">Lists<"},
 		"/queue/playlist": {"Queue<", ">Watched<", ">Like<", ">Dislike<", ">Save<", ">Lists<", ">Move<"},
 	} {

@@ -158,6 +158,9 @@ func (y *Service) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/youtube", http.StatusSeeOther)
 }
 
+// Reports is its status for the footer.
+func (y *Service) Reports() []integration.Status { return []integration.Status{y.Status()} }
+
 // Start keeps the account's playlists, likes and subscriptions the same here and there in the background.
 func (y *Service) Start(ctx context.Context) { go y.run(ctx) }
 

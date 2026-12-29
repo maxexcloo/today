@@ -52,7 +52,8 @@ func (s *server) save(w http.ResponseWriter, r *http.Request) {
 	changed(w, r, i.ID)
 }
 
-// saveItem keeps whether the reader wants an item saved, for Karakeep to be sent.
+// saveItem keeps whether the reader wants an item saved, for Karakeep to be sent. An episode is starred in Pocket
+// Casts instead, so it needs no Karakeep, and a list there doesn't hold it.
 func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 	value := r.FormValue("value")
 	if value != "0" && value != "1" {
@@ -60,11 +61,15 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i, err := s.posted(r)
-	var kept map[string]bool
-	if err == nil {
-		kept, err = s.store.Kept(r.Context(), i.URL)
+	if err == nil && i.Source != "podcast" && !s.registry.Has(integration.Karakeep) {
+		err = sql.ErrNoRows
 	}
-	held, already := kept[i.URL]
+	held, already := false, i.Bookmarked != 0
+	if err == nil && i.Source != "podcast" {
+		var kept map[string]bool
+		kept, err = s.store.Kept(r.Context(), i.URL)
+		held, already = kept[i.URL]
+	}
 	if value == "0" && held {
 		http.Error(w, "A Karakeep list holds this, so it stays saved. Take it out of its lists first.", http.StatusConflict)
 		return

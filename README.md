@@ -24,15 +24,17 @@ person to host themselves.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
   Thumbnails have Queue and an episode's Play on the picture, and every button by name in the menu beside the title.
+  A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
+  the same menu.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
-  it or disconnect it, which deletes nothing. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
+  it or disconnect it, which deletes nothing. The end of each page shows only the syncs it is made from. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
   on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
-  save it, or left to mark it as read, which can be undone.
+  save it, or star an episode, or left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
-  artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Like buttons are
+  artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
@@ -61,6 +63,8 @@ person to host themselves.
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
+  An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. Starred
+  episodes are in Saved too.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
@@ -210,7 +214,10 @@ press here is sent straight away:
 - **Played** marks the episode as played, or not, and keeps your place in it. One you have started is neither. An
   episode marked in Pocket Casts without being listened to can take six hours to show, or longer if it is over two
   weeks old and not in Queue.
-- **Like** stars the episode. A dislike stays here.
+- **Star** stars the episode, or takes its star off, and works without Karakeep. Starring one likes it here too, and
+  turning Star off leaves the like. A star added or removed in Pocket Casts shows here. An episode Today saved to
+  Karakeep before is deleted there once you turn Star off, unless a list holds it.
+- **Like** and **Dislike** stay here, for For You and Most Liked.
 
 Play opens a small player at the bottom of the page, starting where you left off in Pocket Casts. It sends your place
 there every 30 seconds, and when you pause, close it or leave the page, and at the end marks the episode as played, which

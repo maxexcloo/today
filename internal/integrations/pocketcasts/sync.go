@@ -260,8 +260,8 @@ func (p *Service) lacking(ctx context.Context, kind string, but map[int64]int) (
 	}), err
 }
 
-// readStarred takes in the stars of episodes held here. One that is no longer listed keeps its like until
-// its own state says that it isn't starred.
+// readStarred saves the starred episodes held here. One that is no longer listed stays saved until its own state
+// says that it isn't starred.
 func (p *Service) readStarred(ctx context.Context) error {
 	var answer struct{ Episodes []json.RawMessage }
 	if err := p.call(ctx, "/user/starred", integration.Object{}, &answer); err != nil {
@@ -286,8 +286,10 @@ func (p *Service) readStarred(ctx context.Context) error {
 	if err := p.store.AskSoon(ctx, time.Hour, missing); err != nil {
 		return err
 	}
-	_, err = p.store.Hear(ctx, "starred", integration.Settles, values)
-	return err
+	if _, err := p.store.Hear(ctx, "starred", integration.Settles, values); err != nil {
+		return err
+	}
+	return p.store.KeepStars(ctx)
 }
 
 // readHistory takes in how far the reader is in the episodes held here, and which were played, among those last

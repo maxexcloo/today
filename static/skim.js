@@ -273,7 +273,7 @@ const shortcuts = {
   c: ["Open Comments", press(".comments")],
   l: ["Like", press('.votes [data-on="1"]')],
   d: ["Dislike", press('.votes [data-on="-1"]')],
-  s: ["Save", press('[action$="/save"] button')],
+  s: ["Save or Star", press('[action$="/save"] button')],
   q: ["Queue", press('[data-on="later"]')],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
@@ -328,7 +328,7 @@ let swipe;
 
 document.addEventListener("pointerdown", (event) => {
   if (swipe || !event.isPrimary || event.pointerType !== "touch") return;
-  const article = event.target.closest(".card[id], .line[id], .tile[id]");
+  const article = event.target.closest(".card[id], .episode[id], .line[id], .tile[id]");
   if (!article || event.target.closest("video, iframe, .youtube, .menu")) return;
   if (event.clientX < edge || event.clientX > innerWidth - edge) return;
   const save = article.querySelector('[action$="/save"] [aria-pressed="false"]');
@@ -343,7 +343,7 @@ document.addEventListener("pointermove", (event) => {
   if (!swipe.by && !sideways) return;
   const allowed = by > 0 ? save : !article.classList.contains("read");
   swipe.by = allowed ? by : 0;
-  article.dataset.swipe = swipe.by ? (by > 0 ? "Save" : "Mark as Read") : "";
+  article.dataset.swipe = swipe.by ? (by > 0 ? save.title : "Mark as Read") : "";
   article.classList.toggle("ready", Math.abs(swipe.by) >= enough);
   article.style.setProperty("--by", `${Math.max(-120, Math.min(120, swipe.by))}px`);
 });

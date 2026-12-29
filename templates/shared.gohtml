@@ -11,7 +11,7 @@
   <script src="/static/skim.js" defer></script>
   <script src="/static/player.js" type="module"></script>
 </head>
-<body class="{{with .Look}}{{.Chosen.view}} zoom-{{.Chosen.zoom}} {{.Chosen.width}} {{.Chosen.theme}} {{.Accent}}{{end}}">
+<body class="{{with .Look}}{{.View}} zoom-{{.Chosen.zoom}} {{.Chosen.width}} {{.Chosen.theme}} {{.Accent}}{{end}}">
 {{template "icons"}}
 <header>
   <a class="home" href="/">Today.</a>
@@ -71,7 +71,7 @@
       {{if eq .Name "zoom"}}
         <div class="choices"><a {{with .Less}}href="{{.}}"{{else}}role="link" aria-disabled="true"{{end}} aria-label="Zoom Out" title="Zoom Out">{{template "icon" "minus"}}</a><output>{{$.Chosen.zoom}}%</output><a {{with .More}}href="{{.}}"{{else}}role="link" aria-disabled="true"{{end}} aria-label="Zoom In" title="Zoom In">{{template "icon" "plus"}}</a></div>
       {{else if eq .Name "colour"}}
-        <div class="swatches">{{range .Options}}<a href="{{.URL}}" aria-label="{{capital .Label}}" title="{{capital .Label}}" {{if .Current}}aria-current="true"{{end}}>{{if eq .Label "automatic"}}<span class="{{if eq $.Chosen.view "list"}}orange{{else}}red{{end}}">A</span>{{else}}<span class="{{.Label}}"></span>{{end}}</a>{{end}}</div>
+        <div class="swatches">{{range .Options}}<a href="{{.URL}}" aria-label="{{capital .Label}}" title="{{capital .Label}}" {{if .Current}}aria-current="true"{{end}}>{{if eq .Label "automatic"}}<span class="{{$.Automatic}}">A</span>{{else}}<span class="{{.Label}}"></span>{{end}}</a>{{end}}</div>
       {{else}}
         {{$icons := eq .Name "view"}}
         <div class="choices">{{range .Options}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{if $icons}}{{template "icon" .Label}}{{end}}{{capital .Label}}</a>{{end}}</div>
@@ -120,8 +120,14 @@
 </form>
 {{end}}
 
+{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. */}}
 {{define "save"}}
-{{if karakeep}}
+{{if eq .Source "podcast"}}
+  <form method="post" action="/item/{{.ID}}/save">
+    {{template "entry" .}}
+    <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" title="Star">{{template "icon" "star"}}<span>Star<span class="past">red</span></span></button>
+  </form>
+{{else if karakeep}}
   <form method="post" action="/item/{{.ID}}/save">
     {{template "entry" .}}
     <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled{{else}}title="Save"{{end}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>

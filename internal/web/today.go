@@ -268,10 +268,40 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Saved":    service == "karakeep",
 		"Service":  service,
 		"Sorts":    v.options("sort", v.Sort, v.sorts()...),
-		"Status":   status,
+		"Status":   s.relevant(v, briefing != nil, status),
 		"Title":    v.title(),
 		"Tops":     v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
 		"View":     v,
+	})
+}
+
+// relevant are the statuses for the footer of the view's page: those of the services it is made from. Settings has
+// every one.
+func (s *server) relevant(v view, briefed bool, status []integration.Status) []integration.Status {
+	var ids []string
+	if v.Source == "queue" && v.Queued == "" {
+		for _, q := range s.queueServices() {
+			ids = append(ids, q.Name)
+		}
+	} else if service := v.service(); service != "" {
+		ids = append(ids, service)
+	} else {
+		for _, each := range s.registry.All() {
+			if m := each.Meta(); m.Source == v.Source {
+				ids = append(ids, m.ID)
+			}
+		}
+	}
+	briefed = briefed && v.Source == "hn"
+	if briefed {
+		ids = append(ids, integration.HomeAssistant)
+	}
+	return slices.DeleteFunc(slices.Clone(status), func(each integration.Status) bool {
+		if each.ID != integration.AI {
+			return !slices.Contains(ids, each.ID)
+		}
+		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "reddit"}, v.Source)
+		return !ranked && !(each.Name == integration.BriefingJob && briefed)
 	})
 }
 
@@ -364,7 +394,9 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 	for _, g := range groups {
 		for n := range g.Cards {
 			c := &g.Cards[n]
-			c.Held, c.Kept = kept[c.URL]
+			if c.Held, c.Kept = kept[c.URL]; c.Source == "podcast" {
+				c.Held, c.Kept = false, c.Bookmarked != 0 // Its star is in Pocket Casts, whatever Karakeep has.
+			}
 		}
 	}
 	lists, err := s.lists(ctx)

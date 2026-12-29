@@ -19,12 +19,13 @@ const (
 		UNION ALL SELECT 0, key, url, title, section, at FROM ` + stillKept + `)`
 )
 
-// Unbookmark takes the bookmark off an item and any others with its link. One Karakeep holds is to be
-// deleted there, even if it wasn't added here. Only a press may do that.
+// Unbookmark takes the bookmark off an item and any others with its link, and the star off an episode. One
+// Karakeep holds is to be deleted there, even if it wasn't added here. Only a press may do that.
 func (s *Store) Unbookmark(ctx context.Context, id int64) error {
 	const marked = `wanted = 1 AND item_id IN (SELECT id FROM items WHERE url = (SELECT url FROM items WHERE id = ?1))`
 	return s.each(ctx, []any{id},
 		`INSERT OR REPLACE INTO unsent (item_id, kind) SELECT id, 'star' FROM items WHERE source = 'feed' AND (id = ?1 OR id IN (SELECT item_id FROM bookmarks WHERE `+marked+`))`,
+		`INSERT OR REPLACE INTO unsent (item_id, kind) SELECT id, 'starred' FROM items WHERE `+isPodcast+` AND (id = ?1 OR id IN (SELECT item_id FROM bookmarks WHERE `+marked+`))`,
 		`UPDATE bookmarks SET wanted = 0, created = CASE WHEN created = 0 AND bookmark_id != '' THEN 2 ELSE created END WHERE `+marked,
 		`INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created)
 			SELECT ?1, 0, at * 1000, key, 2 FROM `+stillKept+` WHERE url = (SELECT url FROM items WHERE id = ?1) ORDER BY at DESC LIMIT 1
@@ -85,7 +86,8 @@ func bookmarkListed(exec execute, i Item) error {
 	return bookmark(exec, i.ID)
 }
 
-// bookmark keeps the reader's choice to bookmark an item, for Karakeep to be sent.
+// bookmark keeps the reader's choice to bookmark an item, for Karakeep to be sent, or for an episode Pocket Casts,
+// which stars it.
 func bookmark(exec execute, id int64) error {
 	marked, err := exec(`INSERT INTO bookmarks (item_id, wanted, at) VALUES (?, 1, ?)
 		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = CASE WHEN created = 2 THEN at ELSE excluded.at END, created = created = 1 WHERE wanted = 0`, id, time.Now().UnixMilli())
@@ -95,7 +97,10 @@ func bookmark(exec execute, id int64) error {
 	if _, err := exec(unsent("star", "source = 'feed'"), id); err != nil {
 		return err
 	}
-	_, err = exec(unsent("bookmark", "TRUE"), id)
+	if _, err := exec(unsent("starred", isPodcast), id); err != nil {
+		return err
+	}
+	_, err = exec(unsent("bookmark", "NOT "+isPodcast), id)
 	return err
 }
 
@@ -148,6 +153,13 @@ func (s *Store) Kept(ctx context.Context, links ...string) (map[string]bool, err
 		kept[link] = holds
 	}
 	return kept, rows.Err()
+}
+
+// KeepStars saves the episodes Pocket Casts already had starred before a star here meant saved, as it says nothing
+// new of those. One saved or taken off here since is left as it is, and so is one with a press still to be sent.
+func (s *Store) KeepStars(ctx context.Context) error {
+	return s.exec(ctx, `INSERT OR IGNORE INTO bookmarks (item_id, wanted, at) SELECT id, 1, at * 1000 FROM items WHERE `+isPodcast+`
+		AND id IN (SELECT item_id FROM synced WHERE kind = 'starred' AND value = 1) AND id NOT IN (SELECT item_id FROM unsent WHERE kind = 'starred')`)
 }
 
 // HasBookmarks is whether anything is known to be in Karakeep.
@@ -207,11 +219,13 @@ func (s *Store) BookmarkOf(ctx context.Context, item int64) (id string, origin i
 }
 
 // BookmarkGone keeps that a bookmark was deleted in Karakeep. The item keeps its place only if the reader
-// bookmarked it again since, here or, with again, there. Without its ID, it is found or added afresh.
+// bookmarked it again since, here or, with again, there, or if it is an episode, whose star is Pocket Casts' to
+// keep. Without its ID, any other is found or added afresh.
 func (s *Store) BookmarkGone(ctx context.Context, item int64, id string, again bool) error {
 	return s.together(ctx, func(exec execute) error {
 		removed, err := exec(`UPDATE bookmarks SET bookmark_id = '', created = 0,
-			wanted = wanted AND (?3 OR EXISTS (SELECT 1 FROM unsent WHERE item_id = ?1 AND kind = 'bookmark')) WHERE item_id = ?1 AND bookmark_id = ?2`, item, id, again)
+			wanted = wanted AND (?3 OR EXISTS (SELECT 1 FROM unsent WHERE item_id = ?1 AND kind = 'bookmark')
+			OR EXISTS (SELECT 1 FROM items WHERE id = ?1 AND `+isPodcast+`)) WHERE item_id = ?1 AND bookmark_id = ?2`, item, id, again)
 		if err != nil || removed == 0 {
 			return err
 		}
@@ -220,9 +234,10 @@ func (s *Store) BookmarkGone(ctx context.Context, item int64, id string, again b
 	})
 }
 
-// ToBookmark are the items whose bookmarks are still to be added to Karakeep or taken off there.
+// ToBookmark are the items whose bookmarks are still to be added to Karakeep or taken off there. An episode's is
+// never added, as saving one stars it in Pocket Casts, but one from before that is still taken off.
 func (s *Store) ToBookmark(ctx context.Context) ([]Item, error) {
-	return s.items(ctx, "id IN (SELECT item_id FROM bookmarks WHERE wanted != (bookmark_id != ''))")
+	return s.items(ctx, `id IN (SELECT item_id FROM bookmarks WHERE wanted != (bookmark_id != '')) AND NOT (`+isPodcast+` AND `+isBookmarked+`)`)
 }
 
 // Bookmarking forgets the press on Save. Until the bookmark has an ID it is still to be sent anyway, and once

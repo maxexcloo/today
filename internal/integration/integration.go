@@ -26,6 +26,12 @@ const (
 	Trakt         = "trakt"
 )
 
+// The names of AI's two jobs, whose statuses share its ID.
+const (
+	BriefingJob = "Briefing"
+	RankingJob  = "Ranking"
+)
+
 // Meta describes an integration. It never changes while the app runs.
 type Meta struct {
 	ID          string

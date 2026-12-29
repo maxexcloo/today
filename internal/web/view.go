@@ -46,6 +46,9 @@ func (v view) inQueue() bool {
 	return slices.Contains([]string{"book", "podcast", "trakt", "youtube"}, v.service())
 }
 
+// episodes is whether the page has only podcasts' episodes, which have a list of their own.
+func (v view) episodes() bool { return v.Source == "podcast" || v.service() == "podcast" }
+
 // forYou is whether the view's page offers For You, which is then its default. Posts are scored only
 // while new, so a period longer than a week holds too few that are for it to help.
 func (v view) forYou() bool {

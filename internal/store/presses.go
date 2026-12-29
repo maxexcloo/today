@@ -35,9 +35,9 @@ type Press struct {
 	Held   bool // Whether the service already has it so.
 }
 
-// Rate keeps whether the reader likes an item: -1, 0 or 1.
+// Rate keeps whether the reader likes an item: -1, 0 or 1. That of an episode stays here.
 func (s *Store) Rate(ctx context.Context, id int64, rating int) error {
-	statements := []string{unsent("starred", isPodcast)}
+	var statements []string
 	if s.SendsLikes {
 		statements = append(statements, unsent("like", "source = 'youtube'"))
 	}
@@ -71,9 +71,6 @@ func (s *Store) like(exec execute, id int64) error {
 	if err == nil && liked > 0 && s.SendsLikes {
 		_, err = exec(unsent("like", "source = 'youtube'"), id)
 	}
-	if err == nil && liked > 0 {
-		_, err = exec(unsent("starred", isPodcast), id)
-	}
 	return err
 }
 
@@ -103,7 +100,7 @@ func (s *Store) Presses(ctx context.Context, kinds ...string) ([]Press, error) {
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, u.kind != 'position' AND IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
 		(SELECT number, id, kind, external_id, url, CASE kind WHEN 'read' THEN read WHEN 'like' THEN rating
-			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN rating = 1 WHEN 'upnext' THEN watch = 'later'
+			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN IFNULL((SELECT wanted FROM bookmarks WHERE item_id = id), 0) WHEN 'upnext' THEN watch = 'later'
 			WHEN 'position' THEN IFNULL((SELECT position FROM episodes WHERE item_id = id), 0) ELSE `+isStarrable+` END AS chosen
 		FROM unsent JOIN items ON id = item_id WHERE kind IN (SELECT value FROM json_each(?))) u
 		LEFT JOIN synced ON synced.item_id = id AND synced.kind = u.kind ORDER BY number`, encoded)
@@ -140,6 +137,16 @@ func (s *Store) Told(ctx context.Context, presses ...Press) error {
 	})
 }
 
+// saved bookmarks an item its service says is starred, and unsaved takes the bookmark off one that no longer is.
+func saved(where string) string {
+	return `INSERT INTO bookmarks (item_id, wanted, at) SELECT id, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM items WHERE id = ?1 AND ` + where + ` AND ?2 IN (0, 1)
+		ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at, created = created = 1 WHERE wanted = 0`
+}
+
+func unsaved(where string) string {
+	return `UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1 AND item_id IN (SELECT id FROM items WHERE ` + where + `) AND ?2`
+}
+
 // takings are what to change here when a service says something new of item ?1. Without ?2, whether
 // it was heard of before, only what the reader hasn't chosen otherwise changes.
 var takings = map[string]map[int][]string{
@@ -149,10 +156,9 @@ var takings = map[string]map[int][]string{
 	},
 	"star": {
 		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND source = 'youtube' AND watch = 'later' AND ?2`,
-			`UPDATE bookmarks SET wanted = 0 WHERE item_id = ?1 AND item_id IN (SELECT id FROM items WHERE source = 'feed') AND ?2`},
+			unsaved("source = 'feed'")},
 		1: {`UPDATE items SET watch = 'later' WHERE id = ?1 AND source = 'youtube' AND (watch = '' OR ?2)`,
-			`INSERT INTO bookmarks (item_id, wanted, at) SELECT id, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM items WHERE id = ?1 AND source = 'feed' AND ?2 IN (0, 1)
-			ON CONFLICT (item_id) DO UPDATE SET wanted = 1, at = excluded.at, created = created = 1 WHERE wanted = 0`},
+			saved("source = 'feed'")},
 	},
 	"like": {
 		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
@@ -165,8 +171,8 @@ var takings = map[string]map[int][]string{
 		1: {`UPDATE items SET watch = 'watched' WHERE id = ?1 AND ?2 IN (0, 1)`},
 	},
 	"starred": {
-		0: {`UPDATE items SET rating = 0 WHERE id = ?1 AND rating = 1 AND ?2`},
-		1: {`UPDATE items SET rating = 1 WHERE id = ?1 AND (rating = 0 OR ?2)`},
+		0: {unsaved(isPodcast)},
+		1: {saved(isPodcast)},
 	},
 	"upnext": {
 		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND watch = 'later' AND ?2`},
