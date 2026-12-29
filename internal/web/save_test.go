@@ -40,7 +40,7 @@ func TestSavingLikes(t *testing.T) {
 				if l.Item(1).Bookmarked == 0 || !strings.Contains(l.Page("/"), likeOn) {
 					t.Errorf("got %+v", l.Item(1))
 				}
-				l.Likes(0)
+				l.Unrated()
 			})
 		}
 	}
@@ -264,7 +264,8 @@ func TestTakingOutOfAListLeavesTheLike(t *testing.T) {
 	l.Press("add")
 	l.Press("remove")
 	l.Rated(1, 1)
-	l.Rated(2, 0) // Playlists don't like.
+	l.Rated(2, 1)
+	l.Unrated()
 	l.Mark("0")
 	l.Rated(1, 1)
 }
@@ -283,8 +284,8 @@ func TestWhatDoesNotLike(t *testing.T) {
 		t.Errorf("got %+v and %v", l.Item(1), l.Karakeep.Lists)
 	}
 	l.Rated(1, 0)
-	l.Rated(2, 0)
-	l.Likes(0)
+	l.Rated(2, 1) // It moved to a playlist.
+	l.Unrated()
 }
 
 func TestServicesLikeOnlyWhatIsSaved(t *testing.T) {
@@ -303,9 +304,9 @@ func TestServicesLikeOnlyWhatIsSaved(t *testing.T) {
 		t.Errorf("got %+v, %+v and %+v", l.Item(1), l.Item(2), l.Item(3))
 	}
 	l.Rated(1, 1)
-	l.Rated(2, 0) // Neither a playlist nor a star likes a video.
+	l.Rated(2, 1)
 	l.Rated(3, 1)
-	l.Likes(0)
+	l.Unrated()
 
 	// Nor does sending a save again after its like was taken back.
 	l.Karakeep.Down = true

@@ -58,7 +58,6 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	}
 	a.YouTube = youtube.New(conf.Google, conf.PublicURL, st, feeds)
 	a.YouTube.OnMoved(func() { r.SendNow(integration.Miniflux) })
-	st.SendsLikes = conf.Google.ID != ""
 
 	// This is the sidebar's order: from A to Z by section, then by label.
 	r.Add(a.BookOrbit, a.PocketCasts, a.Trakt, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI, a.HomeAssistant)

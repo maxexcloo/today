@@ -1,4 +1,5 @@
-// Package youtube keeps the reader's playlists, likes and subscriptions in step with YouTube.
+// Package youtube keeps the reader's playlists and subscriptions in step with YouTube, and takes in the likes made
+// and the lengths of videos there.
 package youtube
 
 import (
@@ -160,7 +161,7 @@ func (y *Service) callback(w http.ResponseWriter, r *http.Request) {
 // Reports is its status for the footer.
 func (y *Service) Reports() []integration.Status { return []integration.Status{y.Status()} }
 
-// Start keeps the account's playlists, likes and subscriptions the same here and there in the background.
+// Start keeps the account's playlists and subscriptions the same here and there in the background.
 func (y *Service) Start(ctx context.Context) { go y.run(ctx) }
 
 func (y *Service) run(ctx context.Context) {
@@ -194,7 +195,7 @@ func (y *Service) Reset() {
 }
 
 func (y *Service) sync(ctx context.Context) error {
-	err := errors.Join(y.ListSync.Sync(ctx), y.ReadQueue(ctx), y.SyncQueue(ctx), y.ReadLikes(ctx), y.SendLikes(ctx))
+	err := errors.Join(y.store.SettleLikes(ctx), y.ListSync.Sync(ctx), y.ReadQueue(ctx), y.SyncQueue(ctx), y.ReadLikes(ctx), y.ReadLengths(ctx))
 	if y.feeds != nil {
 		err = errors.Join(err, y.SyncSubscriptions(ctx))
 	}

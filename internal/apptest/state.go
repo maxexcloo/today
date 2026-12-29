@@ -1,6 +1,8 @@
 package apptest
 
 import (
+	"slices"
+
 	"github.com/maxexcloo/today/internal/store"
 )
 
@@ -50,20 +52,11 @@ func (t *Test) SyncQueue(wantError bool, changes int) {
 	}
 }
 
-// Likes sends what is queued and checks how many ratings YouTube was sent in all.
-func (t *Test) Likes(want int) {
+// Unrated checks that no rating was sent to YouTube, or is waiting to be.
+func (t *Test) Unrated() {
 	t.Helper()
-	if err := t.App.YouTube.SendLikes(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	sent := 0
-	for _, change := range t.YouTube.Changes {
-		if change == "POST /videos/rate" {
-			sent++
-		}
-	}
-	if sent != want {
-		t.Errorf("asked YouTube for %v", t.YouTube.Changes)
+	if waiting := t.Count(`SELECT COUNT(*) FROM unsent WHERE kind = 'like'`); waiting != 0 || slices.Contains(t.YouTube.Changes, "POST /videos/rate") {
+		t.Errorf("asked YouTube for %v, with %d ratings waiting", t.YouTube.Changes, waiting)
 	}
 }
 

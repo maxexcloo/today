@@ -10,6 +10,15 @@ const RetryEvery = retryEvery
 // ForgetQueue has the Today playlist read the next time.
 func (y *Service) ForgetQueue() { y.queue.at = time.Time{} }
 
+// Seconds is a length YouTube gave.
+func Seconds(length string) int { return seconds(length) }
+
+// SyncAll does what the loop does when everything is due.
+func (y *Service) SyncAll(ctx context.Context) error {
+	y.Reset()
+	return y.sync(ctx)
+}
+
 // ReadLikesAgain reads the ratings as if that were due.
 func (y *Service) ReadLikesAgain(ctx context.Context) error {
 	y.ratings = ratings{}

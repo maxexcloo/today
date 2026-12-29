@@ -159,7 +159,8 @@ func (s *Store) Forget(ctx context.Context, l List) (bool, error) {
 	return forgotten, err
 }
 
-// Fill replaces a list's entries with those just read, and likes the items in a Karakeep list.
+// Fill replaces a list's entries with those just read, and likes the items in a Karakeep list or a YouTube
+// playlist.
 func (s *Store) Fill(ctx context.Context, id int64, size int, entries []Entry) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -184,8 +185,10 @@ func (s *Store) Fill(ctx context.Context, id int64, size int, entries []Entry) e
 	if n, err := read.RowsAffected(); err != nil || n == 0 {
 		return err // The list was deleted while it was read.
 	}
-	if _, err := tx.ExecContext(ctx, likeSaved+` AND EXISTS (SELECT 1 FROM lists WHERE id = ? AND service = 'karakeep')`, id); err != nil {
-		return err
+	for service, like := range map[string]string{"karakeep": likeSaved, "youtube": likePlaylisted} {
+		if _, err := tx.ExecContext(ctx, like+` AND EXISTS (SELECT 1 FROM lists WHERE id = ? AND service = ?)`, id, service); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -214,9 +217,15 @@ func (s *Store) Done(ctx context.Context, c Change) error {
 	return s.exec(ctx, `DELETE FROM changes WHERE list_id = ? AND url = ? AND wanted = ?`, c.List.ID, c.URL, c.Wanted)
 }
 
-// Want keeps what the reader wants of an entry, for the list's service to be sent.
+// Want keeps what the reader wants of an entry, for the list's service to be sent. Adding a video to a playlist
+// likes it too, and removing it leaves the like.
 func (s *Store) Want(ctx context.Context, l List, url string, item int64, wanted bool) error {
-	return s.together(ctx, func(exec execute) error { return want(exec, l, url, item, wanted) })
+	return s.together(ctx, func(exec execute) error {
+		if err := want(exec, l, url, item, wanted); err != nil || !wanted || l.Service != "youtube" {
+			return err
+		}
+		return like(exec, item)
+	})
 }
 
 func want(exec execute, l List, url string, item int64, wanted bool) error {
@@ -249,6 +258,18 @@ func want(exec execute, l List, url string, item int64, wanted bool) error {
 	return err
 }
 
+// StartingAs is an entry of a service's list that isn't an item here. What is in Karakeep or a YouTube playlist
+// starts liked.
+func StartingAs(service string) Item {
+	switch service {
+	case "karakeep":
+		return Item{Source: "feed", Rating: 1}
+	case "youtube":
+		return Item{Source: service, Rating: 1}
+	}
+	return Item{Source: service}
+}
+
 // Contents are the entries of a list and those nested in it, each address once, after those just
 // added. One list's are in its order, and several's by when they were added. Ones that aren't items
 // here have no ID.
@@ -261,7 +282,8 @@ func (s *Store) Contents(ctx context.Context, l List) ([]Item, error) {
 	for _, i := range items {
 		known[i.URL] = i
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT h.url, IFNULL(title, ''), IFNULL(section, ''), IFNULL(at, 0), MIN(IFNULL(position, -1))
+	rows, err := s.db.QueryContext(ctx, `SELECT h.url, IFNULL(title, ''), IFNULL(section, ''), IFNULL(at, 0), MIN(IFNULL(position, -1)),
+		IFNULL((SELECT length FROM video_lengths WHERE video_lengths.url = h.url), 0)
 		FROM `+held+` h LEFT JOIN entries e ON e.list_id = h.list_id AND e.url = h.url
 		WHERE h.list_id IN (SELECT id FROM `+within+` WHERE top = ?) GROUP BY h.url ORDER BY MIN(IFNULL(position, -1)) >= 0, CASE WHEN ? THEN 0 ELSE MIN(IFNULL(position, -1)) END, at DESC`, l.ID, l.Nests)
 	if err != nil {
@@ -270,13 +292,13 @@ func (s *Store) Contents(ctx context.Context, l List) ([]Item, error) {
 	defer rows.Close()
 	var contents []Item
 	for rows.Next() {
-		i := Item{Source: "feed", Rating: 1} // What is in Karakeep starts liked.
-		if l.Service != "karakeep" {
-			i.Source, i.Rating = l.Service, 0
-		}
+		i := StartingAs(l.Service)
 		var at, position int64
-		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at, &position); err != nil {
+		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at, &position, &i.Length); err != nil {
 			return nil, err
+		}
+		if l.Service != "youtube" {
+			i.Length = 0
 		}
 		i.At = time.Unix(at, 0)
 		if found, ok := known[i.URL]; ok {
@@ -410,13 +432,13 @@ func (s *Store) Shelve(ctx context.Context, l List, i Item) error {
 		if err != nil {
 			return err
 		}
-		return s.like(exec, i.ID)
+		return like(exec, i.ID)
 	})
 }
 
 // Move adds an item to a list instead of the one shown and those nested in it, where QueueOwn is the Today
 // playlist. It leaves them only once the service has it in the other, as SettleMoves checks. Without any
-// holding it, nothing changes.
+// holding it, nothing changes. A video now in a playlist is liked, unless the reader rated it or took its like back.
 func (s *Store) Move(ctx context.Context, i Item, from int64, to List) (bool, error) {
 	var holders []int64
 	if from == QueueOwn && i.Source == "youtube" && i.Watch == "later" {
@@ -453,7 +475,8 @@ func (s *Store) Move(ctx context.Context, i Item, from int64, to List) (bool, er
 				return err
 			}
 		}
-		return nil
+		_, err := exec(likePlaylisted+` AND id = ?`, i.ID)
+		return err
 	})
 }
 
@@ -512,7 +535,7 @@ func (s *Store) Placed(ctx context.Context, addresses []string) (map[Filing]bool
 }
 
 // EntryItem is the item for an entry of a service's list, stored first if there is none. It keeps the entry's
-// address, as another would make a second bookmark. One in Karakeep starts liked.
+// address, as another would make a second bookmark. One in Karakeep or a YouTube playlist starts liked.
 func (s *Store) EntryItem(ctx context.Context, url, service string) (Item, error) {
 	items, err := s.items(ctx, "CASE WHEN "+isMedia+" THEN source ELSE 'karakeep' END = ? AND url = ?", service, url)
 	if err != nil || len(items) > 0 {

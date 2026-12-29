@@ -105,7 +105,7 @@ func (i story) Reading() string {
 	return strings.Join(parts, " · ")
 }
 
-// Duration is an episode's length in hours and minutes, or "" when it isn't known.
+// Duration is an episode's or a video's length in hours and minutes, or "" when it isn't known.
 func (i story) Duration() string {
 	minutes := (i.Length + 30) / 60
 	switch {

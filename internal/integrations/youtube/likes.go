@@ -3,7 +3,6 @@ package youtube
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,7 +19,7 @@ type ratings struct{ read, newest time.Time }
 
 // ReadLikes takes in likes and dislikes of videos held here. The playlist of liked videos only says
 // which to ask about, with those YouTube has rated before and, each hour, the newest, as dislikes
-// are in no playlist.
+// are in no playlist. Those made here are never sent there.
 func (y *Service) ReadLikes(ctx context.Context) error {
 	r := &y.ratings
 	if time.Since(r.read) < every {
@@ -96,33 +95,4 @@ func (y *Service) ReadLikes(ctx context.Context) error {
 		r.newest = r.read
 	}
 	return y.store.SetSetting(ctx, "youtube-likes", playlist)
-}
-
-// SendLikes rates videos on YouTube as they were here since it was last sent. It isn't asked again
-// about one it won't rate.
-func (y *Service) SendLikes(ctx context.Context) error {
-	presses, err := y.store.Presses(ctx, "like")
-	if err != nil {
-		return err
-	}
-	for _, p := range presses {
-		if !p.Held {
-			rating := map[int]string{-1: "dislike", 0: "none", 1: "like"}[p.Value]
-			err := y.call(ctx, http.MethodPost, "/videos/rate?id="+url.QueryEscape(p.Video)+"&rating="+rating, nil, nil)
-			if slices.Contains([]string{"forbidden", "invalidRating", "notFound", "videoNotFound", "videoRatingDisabled"}, reason(err)) {
-				log.Printf("Like: %v", err)
-				if err := y.store.Drop(ctx, p); err != nil {
-					return err
-				}
-				continue
-			}
-			if err != nil {
-				return err
-			}
-		}
-		if err := y.store.Told(ctx, p); err != nil {
-			return err
-		}
-	}
-	return nil
 }
