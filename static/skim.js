@@ -200,14 +200,26 @@ const near = new IntersectionObserver(
   { rootMargin: "0px 0px 200%" },
 );
 
+// A page that opens with its end in sight stays as it is until the reader goes on.
+let scrolled = false;
+
 // watchEnd looks again whether the end is near, even if it was before.
 function watchEnd() {
   near.disconnect();
-  if (more?.isConnected && main.querySelector("article")) near.observe(more);
+  if (scrolled && more?.isConnected && main.querySelector("article")) near.observe(more);
 }
 
 if (more) {
-  watchEnd();
+  // One too short to scroll still hears of the wheel or finger. The sidebar and menus scroll by themselves.
+  const going = new AbortController();
+  const start = (event) => {
+    if (event.deltaY <= 0 || event.target.closest?.(".side, [popover]")) return;
+    scrolled = true;
+    going.abort();
+    watchEnd();
+  };
+  for (const type of ["scroll", "touchmove", "wheel"])
+    document.addEventListener(type, start, { passive: true, signal: going.signal });
   document.addEventListener("visibilitychange", watchEnd);
   more.addEventListener("click", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

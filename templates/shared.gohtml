@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{.Title}}</title>
   <link rel="icon" href="/static/icon.svg" />
+  <link rel="preload" href="/static/inter-4.1.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/today.css" />
   <script src="/static/today.js" defer></script>
   <script src="/static/skim.js" defer></script>
@@ -51,7 +52,7 @@
           {{if .Places}}
             <details data-fold="{{.Fold}}" {{if not .Folded}}open{{end}}>
               <summary aria-label="{{.Kind}}" title="{{.Kind}}">{{template "icon" "chevron"}}</summary>
-              <div class="places">{{range .Places}}{{template "place" .}}{{end}}</div>
+              <div class="places{{if gt (len .Places) 8}} long{{end}}">{{range .Places}}{{template "place" .}}{{end}}</div>
             </details>
             {{range .Places}}{{if .Current}}<div class="places">{{template "place" .}}</div>{{end}}{{end}}
           {{end}}
@@ -133,11 +134,13 @@
   {{$done := "Watched"}}{{if eq .Source "podcast"}}{{$done = "Played"}}{{end}}
   <form method="post" action="/item/{{.ID}}/watch">
     {{template "entry" .}}
-    <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span>Queue</span></button>
+    {{template "later" .}}
     <button name="value" value="{{if ne .Watch "watched"}}watched{{end}}" data-on="watched" aria-pressed="{{eq .Watch "watched"}}" title="{{$done}}">{{template "icon" "watched"}}<span>{{$done}}</span></button>
   </form>
 {{end}}
 {{end}}
+
+{{define "later"}}<button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span><span class="past">In </span>Queue</span></button>{{end}}
 
 {{define "lists"}}{{if .Lists}}<button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>{{end}}{{end}}
 

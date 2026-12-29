@@ -2,7 +2,7 @@
 // videos in place, fetches summaries and scrolls the filters.
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
-  if (button.closest(".menu:not(.move)")) {
+  if (event.target.matches(".menu:not(.move)")) {
     event.preventDefault();
     file(button);
     return;
@@ -28,10 +28,12 @@ document.addEventListener("submit", async (event) => {
   if (on && event.target.matches('[action$="/save"]')) showLiked(event.target);
 });
 
-// show turns a button on or off, and the others in its form off.
+// show turns a button on or off, and the others in its form off. A thumbnail has some in its menu too.
 function show(button, on) {
-  for (const each of button.form.querySelectorAll("button")) {
-    const pressed = each === button && on;
+  const action = button.form.getAttribute("action");
+  const same = button.closest("article").querySelectorAll(`form[action="${action}"] [data-on]`);
+  for (const each of same) {
+    const pressed = each.dataset.on === button.dataset.on && on;
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
@@ -73,6 +75,21 @@ async function file(button) {
   else save.removeAttribute("aria-label");
 }
 
+// A thumbnail's menu stays open for its buttons, but not once a link in it is followed.
+document.addEventListener("click", (event) => {
+  event.target.closest(".options a")?.closest(".options").hidePopover();
+});
+
+// Browsers give the focus back only from the first menu, not from one opened inside it.
+document.addEventListener(
+  "toggle",
+  ({ newState, target }) => {
+    if (newState !== "closed" || document.activeElement !== document.body) return;
+    document.querySelector(`.options:popover-open [popovertarget="${target.id}"]`)?.focus();
+  },
+  true,
+);
+
 function opened(event) {
   const link = event.button < 2 && event.target.closest(":is(article[id], .briefing li) a[target]");
   if (link) markRead(link.closest("article, li"));
@@ -107,17 +124,26 @@ for (const details of document.querySelectorAll("[data-fold]")) {
   });
 }
 
-// Show the current subreddit in the middle of the sidebar, on a phone once the menu is opened. Opening a
-// page never moves it, nor does unfolding a list without it.
+// Show the current subreddit in the middle of its own list, on a phone once the menu is opened. The sidebar
+// around that moves only when it is out of sight there. Opening a page never moves the page, nor does
+// unfolding a list without it.
 const side = document.querySelector(".side");
 
 function showPlace(within) {
   const place = within.querySelector("[aria-current=page]");
   if (!place?.checkVisibility({ contentVisibilityAuto: true })) return;
-  const box = place.getBoundingClientRect();
-  const list = side.querySelector("nav");
-  list.scrollTop +=
-    box.top - list.getBoundingClientRect().top - (list.clientHeight - box.height) / 2;
+  const list = place.closest(".source details .places");
+  if (list) {
+    const [row, box] = [place, list].map((each) => each.getBoundingClientRect());
+    list.scrollTop += row.top - box.top - (list.clientHeight - row.height) / 2;
+  }
+  const nav = side.querySelector("nav");
+  const [row, source, box] = [place, place.closest(".source"), nav].map((each) =>
+    each.getBoundingClientRect(),
+  );
+  if (row.top < box.top) nav.scrollTop += source.top - box.top;
+  else if (row.bottom > box.bottom)
+    nav.scrollTop += Math.min(source.top - box.top, source.bottom - box.bottom);
 }
 
 for (const details of [side, ...side.querySelectorAll("details")])

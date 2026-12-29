@@ -3,6 +3,7 @@
 package web
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -110,12 +111,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("POST /settings/disconnect", s.disconnect)
 	mux.HandleFunc("POST /settings/preferences", s.savePreferences)
 	mux.HandleFunc("POST /settings/sync", s.syncNow)
-	static := http.FileServerFS(files)
-	mux.Handle("GET /static/", static)
-	mux.HandleFunc("GET /static/"+font, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
-		static.ServeHTTP(w, r)
-	})
+	mux.Handle("GET /static/", serveStatic(files))
 	if s.registry.Has(integration.YouTube) {
 		mux.HandleFunc("GET /playlist", s.today(view{Source: "list"}))
 	}
@@ -136,6 +132,33 @@ func (s *server) handler(files fs.FS) http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
+	})
+}
+
+// serveStatic serves the styles, scripts and pictures. Browsers keep them, asking only whether they have
+// changed, and never ask again for the font, whose name has its version.
+func serveStatic(files fs.FS) http.Handler {
+	tags := map[string]string{}
+	if err := fs.WalkDir(files, "static", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := fs.ReadFile(files, path)
+		tags["/"+path] = fmt.Sprintf(`"%x"`, sha256.Sum256(content))
+		return err
+	}); err != nil {
+		panic(err) // They are built into the app, as the templates are.
+	}
+	static := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tag := tags[r.URL.Path]; tag != "" {
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("ETag", tag)
+		}
+		if r.URL.Path == "/static/"+font {
+			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		}
+		static.ServeHTTP(w, r)
 	})
 }
 

@@ -288,7 +288,7 @@ func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 		}
 	}
 	page := open("/youtube").Body.String()
-	if strings.Count(page, `class="tile `) != 1 || strings.Contains(page, `class="card `) || !strings.Contains(page, `<img src="https://i.ytimg.com/vi/video/hq720.jpg" alt="" loading="lazy" />`) || strings.Contains(page, "data-video") {
+	if strings.Count(page, `class="tile `) != 1 || strings.Contains(page, `class="card `) || !strings.Contains(page, `<img src="https://i.ytimg.com/vi/video/hq720.jpg" alt="" />`) || strings.Contains(page, "data-video") {
 		t.Errorf("got %s", page)
 	}
 }

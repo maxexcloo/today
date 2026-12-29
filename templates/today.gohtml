@@ -45,7 +45,7 @@
   {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
-    {{if eq $.Look.Chosen.view "thumbnails"}}<div class="grid">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
+    {{if eq $.Look.Chosen.view "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty {{if .Connect.Name}}connect{{end}}">
       <h2>{{.Empty.Title}}</h2>
@@ -89,19 +89,40 @@
 </article>
 {{end}}
 
-{{/* A picture that is missing shows the source's icon behind it. */}}
+{{define "tiles"}}<div class="grid{{if .Square}} square{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
+
+{{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
+   hold them, and are in the menu too, by name with the rest. */}}
 {{define "tile"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
-  <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-    {{template "icon" .Kind}}
-    {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" loading="lazy" />{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" loading="lazy" />{{else}}{{with .Picture}}<img src="{{local .}}" alt="" loading="lazy" />{{end}}{{end}}
-  </a>
-  <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
-  {{template "meta" .}}
-  <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
+  <div class="thumb">
+    <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      {{template "icon" .Kind}}
+      {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
+    </a>
+    {{if .Queues}}
+      <div class="quick">
+        {{template "play" .}}
+        <form method="post" action="/item/{{.ID}}/watch">{{template "entry" .}}{{template "later" .}}</form>
+      </div>
+    {{end}}
+  </div>
+  <div class="about">
+    <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
+    {{if or .Known .DiscussionURL}}<button type="button" class="dots" popovertarget="actions-{{template "key" .}}" aria-label="Actions" title="Actions">{{template "icon" "dots"}}</button>{{end}}
+    {{template "meta" .}}
+  </div>
+  {{if or .Known .DiscussionURL}}
+    <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
+      {{if .Known}}{{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "move" .}}{{template "comments" .}}{{else}}{{template "hit" .}}{{end}}
+    </div>
+  {{end}}
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
 {{end}}
+
+{{/* Those at the top load at once. */}}
+{{define "lazy"}}{{if not .Eager}}loading="lazy" {{end}}{{end}}
 
 {{define "actions"}}{{template "play" .}}{{template "comments" .}}{{template "save" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 

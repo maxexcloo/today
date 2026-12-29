@@ -17,6 +17,7 @@ type story struct{ store.Item }
 type card struct {
 	story
 	Lists  []choice
+	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
 	Kept   bool     // Whether its link is saved here or in Karakeep.
