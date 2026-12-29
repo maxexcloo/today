@@ -25,7 +25,7 @@ func TestCardsDoNotCarryEveryPlaylist(t *testing.T) {
 		}
 	}
 	l.Sync(false)
-	page := l.Page("/youtube")
+	page := withoutBar(l.Page("/youtube"))
 	_, main, _ := strings.Cut(page, "<main")
 	if strings.Count(main, `popovertarget="lists-`) != 21 || strings.Contains(main, "playlist-7") {
 		t.Errorf("got %s", main)

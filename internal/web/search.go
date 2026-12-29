@@ -283,7 +283,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	sorts := choices{Name: "sort", Label: "Sort", Options: v.options("sort", v.Sort, v.sorts()...)}
 	everywhere := v.options("in", in, "All of Hacker News", allHackerNews)
 	s.render(w, "search.gohtml", map[string]any{
-		"Bar":    barOf(sorts, choices{Name: "filter", Label: "Search In", Options: everywhere, Places: sources}, choices{Name: "filter", Label: "Lists", Places: holders}),
-		"Groups": groups, "Limit": maxQuery, "Look": look, "More": more, "Places": places, "Read": held && v.Unread, "Search": true, "Title": title + " · Today", "View": v,
+		"Bar":  barOf(sorts, choices{Name: "filter", Label: "Search In", Options: everywhere, Places: sources}, choices{Name: "filter", Label: "Lists", Places: holders}),
+		"Edit": v.bulk(groups, lists, store.NoList), "Groups": groups, "Limit": maxQuery, "Look": look, "More": more, "Places": places, "Read": held && v.Unread, "Search": true, "Title": title + " · Today", "View": v,
 	})
 }

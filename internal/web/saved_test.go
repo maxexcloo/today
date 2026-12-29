@@ -169,7 +169,7 @@ func TestSavedThreadHasItsStorysNumbers(t *testing.T) {
 func TestAddToListOnSaved(t *testing.T) {
 	l := withSaved(t)
 	mine, smart := l.ListOf("karakeep", "mine"), l.ListOf("karakeep", "smart")
-	page := l.Page("/saved/reddit")
+	page := withoutBar(l.Page("/saved/reddit"))
 	if strings.Count(page, `title="Add to List">`) != 6 || strings.Count(page, `popovertarget="lists-`) != 3 || strings.Contains(page, `value="`+apptest.Itoa(mine.ID)+`"`) {
 		t.Errorf("got %s", page)
 	}

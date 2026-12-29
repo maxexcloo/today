@@ -1,6 +1,6 @@
 // Marking a story as read, loading more, keyboard shortcuts and swipes. Every page works without them.
 // beginSkimming, at the end, sets what is about the page itself, again for each that takes another's place.
-let undo, skipped, hiding;
+let undo, undoing, hiding;
 
 async function post(article, change) {
   const response = await fetch(`/item/${article.id}/${change}`, { method: "POST" }).catch(
@@ -18,24 +18,35 @@ async function skip(article) {
   if (!(await post(article, "skip"))) return;
   for (const each of entries(article)) each.classList.add("read");
   if (bar !== undo) return; // Another page is here since.
-  skipped = article;
-  undo.querySelector("span").textContent = "1 Story Marked as Read";
+  tell("1 Story Marked as Read", () => unskip(article));
+}
+
+// tell says what was done for a while, with Undo if there is a way to.
+function tell(text, back) {
+  undoing = back;
+  undo.querySelector("span").textContent = text;
+  undo.querySelector("button").hidden = !back;
   undo.hidden = false;
   clearTimeout(hiding);
   hiding = setTimeout(() => (undo.hidden = true), 10000);
 }
 
-async function unskip() {
-  const [article, bar] = [skipped, undo];
+async function unskip(article) {
+  const [back, bar] = [undoing, undo];
   if (!(await post(article, "unskip"))) return;
-  for (const each of entries(article)) {
+  showUnread(article);
+  if (undoing === back) bar.hidden = true;
+}
+
+// showUnread undoes a story's look as skipped, unless it was opened since.
+function showUnread(article) {
+  for (const each of copies(article)) {
     delete each.dataset.skipped;
     if (each.dataset.opened) continue;
     // It may have been marked as played meanwhile.
     if (each.querySelector('[data-on="watched"][aria-pressed="true"]')) each.dataset.played = "";
     else each.classList.remove("read");
   }
-  if (skipped === article) bar.hidden = true;
 }
 
 // More's next page is added above it when the end is near or it is pressed.
@@ -334,6 +345,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (document.querySelector(":popover-open") || !Object.hasOwn(shortcuts, key)) return;
   if (event.repeat && key !== "j" && key !== "k") return;
+  if (isSelecting() && /[cdlmqs]/.test(key)) return; // These are for one story.
   event.preventDefault();
   shortcuts[key][1]();
 });
@@ -345,7 +357,7 @@ const enough = 80;
 let swipe;
 
 document.addEventListener("pointerdown", (event) => {
-  if (swipe || !event.isPrimary || event.pointerType !== "touch") return;
+  if (swipe || isSelecting() || !event.isPrimary || event.pointerType !== "touch") return;
   const article = event.target.closest(
     ".card[id], .episode[id], .line[id], :not(.strip) > .tile[id]",
   );
@@ -391,7 +403,7 @@ function beginSkimming() {
   clearTimeout(hiding);
   undo = document.querySelector("#undo");
   if (undo) undo.hidden = true;
-  undo?.querySelector("button").addEventListener("click", unskip, { signal });
+  undo?.querySelector("button").addEventListener("click", () => undoing?.(), { signal });
   main = document.querySelector("main");
   more = document.querySelector(".more");
   news = main.querySelector(".news") ?? document.createElement("p");
@@ -408,7 +420,7 @@ function beginSkimming() {
       stories: new Set(main.querySelectorAll("article")),
     },
   });
-  skipped = swipe = null;
+  undoing = swipe = null;
   signal.addEventListener("abort", () => {
     states.set(main, { added, further, last, run });
     delete swipe?.article.dataset.swipe;

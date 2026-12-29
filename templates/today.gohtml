@@ -3,7 +3,7 @@
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
 <main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
-  {{if or .Bar .Creates .List}}
+  {{if or .Bar .Creates .Edit .List}}
     <div class="tools">
       {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "inprogress"}}<h1>In Progress</h1>{{else if eq .View.Source "unplayed"}}<h1>Unplayed</h1>{{end}}{{end}}
       {{template "bar" .Bar}}
@@ -39,6 +39,7 @@
           {{end}}
         </div>
       {{end}}
+      {{template "select" .Edit}}
     </div>
   {{end}}
   {{if .Groups}}{{with .Connect}}{{if .Name}}<form class="card connect" method="post" action="{{.Address}}"><p>{{.Use}}</p><div class="buttons"><button class="on">Connect {{.Name}}</button></div></form>{{end}}{{end}}{{end}}
@@ -59,6 +60,7 @@
   {{with .Status}}
   <footer>{{template "statuses" .}}</footer>
   {{end}}
+  {{template "deeds" .Edit}}
   {{template "undo"}}
 </main>
 {{template "foot"}}
@@ -68,6 +70,7 @@
 
 {{define "card"}}
 <article {{template "name" .}} class="card {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+  {{template "pick" .}}
   <div>
     {{template "meta" .}}
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
@@ -80,6 +83,7 @@
 
 {{define "line"}}
 <article {{template "name" .}} class="line {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+  {{template "pick" .}}
   <span class="number">{{.Number}}.</span>
   {{if and .Known (ne .Kind "stremio")}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
@@ -96,6 +100,7 @@
    says so. The icons beside the numbers are for phones. A story linking to a video has Queue too. */}}
 {{define "ledger"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
+  {{template "pick" .}}
   <div class="lead">
     {{template "save" .}}
     <a class="comments" href="{{.Page}}" target="_blank" rel="noopener" title="{{.Numbers}}" aria-label="{{.Numbers}}"><span class="numbers {{with .Tier}}top-{{.}}{{end}}"><span>{{template "icon" "comments"}}{{if .Counted}}{{thousands .Comments}}{{else}}–{{end}}</span><span>{{template "icon" "points"}}{{if .Counted}}{{thousands .Points}}{{else}}–{{end}}</span></span></a>
@@ -112,6 +117,7 @@
    hold them. The menu has all but the votes by name, without a video's Playlists. */}}
 {{define "tile"}}
 <article {{template "name" .}} class="tile {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+  {{template "pick" .}}
   <div class="thumb">
     <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
       {{template "icon" .Kind}}
@@ -151,6 +157,7 @@
 {{/* A podcast's episode in a list, as podcast apps show one. */}}
 {{define "episode"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="episode {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+  {{template "pick" .}}
   <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{template "icon" .Kind}}{{with .Artwork}}<img class="artwork" src="{{.}}" alt="" {{template "lazy" $}}/>{{end}}</a>
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>

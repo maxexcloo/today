@@ -23,7 +23,7 @@ func inList(l *apptest.Test, path string) string { return inView(l, path, "list"
 // inView is a page with every group's view chosen.
 func inView(l *apptest.Test, path, view string) string {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	for _, group := range []string{"book", "podcast", "queue", "youtube"} {
+	for _, group := range []string{"book", "hn", "podcast", "queue", "saved", "youtube"} {
 		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: view})
 	}
 	response := httptest.NewRecorder()

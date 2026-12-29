@@ -65,6 +65,7 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 		mux.HandleFunc("GET /books/{sub}", s.today(view{Source: "book"}))
 	}
 	mux.HandleFunc("GET /channel/{sub}", s.today(view{Source: "youtube"}))
+	mux.HandleFunc("POST /edit", s.edit)
 	mux.HandleFunc("GET /feeds", s.today(view{Source: "feed"}))
 	mux.HandleFunc("GET /front", s.today(view{Source: "hn"}))
 	mux.HandleFunc("GET /hn", s.today(view{Source: "hn"}))

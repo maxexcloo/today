@@ -67,6 +67,12 @@ func checkMarkup(t *testing.T, path, page string) {
 
 const thumbs = `(?s)class="votes".*?title="Like"><svg aria-hidden="true"><use href="#icon-thumb-up".*?title="Dislike"><svg aria-hidden="true"><use href="#icon-thumb-down"`
 
+// withoutBar is a page without the bar for several items, which has the lists once.
+func withoutBar(page string) string {
+	before, _, _ := strings.Cut(page, `<form id="edit"`)
+	return before
+}
+
 // noscript finds what is there only without scripts.
 var noscript = regexp.MustCompile(`(?s)<noscript>.*?</noscript>`)
 
@@ -153,7 +159,7 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 					t.Errorf("%s has no %s in %s", view, want, found)
 				}
 			}
-			if strings.Contains(page, `value="`+mine+`"`) || !strings.Contains(page, `href="/item/2/lists" title="Playlists">`) || strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, listed)) {
+			if strings.Contains(withoutBar(page), `value="`+mine+`"`) || !strings.Contains(page, `href="/item/2/lists" title="Playlists">`) || strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, listed)) {
 				t.Errorf("%s: the button is wrong in %s", view, page)
 			}
 			// One queued before YouTube was connected has Queue too, to take it out.
@@ -254,7 +260,7 @@ func TestStaticFilesAreAskedForOnce(t *testing.T) {
 	caches := map[string]string{font: forGood}
 	head, _, _ := strings.Cut(l.Page("/"), "</head>")
 	links := regexp.MustCompile(`(?:href|src)="(/static/[^"]+)"`).FindAllStringSubmatch(head, -1)
-	if len(links) != 7 {
+	if len(links) != 8 {
 		t.Errorf("got %q", links)
 	}
 	for _, link := range links {

@@ -1,0 +1,47 @@
+{{template "head" .}}
+<main>
+  {{template "heading" .}}
+  <section class="card empty">
+    <h2>{{.Said}}</h2>
+    {{with .Note}}<p>{{.}}</p>{{end}}
+    {{range .Left}}<p>{{or .Title "This is no longer here."}}{{with .Why}} <small>{{.}}</small>{{end}}</p>{{end}}
+    <form class="buttons" method="post" action="/edit">
+      {{range $name, $values := .Form}}{{range $values}}<input type="hidden" name="{{$name}}" value="{{.}}" />{{end}}{{end}}
+      {{range .Again}}<input type="hidden" name="item" value="{{.}}" />{{end}}
+      <input type="hidden" name="back" value="{{.Back}}" />
+      <input type="hidden" name="sure" value="1" />
+      {{if .Again}}<button class="on">{{.Button}}</button>{{end}}
+      <a href="{{.Back}}">{{if .Note}}Cancel{{else}}Back{{end}}</a>
+    </form>
+  </section>
+</main>
+{{template "foot"}}
+
+{{/* Turning it on shows a box on each card and the bar below, by the styles alone, so that it works without scripts. */}}
+{{define "select"}}{{if .}}<label class="select"><input type="checkbox" id="selecting" form="edit" autocomplete="off" />Select</label>{{end}}{{end}}
+
+{{define "pick"}}{{if .Known}}<input type="checkbox" class="pick" name="item" value="{{.Name}}" form="edit" autocomplete="off" aria-label="Select {{.Headline}}" />{{end}}{{end}}
+
+{{/* The bar for what is selected. The script offers only what they can all do. The first button, which Enter on a box presses, does nothing. */}}
+{{define "deeds"}}
+{{with .}}
+<form id="edit" class="edit" method="post" action="/edit" aria-label="Selected Items">
+  <button name="do" value="" hidden></button>
+  <output>Select Items</output>
+  <button type="button" class="all">Select All</button>
+  <div class="deeds">
+    <button name="do" value="read">{{template "icon" "eye"}}Mark as Read</button>
+    <button name="do" value="like">{{template "icon" "thumb-up"}}Like</button>
+    {{if .Files}}<button type="button" popovertarget="edit-files">{{template "icon" "folder"}}Add to List</button>{{end}}
+    {{if .Picks}}<button type="button" popovertarget="edit-picks">{{template "icon" "queue"}}Add to Playlist</button>{{end}}
+    {{if .Moves}}<button type="button" popovertarget="edit-moves">{{template "icon" "move"}}Move</button>{{end}}
+    <button name="do" value="unqueue" data-from="Queue" data-note="{{.Removal "Queue"}}">{{template "icon" "minus"}}Remove From Queue</button>
+    <button name="do" value="unsave" data-from="Saved" data-note="{{.Removal "Saved"}}">{{template "icon" "bin"}}Remove From Saved</button>
+  </div>
+  <button type="reset">Done</button>
+  {{with .Files}}<div popover id="edit-files" class="menu move" role="group" aria-label="Add to List">{{range .}}<button name="add" value="{{.ID}}">{{.Name}}</button>{{end}}</div>{{end}}
+  {{with .Picks}}<div popover id="edit-picks" class="menu move" role="group" aria-label="Add to Playlist">{{range .}}<button name="add" value="{{.ID}}">{{.Name}}</button>{{end}}</div>{{end}}
+  {{with .Moves}}<input type="hidden" name="from" value="{{$.From}}" /><div popover id="edit-moves" class="menu move" role="group" aria-label="Move To">{{range .}}<button name="to" value="{{.ID}}">{{.Name}}</button>{{end}}</div>{{end}}
+</form>
+{{end}}
+{{end}}
