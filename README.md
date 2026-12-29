@@ -100,6 +100,9 @@ person to host themselves.
   channel or show, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
   ranking. All of Hacker News searches every story there, and only choosing it sends
   your words to [Algolia](https://hn.algolia.com).
+- **Older Stories:** to like a Hacker News story that isn't stored here, post `source=hn`, `value=1` and its thread's address
+  as `url` to `/item/0/rating`. Today fetches and stores it, dated when it was posted. `/item/0/read` marks one read in
+  the same way.
 - **Ranking:** an AI model learns from what you like, dislike, open, play, save,
   queue and add to lists or playlists. It judges each story, video and episode by itself, as you may like only some of a
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;

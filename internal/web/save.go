@@ -93,17 +93,8 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 func (s *server) linked(ctx context.Context, address string) (store.Item, error) {
 	if id := store.ThreadID(address); id != "" {
 		address = store.HackerNewsThread + id
-		if i, err := s.store.ByID(ctx, "hn", id); !errors.Is(err, sql.ErrNoRows) {
+		if i, err := s.threadStory(ctx, id); !errors.Is(err, sql.ErrNoRows) {
 			return i, err
-		}
-		if library, ok := integration.Find[integration.Library](s.registry, integration.HackerNews); ok {
-			found, err := library.Story(ctx, id)
-			if err != nil {
-				return store.Item{}, err
-			}
-			if found.Title != "" {
-				return s.store.Keep(ctx, found)
-			}
 		}
 	}
 	if i, err := s.store.ByAddress(ctx, address); !errors.Is(err, sql.ErrNoRows) {
@@ -112,6 +103,23 @@ func (s *server) linked(ctx context.Context, address string) (store.Item, error)
 	return s.store.Keep(ctx, store.Item{
 		Source: "link", ExternalID: address, Title: cmp.Or(s.pageTitle(ctx, address), address), URL: address, Section: store.Domain(address), At: time.Now(),
 	})
+}
+
+// threadStory is the story of a Hacker News thread, stored first if it isn't here, or sql.ErrNoRows if the ID isn't
+// one's.
+func (s *server) threadStory(ctx context.Context, id string) (store.Item, error) {
+	i, err := s.store.ByID(ctx, "hn", id)
+	library, ok := integration.Find[integration.Library](s.registry, integration.HackerNews)
+	if !errors.Is(err, sql.ErrNoRows) || !ok {
+		return i, err
+	}
+	if i, err = library.Story(ctx, id); err != nil {
+		return store.Item{}, err
+	}
+	if i.Title == "" {
+		return store.Item{}, sql.ErrNoRows
+	}
+	return s.store.Keep(ctx, i)
 }
 
 // pageTitle is a page's title, or "" if it can't be read soon.
@@ -135,11 +143,17 @@ func (s *server) pageTitle(ctx context.Context, address string) string {
 	return strings.Join(strings.Fields(title), " ")
 }
 
-// posted is the item a form is about: the one in its path, or for an ID of 0 the entry it names.
+// posted is the item a form is about: the one in its path, or for an ID of 0 the entry it names, which can also be
+// any story on Hacker News by its thread's address.
 func (s *server) posted(r *http.Request) (store.Item, error) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if url := r.FormValue("url"); id == 0 && url != "" {
-		return s.store.EntryItem(r.Context(), url, store.Item{Source: r.FormValue("source")}.Shelf())
+		source := r.FormValue("source")
+		i, err := s.store.EntryItem(r.Context(), url, store.Item{Source: source}.Shelf())
+		if thread := store.ThreadID(url); errors.Is(err, sql.ErrNoRows) && source == "hn" && thread != "" {
+			return s.threadStory(r.Context(), thread)
+		}
+		return i, err
 	}
 	return s.store.Item(r.Context(), id)
 }
