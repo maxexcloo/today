@@ -323,7 +323,7 @@ Stremio has no documented API for accounts, so Today uses the one its own apps u
 what you press here stays here. The AI model isn't sent any of it, and it isn't ranked. Every 30 minutes, Today reads:
 
 - **Continue Watching:** shows and films in progress, even those you never added to your library. The last watched comes first.
-- **New Episodes:** those of your library's shows that came out in the last 30 days, by day, without specials.
+- **New Episodes:** those of your library's shows that came out in the last 30 days, without specials.
 - **Upcoming:** episodes of those shows with a date ahead, and films you haven't watched, soonest first. Until one is out
   it isn't unread, and isn't in Queue, Search or the briefing. A film you added is in Queue all the same.
 - **Shows** and **Films:** all of your library, the last watched or added first, with what you watched marked. As in Stremio, a

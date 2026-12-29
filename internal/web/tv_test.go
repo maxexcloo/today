@@ -83,11 +83,26 @@ func TestTVPage(t *testing.T) {
 	if code := l.Code("/tv/lists"); code != http.StatusNotFound {
 		t.Errorf("got %d", code)
 	}
-	if page := l.Page("/tv/new-episodes"); !strings.Contains(page, "<h2>"+time.Now().Format("Monday, 2 January")+"</h2>") || !strings.Contains(page, "<h2>"+time.Now().AddDate(0, 0, -7).Format("Monday, 2 January")+"</h2>") {
-		t.Errorf("got %s", page)
-	}
+	// Thumbnails are in rows whatever their day, which each says itself. A list has them by day.
 	film := time.Now().AddDate(2, 0, 0).UTC()
-	if page := l.Page("/tv/upcoming"); !strings.Contains(page, "<h2>"+film.Format("Monday, 2 January 2006")+"</h2>") || !strings.Contains(page, ">"+film.Format("2 January 2006")+"</time>") || strings.Contains(page, `action="/item/`) {
+	for path, days := range map[string][]string{
+		"/tv/new-episodes": {time.Now().Format("Monday, 2 January"), time.Now().AddDate(0, 0, -7).Format("Monday, 2 January")},
+		"/tv/upcoming":     {film.Format("Monday, 2 January 2006")},
+	} {
+		if page := l.Page(path); strings.Contains(page, "<h2>") || strings.Count(page, `<div class="grid`) != 1 {
+			t.Errorf("%s: got %s", path, page)
+		}
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.AddCookie(&http.Cookie{Name: "view-stremio", Value: "list"})
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, request)
+		for _, day := range days {
+			if !strings.Contains(response.Body.String(), "<h2>"+day+"</h2>") {
+				t.Errorf("%s: no %s in %s", path, day, response.Body)
+			}
+		}
+	}
+	if page := l.Page("/tv/upcoming"); !strings.Contains(page, ">"+film.Format("Mon, 2 Jan 2006")+"</time>") || strings.Contains(page, `action="/item/`) {
 		t.Errorf("got %s", page)
 	}
 

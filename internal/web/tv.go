@@ -80,7 +80,7 @@ func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, he
 				shown[c.ID] = true
 			}
 			groups = append(groups, row)
-		case g.name == store.StremioNew || g.name == store.StremioUpcoming:
+		case !tiles && (g.name == store.StremioNew || g.name == store.StremioUpcoming): // Thumbnails say when, so days share a row.
 			groups = append(groups, v.days(items)...)
 		default:
 			groups = append(groups, group{Cards: cards(v.order(items), 1)})
@@ -110,12 +110,12 @@ func (v view) days(items []store.Item) (groups []group) {
 // Upcoming is whether it isn't out yet, and so isn't an item with buttons.
 func (i story) Upcoming() bool { return i.ID == 0 && i.Source == "stremio" }
 
-// day is a date to come, with its year when that isn't this one.
+// day is a short date to come, with its year when that isn't this one.
 func day(t time.Time) string {
 	if t.Year() != time.Now().Year() {
-		return t.Format("2 January 2006")
+		return t.Format("Mon, 2 Jan 2006")
 	}
-	return t.Format("2 January")
+	return t.Format("Mon, 2 Jan")
 }
 
 // emptyTV is what Stremio's page or a group of it says without anything in it.
