@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/today/internal/apptest"
+	"github.com/maxexcloo/today/internal/config"
 	"github.com/maxexcloo/today/internal/integration"
 	"github.com/maxexcloo/today/internal/integrations/pocketcasts"
 	"github.com/maxexcloo/today/internal/store"
@@ -194,7 +195,7 @@ func TestNewEpisodes(t *testing.T) {
 		t.Errorf("got %+v", i)
 	}
 	page := l.Page("/podcasts")
-	for _, want := range []string{"<title>Podcasts · Today</title>", `<body class="thumbnails `, "1 Hr 2 Min", "Episode 1", "Episode 2", `src="https://static.pocketcasts.com/discover/images/webp/480/` + apptest.UUID(100) + `.webp"`, `title="Played"`, `title="Queue"`, `title="Save"`} {
+	for _, want := range []string{"<title>Podcasts · Today</title>", `<body class="thumbnails `, "1 Hr 2 Min", "Episode 1", "Episode 2", `src="https://static.pocketcasts.com/discover/images/webp/480/` + apptest.UUID(100) + `.webp"`, `title="Played"`, `title="Queue"`, `title="Star"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
 		}
@@ -271,7 +272,8 @@ func TestUpNextOnlyTakesInAtFirst(t *testing.T) {
 	l.IsWatch(3, "later")
 	l.IsWatch(4, "") // One in progress is neither.
 	l.IsWatch(5, "watched")
-	l.Rated(4, 1)
+	starred(l, 4, true)
+	l.Rated(4, 0)
 	page := l.Page("/queue/up-next")
 	if !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 3") || strings.Contains(page, "Episode 2") {
 		t.Errorf("got %s", page)
@@ -420,7 +422,7 @@ func TestPlayedAndStarredBothWays(t *testing.T) {
 	l.Changed()
 	l.IsWatch(3, "watched")
 	l.IsWatch(4, "")
-	l.Rated(3, 1)
+	starred(l, 3, true)
 
 	// An empty list of stars says nothing, but the episode itself does.
 	l.Casts.Starred = nil
@@ -428,30 +430,61 @@ func TestPlayedAndStarredBothWays(t *testing.T) {
 	l.Casts.Say("/user/episode", "", http.StatusInternalServerError)
 	l.Casts.Played, l.Casts.Fresh = nil, []string{apptest.UUID(2)}
 	l.Again(true)
-	l.Rated(3, 1)
+	starred(l, 3, true)
 	l.IsWatch(3, "watched")
 	l.Casts.Say("/user/episode", "", 0)
 	l.Casts.Set(1, "starred", false)
 	l.Do(`UPDATE episodes SET asked = 0`)
 	l.Again(false)
-	l.Rated(3, 0)
+	starred(l, 3, false)
 	l.IsWatch(3, "")
 
-	star := func(on bool) string {
-		return fmt.Sprintf(`/sync/update_episode_star {"podcast":"%s","star":%t,"uuid":"%s"}`, apptest.UUID(100), on, apptest.UUID(2))
-	}
-	l.Presses("/item/4/rating", url.Values{"value": {"1"}})
-	l.Send(false)
-	l.Changed(star(true))
-	l.Again(false) // Pocket Casts still says otherwise, as it can take a while.
-	l.Rated(4, 1)
-	l.Presses("/item/4/rating", url.Values{"value": {"-1"}})
-	l.Send(false)
-	l.Changed(star(false))
-	l.Settle()
+	// A press here wins until Pocket Casts has had time to say so too.
+	l.Presses("/item/4/save", url.Values{"value": {"1"}})
 	l.Again(false)
-	l.Rated(4, -1) // A dislike is only here, and no star doesn't clear it.
-	l.Changed()
+	l.Changed(star(2, true))
+	l.Again(false)
+	starred(l, 4, true)
+	l.Presses("/item/4/save", url.Values{"value": {"0"}})
+	l.Send(false)
+	l.Changed(star(2, false))
+	starred(l, 4, false)
+	l.Send(false)
+	l.Changed() // It is sent once.
+}
+
+// star is what is sent to star an episode, or to take its star off.
+func star(n int, on bool) string {
+	return fmt.Sprintf(`/sync/update_episode_star {"podcast":"%s","star":%t,"uuid":"%s"}`, apptest.UUID(100), on, apptest.UUID(n))
+}
+
+// starred checks whether an episode is saved, and that its button says so.
+func starred(l apptest.Podcasts, id int64, want bool) {
+	l.Helper()
+	if got := l.Item(id).Bookmarked != 0; got != want {
+		l.Errorf("item %d is saved: %v, want %v", id, got, want)
+	}
+	_, form, _ := strings.Cut(l.Page("/podcasts"), fmt.Sprintf(`action="/item/%d/save"`, id))
+	if form, _, _ = strings.Cut(form, "</form>"); !strings.Contains(form, fmt.Sprintf(`aria-pressed="%t" title="Star"`, want)) || !strings.Contains(form, "#icon-star") {
+		l.Errorf("item %d has %s, want %v", id, form, want)
+	}
+}
+
+func TestLikesOfEpisodesStayHere(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Starred = []string{apptest.UUID(1)}
+	l.Casts.Set(1, "starred", true)
+	l.Again(false)
+	for _, value := range []string{"1", "-1", "0"} {
+		for _, id := range []string{"3", "4"} {
+			l.Presses("/item/"+id+"/rating", url.Values{"value": {value}})
+		}
+		l.Again(false)
+		l.Changed()
+		l.Rated(3, map[string]int{"-1": -1, "0": 0, "1": 1}[value])
+		starred(l, 3, true)
+		starred(l, 4, false)
+	}
 }
 
 func TestPodcastPlaylists(t *testing.T) {
@@ -616,21 +649,119 @@ func TestPodcastsNotConnected(t *testing.T) {
 	}
 }
 
-func TestSavingAnEpisode(t *testing.T) {
+func TestSavingAnEpisodeStarsIt(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Again(false)
 	l.Presses("/item/3/save", url.Values{"value": {"1"}})
-	l.Sync(false)
-	if len(l.Karakeep.Bookmarks) != 1 {
-		t.Errorf("got %v", l.Karakeep.Bookmarks)
+	l.SyncAll(false)
+	l.Send(false)
+	l.Changed(star(1, true))
+	if len(l.Karakeep.Bookmarks) != 0 || l.Count(`SELECT COUNT(*) FROM unsent`) != 0 {
+		t.Errorf("Karakeep has %v", l.Karakeep.Bookmarks)
 	}
 	l.Rated(3, 1)
-	if page := l.Page("/saved"); !strings.Contains(page, "Episode 1") {
+	if page := l.Page("/saved"); !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Star<") {
 		t.Errorf("got %s", page)
 	}
-	if got := l.Find("episode 1", "podcast"); len(got) != 1 {
+	if got := l.Find("episode 1", "saved"); len(got) != 1 {
 		t.Errorf("found %q", got)
 	}
+	l.Presses("/item/3/save", url.Values{"value": {"0"}})
+	l.SyncAll(false)
+	l.Send(false)
+	l.Changed(star(1, false))
+	l.Rated(3, 1)
+	if page := l.Page("/saved"); strings.Contains(page, "Episode 1") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestEpisodesAreStarredWithoutKarakeep(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	api := l.App.PocketCasts.API
+	l.Config.Karakeep = config.Service{}
+	l.Build()
+	l.App.PocketCasts.API = api
+	starred(l, 3, false)
+	l.Presses("/item/3/save", url.Values{"value": {"1"}})
+	l.Send(false)
+	l.Changed(star(1, true))
+	starred(l, 3, true)
+	l.Presses("/item/3/save", url.Values{"value": {"0"}})
+	l.Send(false)
+	l.Changed(star(1, false))
+	starred(l, 3, false)
+
+	// Anything else has nowhere to go.
+	if code := l.Post("/item/1/save", url.Values{"value": {"1"}}); code != http.StatusNotFound || l.Item(1).Bookmarked != 0 {
+		t.Errorf("got %d", code)
+	}
+	if strings.Contains(l.Page("/"), "/item/1/save") {
+		t.Error("a story has Save")
+	}
+}
+
+func TestStarsFromBeforeTheyMeantSaved(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Starred = []string{apptest.UUID(1), apptest.UUID(2)}
+	l.Casts.Set(1, "starred", true)
+	l.Casts.Set(2, "starred", true)
+	l.Again(false)
+	// Saving used to like instead, and the second was taken off here with its star left on.
+	l.Do(`DELETE FROM bookmarks WHERE item_id = 3`)
+	l.Do(`UPDATE bookmarks SET wanted = 0 WHERE item_id = 4`)
+	l.Again(false)
+	l.Changed()
+	starred(l, 3, true)
+	starred(l, 4, false)
+	if i := l.Item(3); i.Bookmarked != i.At.UnixMilli() {
+		t.Errorf("saved at %d", i.Bookmarked)
+	}
+}
+
+func TestEpisodesInKarakeepFromBefore(t *testing.T) {
+	old := func(t *testing.T) apptest.Podcasts {
+		l := apptest.WithPodcasts(t)
+		l.Casts.Starred = []string{apptest.UUID(1)}
+		l.Casts.Set(1, "starred", true)
+		l.Again(false)
+		l.Karakeep.Bookmarks["old"] = store.EpisodeURL + apptest.UUID(1)
+		l.Do(`UPDATE bookmarks SET bookmark_id = 'old', created = 1 WHERE item_id = 3`)
+		l.SyncAll(false)
+		return l
+	}
+	unstar := func(l apptest.Podcasts) {
+		l.Helper()
+		l.Presses("/item/3/save", url.Values{"value": {"0"}})
+		l.SyncAll(false)
+		l.Send(false)
+		l.Changed(star(1, false))
+		starred(l, 3, false)
+	}
+	t.Run("taken off", func(t *testing.T) {
+		l := old(t)
+		unstar(l)
+		l.Holds("old", false)
+	})
+	t.Run("in a list", func(t *testing.T) {
+		l := old(t)
+		l.Karakeep.Lists["mine"] = []string{"old"}
+		l.SyncAll(false)
+		unstar(l) // The list holds only the bookmark, not the star.
+		l.Holds("old", true)
+	})
+	t.Run("deleted there", func(t *testing.T) {
+		l := old(t)
+		l.Karakeep.Bookmarks = map[string]string{"other": "https://example.com/other"}
+		l.SyncAll(false)
+		l.Send(false)
+		l.Changed()
+		starred(l, 3, true)
+		if len(l.Karakeep.Bookmarks) != 1 {
+			t.Errorf("Karakeep has %v", l.Karakeep.Bookmarks)
+		}
+	})
 }
 
 func TestShowsAreListed(t *testing.T) {

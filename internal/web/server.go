@@ -92,8 +92,10 @@ func (s *server) handler(files fs.FS) http.Handler {
 	if s.registry.Has(integration.Karakeep) {
 		mux.HandleFunc("GET /saved", s.today(view{Source: "saved"}))
 		mux.HandleFunc("POST /item/{id}/move", s.moveItem)
-		mux.HandleFunc("POST /item/{id}/save", s.saveItem)
 		mux.HandleFunc("POST /save", s.save)
+	}
+	if s.registry.Has(integration.Karakeep) || s.registry.Has(integration.PocketCasts) {
+		mux.HandleFunc("POST /item/{id}/save", s.saveItem)
 	}
 	mux.HandleFunc("GET /lists/{id}", s.today(view{Source: "list"}))
 	mux.HandleFunc("POST /item/{id}/lists", s.fileItem)

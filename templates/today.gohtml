@@ -45,7 +45,7 @@
   {{range .Groups}}
     {{with .Heading}}<h2>{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
-    {{if eq $.Look.Chosen.view "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
+    {{if eq $.Look.View "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.View "episodes"}}{{template "episode" .}}{{else if eq $.Look.View "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty {{if .Connect.Name}}connect{{end}}">
       <h2>{{.Empty.Title}}</h2>
@@ -109,15 +109,41 @@
   </div>
   <div class="about">
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
-    {{if or .Known .DiscussionURL}}<button type="button" class="dots" popovertarget="actions-{{template "key" .}}" aria-label="Actions" title="Actions">{{template "icon" "dots"}}</button>{{end}}
+    {{template "dots" .}}
     {{template "meta" .}}
   </div>
-  {{if or .Known .DiscussionURL}}
-    <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
-      {{if .Known}}{{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "move" .}}{{template "comments" .}}{{else}}{{template "hit" .}}{{end}}
-    </div>
-  {{end}}
+  {{template "options" .}}
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
+</article>
+{{end}}
+
+{{/* The button for every action by name, and the menu it opens. */}}
+{{define "dots"}}{{if or .Known .DiscussionURL}}<button type="button" class="dots" popovertarget="actions-{{template "key" .}}" aria-label="Actions" title="Actions">{{template "icon" "dots"}}</button>{{end}}{{end}}
+
+{{define "options"}}
+{{if or .Known .DiscussionURL}}
+  <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
+    {{if .Known}}{{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "move" .}}{{template "comments" .}}{{else}}{{template "hit" .}}{{end}}
+  </div>
+{{end}}
+{{end}}
+
+{{/* A podcast's episode in a list, as podcast apps show one. */}}
+{{define "episode"}}
+<article {{if .ID}}id="{{.ID}}"{{end}} class="episode {{if .Read}}read{{end}}">
+  <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{template "icon" .Kind}}{{with .Artwork}}<img class="artwork" src="{{.}}" alt="" {{template "lazy" $}}/>{{end}}</a>
+  <div>
+    <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
+    <div class="meta">{{if .Section}}<b>{{template "from" .}}</b> {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</div>
+  </div>
+  <div class="handy">
+    {{template "play" .}}
+    <form method="post" action="/item/{{.ID}}/watch">{{template "entry" .}}{{template "later" .}}</form>
+    {{template "save" .}}
+    {{template "dots" .}}
+  </div>
+  {{template "options" .}}
+  {{template "menu" .}}{{template "destinations" .}}
 </article>
 {{end}}
 

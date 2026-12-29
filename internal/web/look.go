@@ -31,6 +31,8 @@ type look struct {
 	Chosen map[string]string // The value of each setting.
 	Rows   []row
 	Side   row // The order of what is followed.
+
+	episodes bool // Whether the page has only podcasts' episodes.
 }
 
 type row struct {
@@ -39,12 +41,25 @@ type row struct {
 	Less, More string // The addresses of the values beside the current one, or "" at either end.
 }
 
+// View is how the page's stories are laid out. A list of episodes isn't like Hacker News's, so it is episodes.
+func (l look) View() string {
+	if l.episodes && l.Chosen["view"] == "list" {
+		return "episodes"
+	}
+	return l.Chosen["view"]
+}
+
 // Accent is the colour shown, which follows the view unless one is chosen.
 func (l look) Accent() string {
 	if chosen := l.Chosen["colour"]; chosen != "automatic" {
 		return chosen
 	}
-	if l.Chosen["view"] == "list" {
+	return l.Automatic()
+}
+
+// Automatic is the view's own colour.
+func (l look) Automatic() string {
+	if l.View() == "list" {
 		return "orange"
 	}
 	return "red"
@@ -60,7 +75,7 @@ func (s *server) chooseLook(w http.ResponseWriter, r *http.Request, v view, with
 		fail(w, err)
 		return l, true
 	}
-	l.Chosen = map[string]string{}
+	l.Chosen, l.episodes = map[string]string{}, v.episodes()
 	asked, query := r.URL.Query(), r.URL.Query()
 	for _, s := range settings {
 		query.Del(s.Name)

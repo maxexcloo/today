@@ -31,8 +31,8 @@ type Service struct {
 func New(conf config.OpenAI, st *store.Store, section func(source string) string) *Service {
 	// Models can take longer to answer than other sources.
 	s := &Service{client: &http.Client{Timeout: 2 * time.Minute}, conf: conf, section: section, store: st}
-	s.briefings = integration.NewJob(integration.AI, "Briefing", time.Hour, s.UpdateBriefing)
-	s.scores = integration.NewJob(integration.AI, "Ranking", 15*time.Minute, s.UpdateScores)
+	s.briefings = integration.NewJob(integration.AI, integration.BriefingJob, time.Hour, s.UpdateBriefing)
+	s.scores = integration.NewJob(integration.AI, integration.RankingJob, 15*time.Minute, s.UpdateScores)
 	return s
 }
 

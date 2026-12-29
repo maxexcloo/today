@@ -1,4 +1,4 @@
-/* Cards look like Redlib, the list like Hacker News, and thumbnails like YouTube. */
+/* Cards look like Redlib, the list like Hacker News, or for episodes Pocket Casts, and thumbnails like YouTube. */
 @font-face {
   font-display: swap;
   font-family: Inter;
@@ -536,6 +536,19 @@ main > h2:first-child {
 /* The order is at the left and the filter at the right, or after it where they don't both fit. */
 .scored > :nth-last-child(2) {
   margin-right: auto;
+}
+
+/* Reddit's three groups fit in one row beside the sidebar. */
+@media (min-width: 801px) {
+  .scored:has(> :nth-child(3)) {
+    font-size: 13px;
+    gap: 6px;
+  }
+
+  .scored:has(> :nth-child(3)) a {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
 }
 
 /* Many lists wrap, so that none are out of sight. Phones keep them to one row that scrolls. */
@@ -1084,6 +1097,7 @@ main > h2:first-child {
   width: 36px;
 }
 
+.episode .title,
 .tile .title {
   -webkit-box-orient: vertical;
   display: -webkit-box;
@@ -1116,7 +1130,7 @@ main > h2:first-child {
 }
 
 .dots:hover,
-.tile:has(.options:popover-open) .dots {
+:is(.episode, .tile):has(.options:popover-open) .dots {
   background: var(--high);
 }
 
@@ -1171,8 +1185,89 @@ main > h2:first-child {
   }
 }
 
-.tile.read .title {
+:is(.episode, .tile).read .title {
   font-weight: 400;
+}
+
+/* An episode in a list: its show's picture, what it is, and its buttons at the right. */
+.episode {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  padding: 8px 0;
+}
+
+.episode .still {
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+}
+
+.episode .still .artwork {
+  object-fit: cover;
+}
+
+.episode .still svg {
+  height: 24px;
+  width: 24px;
+}
+
+.episode .meta {
+  margin-top: 2px;
+}
+
+.handy {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+}
+
+.handy a,
+.handy button {
+  border-radius: 99px;
+  color: var(--muted);
+  display: grid;
+  height: 36px;
+  margin: 0;
+  place-items: center;
+  width: 36px;
+}
+
+.handy :is(a, button):hover {
+  background: var(--high);
+  color: var(--text);
+}
+
+.handy .play {
+  background: var(--fill);
+  color: #ffffff;
+  margin-right: 4px;
+}
+
+.handy .play:hover {
+  background: color-mix(in srgb, var(--fill) 85%, #000000);
+  color: #ffffff;
+}
+
+.handy .play svg {
+  fill: currentColor;
+  height: 18px;
+  width: 18px;
+}
+
+.handy [aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.handy [aria-pressed="true"] svg {
+  --cut: var(--page);
+}
+
+/* Their names are left to screen readers and tooltips. */
+.handy span {
+  clip-path: inset(50%);
+  position: absolute;
 }
 
 .picture {
@@ -1961,6 +2056,36 @@ pre {
     margin: calc((20px - var(--touch)) / 2) -4px calc((20px - var(--touch)) / 2) 0;
   }
 
+  .episode {
+    gap: 0 10px;
+  }
+
+  .handy {
+    gap: 0;
+  }
+
+  .handy a,
+  .handy button {
+    height: var(--touch);
+    width: var(--touch);
+  }
+
+  /* The disc is smaller than what can be pressed. */
+  .handy .play,
+  .handy .play:hover {
+    background: radial-gradient(
+      circle,
+      var(--fill) calc(18px / var(--zoom)),
+      transparent calc(18.5px / var(--zoom))
+    );
+    margin: 0;
+  }
+
+  /* The menu has it too, and swiping does the same, which leaves room for the title. */
+  .handy [action$="/save"] {
+    display: none;
+  }
+
   .actions .comments {
     padding: 0 10px;
   }
@@ -2326,6 +2451,7 @@ body:has(.player:not([hidden])) {
 
 /* Sideways movement is for swipes. */
 .card,
+.episode,
 .line,
 .tile {
   scroll-margin-bottom: 8px;
@@ -2360,7 +2486,7 @@ main:has([data-swipe]) {
   width: calc(110px / var(--zoom));
 }
 
-[data-swipe="Save"]::after {
+:is([data-swipe="Save"], [data-swipe="Star"])::after {
   left: auto;
   right: 100%;
 }
@@ -2371,6 +2497,7 @@ main:has([data-swipe]) {
 
 @media (prefers-reduced-motion: no-preference) {
   .card:not([data-swipe]),
+  .episode:not([data-swipe]),
   .line:not([data-swipe]),
   .tile:not([data-swipe]) {
     transition: translate 0.15s;

@@ -47,6 +47,9 @@ func (k *Service) Meta() integration.Meta {
 // Connected is whether it is set up, as its key is its sign-in.
 func (k *Service) Connected(context.Context) bool { return k.conf.URL != "" }
 
+// Reports is its status for the footer.
+func (k *Service) Reports() []integration.Status { return []integration.Status{k.Status()} }
+
 // Start keeps bookmarks and lists the same here and there in the background.
 func (k *Service) Start(ctx context.Context) { go k.run(ctx) }
 

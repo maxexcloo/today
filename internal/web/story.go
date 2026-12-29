@@ -20,7 +20,7 @@ type card struct {
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
-	Kept   bool     // Whether its link is saved here or in Karakeep.
+	Kept   bool     // Whether its link is saved here or in Karakeep, or an episode is starred.
 	Moves  []choice // The lists it can move to.
 	Music  bool     // Whether it is a song, which opens in YouTube Music.
 	Number int
