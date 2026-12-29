@@ -58,6 +58,7 @@ type Item struct {
 	Homepage      bool   // Whether a story was on Hacker News's front page when it was last read.
 	Resume        string // Where a show goes on from in Stremio, or "".
 	Unliked       bool   // Whether the reader took back a like or dislike, so that only a press likes it again.
+	Karakeep      bool   // Whether its link is in Karakeep or on its way there, which only Saved says.
 }
 
 // Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.

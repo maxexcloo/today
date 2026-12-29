@@ -149,7 +149,7 @@ func TestStoriesSaveAtOnce(t *testing.T) {
 	save := regexp.MustCompile(`(?s)action="/item/1/save">\s*<button ([^>]*)>`)
 	expect := func(want string) {
 		t.Helper()
-		for _, path := range []string{"/", "/saved", "/item?id=1", "/search?q=story", "/lists/" + mine} {
+		for _, path := range []string{"/", "/saved", "/saved/hn", "/saved/karakeep", "/item?id=1", "/search?q=story", "/lists/" + mine} {
 			for _, view := range []string{"cards", "list", "thumbnails"} {
 				request := httptest.NewRequest(http.MethodGet, path, nil)
 				request.AddCookie(&http.Cookie{Name: "view-hn", Value: view})
@@ -160,14 +160,15 @@ func TestStoriesSaveAtOnce(t *testing.T) {
 				where := path + " as " + view
 				checkMarkup(t, where, page)
 				_, main, _ := strings.Cut(page, "<main")
-				for _, not := range []string{"lists-1", `action="/item/1/lists"`, `title="Lists"`} {
-					if strings.Contains(main, not) {
-						t.Errorf("%s has %s", where, not)
+				found := save.FindAllStringSubmatch(page, -1)
+				files := len(found) > 0 && (strings.HasPrefix(path, "/saved") || strings.HasPrefix(path, "/lists/"))
+				for _, part := range []string{"lists-1", `action="/item/1/lists"`, `title="Add to List"`} {
+					if strings.Contains(main, part) != files {
+						t.Errorf("%s has %s: %t", where, part, !files)
 					}
 				}
-				found := save.FindAllStringSubmatch(page, -1)
-				if path == "/lists/"+mine && len(found) == 0 {
-					continue // It isn't in that list now.
+				if (path == "/lists/"+mine || strings.HasPrefix(path, "/saved") && strings.Contains(want, `aria-pressed="false"`)) && len(found) == 0 {
+					continue // It isn't there now.
 				}
 				if len(found) != 1 || strings.TrimSpace(found[0][1]) != want {
 					t.Errorf("%s: got %q, want %q", where, found, want)

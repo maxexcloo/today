@@ -69,6 +69,10 @@ func (s *Store) Saved(ctx context.Context) ([]Item, error) {
 	})
 	when := func(i Item) int64 { return cmp.Or(i.Bookmarked/1000, added[i.URL], i.At.Unix()) }
 	slices.SortStableFunc(items, func(x, y Item) int { return cmp.Compare(when(y), when(x)) })
+	for n, i := range items {
+		_, there := added[i.URL]
+		items[n].Karakeep = there || i.Source != "podcast" // An episode saved here is only starred in Pocket Casts.
+	}
 	return items, rows.Err()
 }
 

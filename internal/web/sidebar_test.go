@@ -206,11 +206,12 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 	address := func(title string) string { return "/lists/" + apptest.Itoa(l.ListOf("karakeep", title).ID) }
 	mine, nested := address("mine"), address("nested")
 	order := regexp.MustCompile(`(?s)<div class="order"`)
-	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-save" /></svg>([^<]*)</span>`)
+	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-(?:save|karakeep)" /></svg>([^<]*)</span>`)
 	heading := regexp.MustCompile(`<h1 title="[^"]*">([^<]*)</h1>`)
 	for _, test := range []struct{ path, sort, current, summary, heading string }{
 		{"/saved", "", "All", "All", ""},
 		{"/saved", "?sort=old", "All", "All", ""},
+		{"/saved/karakeep", "", "Karakeep", "Karakeep", ""},
 		{mine, "", "mine", "mine", "mine"},
 		{mine, "?sort=title", "mine", "mine", "mine"},
 		{mine + "/rename", "", "mine", "mine", ""},
@@ -218,7 +219,7 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 		{nested, "", "", "Saved", "mine / nested"},
 		{nested + "/rename", "", "", "Saved", ""},
 	} {
-		want := []string{"/saved" + test.sort + " All 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
+		want := []string{"/saved" + test.sort + " All 3", "/saved/karakeep" + test.sort + " Karakeep 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
 		page := l.Page(test.path + test.sort)
 		side := apptest.Sidebar.FindString(page)
 		var got []string

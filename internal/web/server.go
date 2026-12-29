@@ -99,6 +99,9 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 	mux.HandleFunc("POST /item/{id}/watch", s.watch)
 	if s.registry.Has(integration.Karakeep) {
 		mux.HandleFunc("GET /saved", s.today(view{Source: "saved"}))
+		for _, each := range everySaved {
+			mux.HandleFunc("GET /saved/"+each.name, s.today(view{Source: "saved", Kept: each.name}))
+		}
 		mux.HandleFunc("POST /item/{id}/move", s.moveItem)
 		mux.HandleFunc("POST /save", s.save)
 	}

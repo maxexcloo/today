@@ -149,6 +149,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		groups = append(groups, group{Cards: shown})
 	} else if v.Source == "queue" || v.Source == "saved" {
+		if v.Kept == "hn" {
+			if err := s.number(r.Context(), kept); err != nil {
+				fail(w, err)
+				return
+			}
+		}
 		groups = append(groups, group{Cards: cards(v.arrange(kept), 1)})
 	} else if v.Source == "own" {
 		items, err := s.store.OwnQueue(r.Context())
@@ -235,7 +241,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	} else if v.Source == "own" {
 		shown = store.QueueOwn
 	}
-	if err := s.file(r.Context(), groups, shown); err != nil {
+	if err := s.file(r.Context(), groups, shown, service == "karakeep"); err != nil {
 		fail(w, err)
 		return
 	}
@@ -276,7 +282,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Briefing": briefing,
 		"Connect":  connect,
 		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
-		"Creates":  s.edits(r.Context(), service),
+		"Creates":  (v.Kept == "" || v.Kept == "karakeep") && s.edits(r.Context(), service),
 		"Groups":   groups,
 		"List":     v.List,
 		"Look":     look,
@@ -315,6 +321,11 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 	if v.Source == "queue" && v.Queued == "" {
 		for _, q := range s.queueServices() {
 			ids = append(ids, q.Name)
+		}
+	} else if v.Source == "saved" && (v.Kept == "" || v.Kept == "podcast") {
+		ids = append(ids, integration.PocketCasts) // Which has the starred episodes.
+		if v.Kept == "" {
+			ids = append(ids, integration.Karakeep)
 		}
 	} else if service := v.service(); service != "" {
 		ids = append(ids, service)
@@ -358,6 +369,10 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 		return empty{Title: "This List Is Empty", Line: "Use Add Link, or Move on a story in another list, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
+	case v.Kept == "podcast":
+		return empty{Title: "No Starred Episodes", Line: "Press Star on an episode to keep it here and in Pocket Casts."}
+	case v.Kept != "" && v.Kept != "karakeep":
+		return empty{Title: "Nothing Saved Yet", Line: "Press Save on a story in " + savedLabel(v.Kept) + " to keep it here and in Karakeep."}
 	case v.Source == "saved":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
 	case v.inQueue() && v.service() == "podcast" && connect:
@@ -416,9 +431,9 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 }
 
 // file gives cards whether they are saved, and the lists their menus show: every playlist for a video, or for an
-// episode only those that hold it. A story has no such menu, as Save only saves it. Those in the list shown also get
-// the ones they can move to.
-func (s *server) file(ctx context.Context, groups []group, shown int64) error {
+// episode only those that hold it. A story has Karakeep's only on Saved, as Save only saves it elsewhere. Those in the
+// list shown also get the ones they can move to.
+func (s *server) file(ctx context.Context, groups []group, shown int64, saved bool) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
 	}
@@ -463,12 +478,12 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			var choices []choice
 			var holders []int64
 			for _, l := range lists {
-				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in || l.Service != "podcast") {
+				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || l.Service == "youtube" || in && l.Service == "podcast") {
 					choices = append(choices, choice{l, in})
 					c.Listed = c.Listed || in
 				}
 			}
-			if c.Shelf() != "karakeep" {
+			if c.Files = saved && c.Shelf() == "karakeep"; c.Files || c.Shelf() != "karakeep" {
 				c.Lists = choices
 			}
 			for _, l := range choices {
@@ -487,6 +502,27 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 		}
 	}
 	return nil
+}
+
+// number gives saved threads the comments and points of their stories, where those are here.
+func (s *server) number(ctx context.Context, items []store.Item) error {
+	var ids []string
+	for _, i := range items {
+		if i.Source != "hn" {
+			ids = append(ids, i.Thread())
+		}
+	}
+	stories, err := s.store.ByIDs(ctx, "hn", ids)
+	numbers := map[string]store.Item{}
+	for _, i := range stories {
+		numbers[i.ExternalID] = i
+	}
+	for n := range items {
+		if found, ok := numbers[items[n].Thread()]; ok {
+			items[n].Comments, items[n].Points = found.Comments, found.Points
+		}
+	}
+	return err
 }
 
 // nameChannels adds the IDs of followed channels to the videos shown that aren't items, whose pages would
