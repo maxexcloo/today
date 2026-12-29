@@ -1185,8 +1185,11 @@ main > h2:first-child {
   color: var(--accent);
 }
 
-.about .votes svg {
+.about .votes [aria-pressed="true"] svg {
   --cut: var(--page);
+}
+
+.about .votes svg {
   height: 17px;
   width: 17px;
 }
