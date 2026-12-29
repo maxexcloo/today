@@ -7,7 +7,8 @@ person to host themselves.
   episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
-  subreddit's top posts, and top 10, 20 and 50% filters.
+  subreddit's top posts, and Top 10, Top 20 and Top 50% filters. Hacker News has [hckrnews](https://hckrnews.com)'s
+  others too: Homepage is what is on its front page now, and All is every story that was. Reddit has Everything.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
   Without JavaScript, or when that fails, More does it.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
@@ -17,7 +18,8 @@ person to host themselves.
   there to choose too. Reddit's longer periods keep them, as few of those posts were scored while new.
 - **Balanced:** on Reddit, shows the best post of every subreddit, then every
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
-- **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list, Reddit as cards
+- **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
+  like hckrnews', with comments and points before each title, Reddit as cards
   like Redlib's, and YouTube, Podcasts, TV & Film, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.

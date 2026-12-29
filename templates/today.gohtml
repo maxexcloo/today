@@ -1,5 +1,6 @@
 {{template "head" .}}
-<main {{if eq .View.Source "hn"}}class="hn"{{end}}>
+{{$hn := eq .View.Source "hn"}}{{$ledger := and $hn (eq .Look.View "list")}}
+<main {{if $hn}}class="hn{{if eq .View.Top "homepage"}} homepage{{end}}"{{end}}>
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
   {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}
     <div class="tools row">
@@ -43,9 +44,9 @@
   {{range .Refused}}<p>{{.}}</p>{{end}}
   {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{range .Groups}}
-    {{with .Heading}}<h2>{{.}}</h2>{{end}}
+    {{with .Heading}}<h2>{{if $ledger}}{{template "icon" "comments"}}{{template "icon" "like"}}{{end}}{{.}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
-    {{if eq $.Look.View "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.View "episodes"}}{{template "episode" .}}{{else if eq $.Look.View "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
+    {{if eq $.Look.View "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.View "episodes"}}{{template "episode" .}}{{else if $ledger}}{{template "ledger" .}}{{else if eq $.Look.View "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty {{if .Connect.Name}}connect{{end}}">
       <h2>{{.Empty.Title}}</h2>
@@ -88,6 +89,17 @@
     <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with or .Duration .Reading}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
+</article>
+{{end}}
+
+{{/* A Hacker News story on its own page, as hckrnews.com lists one: comments, points, then the title. The icons and
+   words beside the numbers are for phones and screen readers. A story linking to a video has Queue too. */}}
+{{define "ledger"}}
+<article id="{{.ID}}" class="line {{if .Read}}read{{end}}">
+  <a class="comments {{if ge .Comments 100}}hot{{end}}" href="{{.Page}}" target="_blank" rel="noopener" title="{{plural .Comments "Comment"}}" aria-label="{{plural .Comments "Comment"}}">{{template "icon" "comments"}}{{thousands .Comments}}</a>
+  <span class="points {{if ge .Points 200}}hot{{end}}" title="{{plural .Points "Point"}}{{if .Homepage}}, on the Homepage{{end}}">{{template "icon" "like"}}{{thousands .Points}}<span class="unseen"> Point{{if ne .Points 1}}s{{end}}{{if .Homepage}}, on the Homepage{{end}}</span>{{if .Homepage}}<i class="front"></i>{{end}}</span>
+  <div><a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a> <small><span>({{template "from" .}})</span></small></div>
+  <div class="tail">{{template "watch" .}}{{template "time" .}}{{template "arrows" .}}{{template "save" .}}</div>
 </article>
 {{end}}
 

@@ -43,15 +43,18 @@ func (s *Service) Meta() integration.Meta {
 // Connected is always true, as it has no sign-in.
 func (s *Service) Connected(context.Context) bool { return true }
 
-// update saves the front page and refreshes the last two days' stories.
+// update saves the front page, with which stories are on it, and refreshes the last two days' stories. An error or
+// an empty front page leaves the ones last on it.
 func (s *Service) update(ctx context.Context) error {
 	var front []int64
 	if err := integration.GetJSON(ctx, s.client, api+"/topstories.json", &front); err != nil {
 		return err
 	}
+	var homepage []string
 	ids := map[string]bool{}
 	for _, id := range front[:min(30, len(front))] {
-		ids[strconv.FormatInt(id, 10)] = true
+		homepage = append(homepage, strconv.FormatInt(id, 10))
+		ids[homepage[len(homepage)-1]] = true
 	}
 	if time.Now().Minute() < 5 {
 		recent, err := s.store.Since(ctx, "hn", time.Now().Add(-48*time.Hour))
@@ -62,19 +65,22 @@ func (s *Service) update(ctx context.Context) error {
 			ids[i.ExternalID] = true
 		}
 	}
-	group, ctx := errgroup.WithContext(ctx)
+	group, each := errgroup.WithContext(ctx)
 	group.SetLimit(6)
 	for id := range ids {
 		group.Go(func() error {
-			story, err := s.Story(ctx, id)
+			story, err := s.Story(each, id)
 			if err != nil || story.Title == "" {
 				return err
 			}
 			story.At = time.Now()
-			return s.store.Save(ctx, story)
+			return s.store.Save(each, story)
 		})
 	}
-	return group.Wait()
+	if err := group.Wait(); err != nil || len(homepage) == 0 {
+		return err
+	}
+	return s.store.SetHomepage(ctx, homepage)
 }
 
 // Story is a story dated when it was posted, or an empty item if the ID isn't one's.

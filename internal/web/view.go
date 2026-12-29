@@ -20,7 +20,7 @@ type view struct {
 	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
 	Sub    string      // The only subreddit, or ID of the only channel or show, shown, or "" for all.
-	Top    string      // "" for everything, 10, 20 or half
+	Top    string      // "" for everything, 10, 20, half, or homepage on Hacker News
 	Unread bool
 }
 
@@ -83,11 +83,25 @@ func (v view) sorts() []string {
 	return sorts
 }
 
+// tops are the filters the view's page offers, each with its label.
+func (v view) tops() []string {
+	switch v.Source {
+	case "hn": // In the order hckrnews.com has them.
+		return []string{"Top 10", "10", "Top 20", "20", "Top 50%", "half", "Homepage", "homepage", "All", ""}
+	case "reddit":
+		return []string{"Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"}
+	}
+	return nil
+}
+
 // address is the view's page, at its source's own address where that has one. It leaves out the
 // choices the page doesn't have.
 func (v view) address() string {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
+	}
+	if !slices.Contains(v.tops(), v.Top) {
+		v.Top = ""
 	}
 	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "trakt": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
 	switch {
@@ -119,9 +133,7 @@ func (v view) address() string {
 	if v.Source == "reddit" {
 		set("t", v.Period)
 	}
-	if v.Scored() {
-		set("top", v.Top)
-	}
+	set("top", v.Top)
 	if v.Unread {
 		set("unread", "1")
 	}
@@ -240,7 +252,7 @@ func (v view) arrange(items []store.Item) []store.Item {
 
 // choose filters and sorts items from one source, given newest first, with the unlikely ones apart.
 // The top is the first of the chosen order on Reddit, or of Balanced or Most Points for For You, and
-// always the most points on Hacker News.
+// always the most points on Hacker News, where Homepage is instead every story on its front page now.
 func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 	by := v
 	by.Ranked = false
@@ -248,7 +260,9 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 		by.Sort = "top"
 	}
 	ranked := by.order(items)
-	if v.Top != "" && v.Scored() {
+	if v.Top == "homepage" {
+		ranked = slices.DeleteFunc(ranked, func(i store.Item) bool { return !i.Homepage })
+	} else if v.Top != "" && v.Scored() {
 		if v.Source == "hn" {
 			ranked = slices.DeleteFunc(ranked, func(i store.Item) bool { return i.Points <= 0 })
 		}

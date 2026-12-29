@@ -112,6 +112,9 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	if !slices.Contains(v.sorts(), v.Sort) {
 		v.Sort = ""
 	}
+	if !slices.Contains(v.tops(), v.Top) {
+		v.Top = ""
+	}
 	service := v.service()
 	s.visit(r, v)
 	var places []sideSection
@@ -191,7 +194,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			for n := range 2 {
 				start := last.AddDate(0, 0, -n)
 				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, start, start.AddDate(0, 0, 1))
-				err = cmp.Or(err, add(start.Format("Monday, 2 January"), items, failed))
+				err = cmp.Or(err, add(v.heading(start), items, failed))
 			}
 			next, any := last.AddDate(0, 0, -2), true
 			if (v.Name != "" || v.Source == "trakt") && err == nil { // A channel or show can be quiet for weeks, as can TV.
@@ -271,9 +274,21 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Sorts":    v.options("sort", v.Sort, v.sorts()...),
 		"Status":   s.relevant(v, briefing != nil, status),
 		"Title":    v.title(),
-		"Tops":     v.options("top", v.Top, "Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"),
+		"Tops":     v.options("top", v.Top, v.tops()...),
 		"View":     v,
 	})
+}
+
+// heading names a day. On Hacker News the last two are by name, as hckrnews.com has them.
+func (v view) heading(day time.Time) string {
+	today := store.Midnight(time.Now())
+	switch {
+	case v.Source == "hn" && day.Equal(today):
+		return "Today"
+	case v.Source == "hn" && day.Equal(today.AddDate(0, 0, -1)):
+		return "Yesterday"
+	}
+	return day.Format("Monday, 2 January")
 }
 
 // relevant are the statuses for the footer of the view's page: those of the services it is made from. Settings has

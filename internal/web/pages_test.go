@@ -474,6 +474,48 @@ func TestZoomStopsAtItsEnds(t *testing.T) {
 	}
 }
 
+func TestHackerNewsRowsLeadWithTheirNumbers(t *testing.T) {
+	l := apptest.WithLists(t)
+	if err := l.Store.Save(t.Context(),
+		store.Item{Source: "hn", ExternalID: "7", Title: "A busy story", URL: "https://busy.example/one", Points: 1200, Comments: 100, At: time.Now()},
+		store.Item{Source: "hn", ExternalID: "8", Title: "A video story", URL: "https://www.youtube.com/watch?v=other", Points: 1, Comments: 1, At: store.Midnight(time.Now()).AddDate(0, 0, -1)},
+	); err != nil {
+		t.Fatal(err)
+	}
+	page := l.Page("/")
+	row := func(title string) string {
+		for _, each := range regexp.MustCompile(`(?s)<article.*?</article>`).FindAllString(page, -1) {
+			if strings.Contains(each, ">"+title+"</a>") {
+				return each
+			}
+		}
+		t.Fatalf("no %q in %s", title, page)
+		return ""
+	}
+	busy, quiet := row("A busy story"), row("A story")
+	at := -1
+	for _, part := range []string{
+		`<a class="comments hot" href="/item?id=7" target="_blank" rel="noopener" title="100 Comments" aria-label="100 Comments">`,
+		`<span class="points hot" title="1,200 Points">`, `class="title" href="https://busy.example/one"`, `>busy.example</a>)`,
+		`<time `, `/rating"`, `data-on="1"`, `data-on="-1"`, `/save"`,
+	} {
+		next := strings.Index(busy, part)
+		if next <= at {
+			t.Errorf("%s is missing or out of place in %s", part, busy)
+		}
+		at = next
+	}
+	if strings.Contains(quiet, "hot") || !strings.Contains(quiet, `title="0 Comments"`) {
+		t.Errorf("got %s", quiet)
+	}
+	if strings.Contains(page, `class="number"`) || strings.Contains(busy, `/watch"`) || !strings.Contains(row("A video story"), `/watch"`) {
+		t.Error("a row has a number, or only a video lacks Queue")
+	}
+	if !regexp.MustCompile(`(?s)<h2>.*Today</h2>.*<h2>.*Yesterday</h2>`).MatchString(page) {
+		t.Error("the days aren't named")
+	}
+}
+
 func TestOldAddressesAreGone(t *testing.T) {
 	_, get := testAddresses(t)
 	for _, path := range []string{"/bookmarked", "/later", "/later/playlist"} {

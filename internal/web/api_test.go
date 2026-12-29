@@ -336,7 +336,8 @@ func contents(t *testing.T, l *apptest.Test) string {
 	t.Helper()
 	var all strings.Builder
 	for _, table := range append(slices.Sorted(maps.Keys(l.Stored())), "settings") {
-		rows, err := l.DB.QueryContext(t.Context(), `SELECT * FROM `+table+` ORDER BY 1, 2`)
+		// The empty value is a second column to sort by for a table with only one.
+		rows, err := l.DB.QueryContext(t.Context(), `SELECT *, '' FROM `+table+` ORDER BY 1, 2`)
 		if err != nil {
 			t.Fatal(err)
 		}

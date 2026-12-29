@@ -18,7 +18,8 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   COALESCE((SELECT length FROM episodes WHERE episodes.item_id = items.id), (SELECT length FROM video_lengths WHERE video_lengths.url = items.url AND source = 'youtube'), 0),
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
-  IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0)`
+  IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
+  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage)`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel or show. It is
 // "" when that isn't known.
@@ -53,6 +54,7 @@ type Item struct {
 	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
 	BookStatus    string // BookOrbit's name for a book's, such as reading, or "".
 	BookProgress  int    // How far the reader is in a book, from 0 to 100.
+	Homepage      bool   // Whether a story was on Hacker News's front page when it was last read.
 }
 
 // Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -233,7 +235,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
-			&i.BookStatus, &i.BookProgress); err != nil {
+			&i.BookStatus, &i.BookProgress, &i.Homepage); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
@@ -280,6 +282,21 @@ func (s *Store) SetPeriod(ctx context.Context, period string, posts []Item, miss
 		}
 	}
 	return tx.Commit()
+}
+
+// SetHomepage replaces the stories on Hacker News's front page, given by their IDs there.
+func (s *Store) SetHomepage(ctx context.Context, ids []string) error {
+	encoded, err := array(ids)
+	if err != nil {
+		return err
+	}
+	return s.together(ctx, func(exec execute) error {
+		if _, err := exec(`DELETE FROM hn_homepage`); err != nil {
+			return err
+		}
+		_, err := exec(`INSERT OR IGNORE INTO hn_homepage SELECT value FROM json_each(?)`, encoded)
+		return err
+	})
 }
 
 // Tally is how many unread items a source's subreddit, channel or show has.

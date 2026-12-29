@@ -116,6 +116,68 @@ func TestForYouIsFirstOnlyWithAModel(t *testing.T) {
 	}
 }
 
+var topLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(Everything|All|Homepage|Top [^<]*)</a>`)
+
+func TestTopsAreEachSitesOwn(t *testing.T) {
+	l := apptest.New(t)
+	const hackerNews = "Top 10 /?top=10 Top 20 /?top=20 Top 50% /?top=half Homepage /?top=homepage All /"
+	const reddit = "Everything /reddit Top 10 /reddit?top=10 Top 20 /reddit?top=20 Top 50% /reddit?top=half"
+	for path, want := range map[string][2]string{
+		"/":                    {hackerNews, "All"},
+		"/?top=homepage":       {hackerNews, "Homepage"},
+		"/?top=half":           {hackerNews, "Top 50%"},
+		"/?top=other":          {hackerNews, "All"},
+		"/reddit":              {reddit, "Everything"},
+		"/reddit?top=homepage": {reddit, "Everything"},
+		"/youtube?top=10":      {"", ""},
+	} {
+		var links []string
+		current := ""
+		for _, link := range topLinks.FindAllStringSubmatch(l.Page(path), -1) {
+			links = append(links, link[3]+" "+link[1])
+			if link[2] != "" {
+				current += link[3]
+			}
+		}
+		if got := strings.Join(links, " "); got != want[0] || current != want[1] {
+			t.Errorf("%s: got %s with %q chosen", path, got, current)
+		}
+	}
+}
+
+func TestHomepageShowsOnlyWhatIsOnItNow(t *testing.T) {
+	l := apptest.New(t)
+	today := store.Midnight(time.Now())
+	for n, at := range []time.Time{today, today, today.AddDate(0, 0, -1), today.AddDate(0, 0, -1)} {
+		if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: fmt.Sprint(n + 1), Title: fmt.Sprint("Story ", n+1), URL: "https://example.com", At: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The same ID elsewhere isn't on it, nor is one that isn't held.
+	if err := l.Store.Save(t.Context(), store.Item{Source: "reddit", ExternalID: "1", Title: "A post", Section: "one", At: today}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Store.SetHomepage(t.Context(), []string{"1", "3", "99"}); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string][]string{
+		"/":              {"Story 2", "Story 1", "Story 4", "Story 3"},
+		"/?top=homepage": {"Story 1", "Story 3"},
+		"/front?day=" + today.AddDate(0, 0, -1).Format(time.DateOnly) + "&top=homepage": {"Story 3"},
+	} {
+		var got []string
+		for _, title := range apptest.CardTitle.FindAllStringSubmatch(l.Page(path), -1) {
+			got = append(got, title[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+	}
+	if i, err := l.Store.ByID(t.Context(), "reddit", "1"); err != nil || i.Homepage {
+		t.Errorf("got %+v, %v", i, err)
+	}
+}
+
 func TestLayoutIsRemembered(t *testing.T) {
 	l := apptest.New(t)
 	posts := []store.Item{

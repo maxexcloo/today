@@ -40,6 +40,10 @@ func TestChooseTakesTheTopOfASource(t *testing.T) {
 	if got, _ := (view{Source: "hn", Unread: true}).choose(items); len(got) != 30 {
 		t.Errorf("got %d unread items", len(got))
 	}
+	items[3].Homepage, items[30].Homepage = true, true
+	if got, _ := (view{Source: "hn", Top: "homepage"}).choose(items); !slices.Equal(ids(got), []int64{27, 31}) {
+		t.Errorf("got %v on the homepage", ids(got))
+	}
 	if got, _ := (view{Source: "youtube", Top: "10"}).choose(items); len(got) != 31 {
 		t.Errorf("got %d videos", len(got))
 	}
@@ -141,6 +145,12 @@ func TestViewsLinkToShortAddresses(t *testing.T) {
 	playlist := &store.List{ID: 7, Service: "youtube", Remote: "PL_1"}
 	for _, test := range []struct{ got, want string }{
 		{view{Source: "hn", Sort: "top", Top: "10"}.With("unread", "1"), "/?sort=top&top=10&unread=1"},
+		{view{Source: "hn"}.With("top", "homepage"), "/?top=homepage"},
+		{view{Source: "hn", Top: "homepage"}.With("top", ""), "/"},
+		{view{Source: "hn", Top: "homepage"}.With("day", "2026-01-31"), "/front?day=2026-01-31&top=homepage"},
+		{view{Source: "hn", Top: "homepage"}.With("source", "reddit"), "/reddit"},
+		{view{Source: "hn", Top: "half"}.With("source", "reddit"), "/reddit?top=half"},
+		{view{Source: "hn", Top: "other"}.With("sort", "top"), "/?sort=top"},
 		{view{Source: "hn"}.With("day", "2026-01-31"), "/front?day=2026-01-31"},
 		{view{Source: "hn", Day: "2026-01-31", Top: "10"}.With("source", "youtube"), "/youtube?day=2026-01-31"},
 		{view{Source: "reddit", Sort: "top"}.With("period", "week"), "/reddit?sort=top&t=week"},
