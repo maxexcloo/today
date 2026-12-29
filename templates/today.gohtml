@@ -84,7 +84,7 @@
 {{define "line"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <span class="number">{{.Number}}.</span>
-  {{if .Known}}{{template "votes" .}}{{else}}<span></span>{{end}}
+  {{if and .Known (ne .Kind "stremio")}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>

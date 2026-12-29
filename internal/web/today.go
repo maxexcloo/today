@@ -325,7 +325,6 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 			}
 		}
 	}
-	briefed = briefed && v.Source == "hn"
 	if briefed {
 		ids = append(ids, integration.HomeAssistant)
 	}
@@ -333,7 +332,7 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 		if each.ID != integration.AI {
 			return !slices.Contains(ids, each.ID)
 		}
-		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "reddit"}, v.Source)
+		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "podcast", "reddit", "youtube"}, v.Source)
 		return !ranked && !(each.Name == integration.BriefingJob && briefed)
 	})
 }

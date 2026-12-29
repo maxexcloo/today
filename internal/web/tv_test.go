@@ -93,6 +93,28 @@ func TestTVNotConnected(t *testing.T) {
 	}
 }
 
+// What is in Stremio isn't ranked, so liking it would do nothing.
+func TestStremioHasNoVotes(t *testing.T) {
+	l, _ := apptest.WithStremio(t)
+	l.Shows(false)
+	for _, view := range []string{"cards", "list", "thumbnails"} {
+		for _, path := range []string{"/tv", "/queue/stremio"} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "view-stremio", Value: view})
+			response := httptest.NewRecorder()
+			l.Handler().ServeHTTP(response, request)
+			page := response.Body.String()
+			checkMarkup(t, path, page)
+			if !strings.Contains(page, "<article") || strings.Contains(page, `class="votes"`) {
+				t.Errorf("%s as %s: got %s", path, view, page)
+			}
+		}
+		if !strings.Contains(inView(l, "/youtube", view), `class="votes"`) {
+			t.Errorf("videos have no votes as %s", view)
+		}
+	}
+}
+
 func TestQueueHasTheWatchlist(t *testing.T) {
 	l, _ := apptest.WithStremio(t)
 	l.Shows(false)
