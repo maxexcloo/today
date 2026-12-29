@@ -76,7 +76,7 @@ person to host themselves.
   added on YouTube, until you take the like back or dislike it. Take videos out there, or on YouTube once
   watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
   that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
-  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next,
+  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with
   In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with your
   playlists under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
@@ -235,12 +235,12 @@ Play opens a small player at the bottom of the page, starting where you left off
 there every 30 seconds, and when you pause, close it or leave the page, and at the end marks the episode as played, which
 takes it out of Up Next, In Progress and Unplayed. It carries on when you open another page in the same tab, or waits for Play where the browser
 won't start sound by itself. The audio comes straight from each show's own host to your browser, and only from `https`
-addresses: an episode without one has no Play. Speed, chapters, downloads and playing the next episode are left to
+addresses: an episode without one has no Play. Its Queue button shows the episodes in Up Next, the newest first, to play one or
+take it out. Speed, chapters, downloads and playing the next episode are left to
 Pocket Casts.
 
 Under Pocket Casts, Queue has:
 
-- **Up Next:** the episodes in Up Next there.
 - **In Progress:** those you started, here or there, and haven't finished.
 - **Unplayed:** the new episodes, those in progress in Pocket Casts and those in Up Next, until you play them.
 - Your playlists.

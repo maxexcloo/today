@@ -1,9 +1,9 @@
 {{template "head" .}}
 <main {{if eq .View.Source "hn"}}class="hn"{{end}}>
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
-  {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed" "upnext"))}}
+  {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}
     <div class="tools row">
-      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "upnext"}}<h1>Up Next</h1>{{else if eq .View.Source "inprogress"}}<h1>In Progress</h1>{{else if eq .View.Source "unplayed"}}<h1>Unplayed</h1>{{end}}{{end}}
+      {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "inprogress"}}<h1>In Progress</h1>{{else if eq .View.Source "unplayed"}}<h1>Unplayed</h1>{{end}}{{end}}
       {{if .Groups}}{{template "choices" .Sorts}}{{end}}
       {{if and .List (eq .Service "podcast")}}<div class="manage"><small>Read Only</small></div>{{end}}
       {{if .Creates}}

@@ -34,7 +34,7 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 	l.Casts.Set(2, "playingStatus", 2)
 	l.Again(false)
 	l.App.PocketCasts.Note(time.Hour, nil)
-	for path, want := range map[string]int{"/podcasts": 2, "/podcasts/" + apptest.UUID(100): 2, "/queue/podcast": 2, "/queue/up-next": 1, "/queue/in-progress": 1, "/queue/unplayed": 2, l.List("Mine").Address(): 1} {
+	for path, want := range map[string]int{"/podcasts": 2, "/podcasts/" + apptest.UUID(100): 2, "/queue/podcast": 2, "/queue/in-progress": 1, "/queue/unplayed": 2, l.List("Mine").Address(): 1} {
 		page := inList(l.Test, path)
 		checkMarkup(t, path, page)
 		rows := episodeRow.FindAllString(page, -1)

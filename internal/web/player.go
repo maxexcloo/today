@@ -20,6 +20,28 @@ func (s *server) position(r *http.Request) (any, error) {
 	return map[string]int{"position": i.Position}, err
 }
 
+// queuedEpisode is an episode in the player's queue, with what the player needs to play it.
+type queuedEpisode struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Show     string `json:"show"`
+	Link     string `json:"link"`
+	Audio    string `json:"audio"` // "" when it has none that is safe to play.
+	Length   int    `json:"length"`
+	Position int    `json:"position"`
+}
+
+// playerQueue is what is in Up Next, for the player's popup.
+func (s *server) playerQueue(r *http.Request) (any, error) {
+	items, err := s.store.UpNext(r.Context())
+	episodes := make([]queuedEpisode, 0, len(items))
+	for _, item := range items {
+		i := story{item}
+		episodes = append(episodes, queuedEpisode{i.ID, i.Headline(), i.Section, i.Link(), i.Sound(), i.Length, i.Position})
+	}
+	return episodes, err
+}
+
 // setPosition keeps how far the reader is in an episode as the player goes, and that it was played at its end.
 func (s *server) setPosition(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)

@@ -17,7 +17,7 @@ func TestPlayOnEpisodes(t *testing.T) {
 	l.Watch("3", "later")
 	const play = `<a class="play" href="https://pca.st/episode/`
 	want := play + apptest.UUID(1) + `" target="_blank" rel="noopener noreferrer" title="Play" data-audio="https://audio.example/1.mp3" data-episode="3" data-length="3720" data-position="754" data-show="A Show" data-title="Episode 1">`
-	for _, path := range []string{"/podcasts", "/podcasts?view=cards", "/podcasts?view=list", "/podcasts/" + apptest.UUID(100), "/queue", "/queue/up-next", "/queue/in-progress", "/queue/unplayed", "/search?q=episode"} {
+	for _, path := range []string{"/podcasts", "/podcasts?view=cards", "/podcasts?view=list", "/podcasts/" + apptest.UUID(100), "/queue", "/queue/in-progress", "/queue/unplayed", "/search?q=episode"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		if address, view, chosen := strings.Cut(path, "?view="); chosen {
 			request = httptest.NewRequest(http.MethodGet, address, nil)
@@ -33,6 +33,13 @@ func TestPlayOnEpisodes(t *testing.T) {
 		page := l.Page(path)
 		if strings.Count(page, `<section id="player" class="player" aria-label="Player" hidden>`) != 1 || strings.Contains(page, "<audio src") {
 			t.Errorf("%s: the player isn't there and closed in %s", path, page)
+		}
+		player := page[strings.Index(page, `<section id="player"`):]
+		player, _, _ = strings.Cut(player, "</section>")
+		for _, want := range []string{`popovertarget="player-queue" aria-label="Queue" title="Queue"`, `<div popover id="player-queue" class="popup player-queue" role="region" aria-label="Up Next"></div>`} {
+			if strings.Count(player, want) != 1 {
+				t.Errorf("%s: no %s in %s", path, want, player)
+			}
 		}
 		if strings.Contains(page, play) != (path == "/podcasts") {
 			t.Errorf("%s: got %s", path, page)
@@ -62,6 +69,40 @@ func TestUnsafeAudioIsNotPlayed(t *testing.T) {
 		if page := l.Page("/podcasts"); strings.Contains(page, `data-episode="3"`) != want || !strings.Contains(page, "Episode 1") {
 			t.Errorf("%q: got %s", audio, page)
 		}
+	}
+}
+
+func TestPlayerQueue(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Set(1, "playedUpTo", 754)
+	l.Again(false)
+	const path = "/player/queue"
+	if got := l.Page(path); got != "[]" {
+		t.Errorf("got %s", got)
+	}
+	l.Watch("2", "later") // A video isn't in Up Next.
+	l.Watch("3", "later")
+	row := func(audio string) string {
+		return `[{"id":3,"title":"Episode 1","show":"A Show","link":"https://pca.st/episode/` + apptest.UUID(1) + `","audio":"` + audio + `","length":3720,"position":754}]`
+	}
+	if got, want := l.Page(path), row("https://audio.example/1.mp3"); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	for _, audio := range []string{"http://audio.example/1.mp3", "javascript:alert(1)", "https://me:secret@audio.example/1", "/item/3/read"} {
+		l.Do(`UPDATE episodes SET audio = ? WHERE item_id = 3`, audio)
+		if got, want := l.Page(path), row(""); got != want {
+			t.Errorf("%q: got %s, want %s", audio, got, want)
+		}
+	}
+	for _, value := range []string{"watched", ""} {
+		l.Watch("3", "later")
+		l.Watch("3", value)
+		if got := l.Page(path); got != "[]" {
+			t.Errorf("%q: got %s", value, got)
+		}
+	}
+	if code := l.Code("/queue/up-next"); code != http.StatusNotFound {
+		t.Errorf("the page that was removed gives %d", code)
 	}
 }
 
