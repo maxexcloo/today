@@ -47,15 +47,17 @@ function turn(button, on) {
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
   // An episode counts as read for as long as it is marked as played.
-  const played = [...same].find((each) => each.dataset.on === "watched");
+  const played = same.find((each) => each.dataset.on === "watched");
   if (!played) return;
-  const story = button.closest("article");
-  if (played.matches('[aria-pressed="true"]')) {
-    if (!story.matches(".read")) story.dataset.played = "";
-    story.classList.add("read");
-  } else if ("played" in story.dataset) {
-    delete story.dataset.played;
-    story.classList.toggle("read", "opened" in story.dataset);
+  const isPlayed = played.matches('[aria-pressed="true"]');
+  for (const { classList, dataset } of copies(button.closest("article"))) {
+    if (isPlayed) {
+      if (!classList.contains("read")) dataset.played = "";
+      classList.add("read");
+    } else if ("played" in dataset) {
+      delete dataset.played;
+      classList.toggle("read", "opened" in dataset);
+    }
   }
 }
 

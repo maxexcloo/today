@@ -1,6 +1,9 @@
 package web_test
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +36,43 @@ func TestMoreSkipsDaysWithoutAnything(t *testing.T) {
 				t.Errorf("%s doesn't lead to %q", from, want)
 			}
 		}
+	}
+}
+
+func TestStoriesAreFoundPastSkippedDays(t *testing.T) {
+	l := apptest.New(t)
+	today := store.Midnight(time.Now()).Add(time.Minute)
+	day := func(ago int) string { return "day=" + today.AddDate(0, 0, -ago).Format(time.DateOnly) }
+	ids := map[int]string{}
+	for _, ago := range []int{0, 9, 20} {
+		title := fmt.Sprint(ago)
+		if err := l.Store.Save(t.Context(), store.Item{Source: "podcast", ExternalID: title, Title: title, URL: "https://example.com/" + title, At: today.AddDate(0, 0, -ago)}); err != nil {
+			t.Fatal(err)
+		}
+		found, err := l.Items(t.Context(), "external_id = '"+title+"'")
+		if err != nil || len(found) != 1 {
+			t.Fatal(found, err)
+		}
+		ids[ago] = apptest.Itoa(found[0].ID)
+	}
+	l.Do(`UPDATE items SET watch = 'watched' WHERE external_id = '9'`)
+	// Hide Read is turned on and off at a story, and the days stay those it is on. One played is only on its page
+	// while it isn't hidden.
+	for from, want := range map[string]string{
+		day(20) + "&unread=1&from=100&at=" + ids[20]: day(20) + "&unread=1",
+		day(20) + "&from=100&at=" + ids[20]:          day(20),
+		day(9) + "&from=100&at=" + ids[9]:            day(9),
+		day(9) + "&unread=1&at=" + ids[9]:            day(9) + "&unread=1",
+	} {
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/podcasts?"+from, nil))
+		if got := response.Header().Get("Location"); response.Code != http.StatusSeeOther || got != "/podcasts?"+want {
+			t.Errorf("%s: got %d to %s, want %s", from, response.Code, got, want)
+		}
+	}
+	page := l.Page("/podcasts?" + day(9) + "&unread=1")
+	if !strings.Contains(page, "All Caught Up") || !strings.Contains(page, `class="more" href="/podcasts?`+day(20)+`&amp;unread=1"`) {
+		t.Error("A day that was all played doesn't lead on to the one before with something unread")
 	}
 }
 

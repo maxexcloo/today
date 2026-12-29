@@ -30,7 +30,10 @@ async function unskip() {
   if (!(await post(article, "unskip"))) return;
   for (const each of entries(article)) {
     delete each.dataset.skipped;
-    if (!each.dataset.opened) each.classList.remove("read");
+    if (each.dataset.opened) continue;
+    // It may have been marked as played meanwhile.
+    if (each.querySelector('[data-on="watched"][aria-pressed="true"]')) each.dataset.played = "";
+    else each.classList.remove("read");
   }
   if (skipped === article) bar.hidden = true;
 }
@@ -272,7 +275,7 @@ const press = (selector) => () => current()?.querySelector(selector)?.click();
 // mark marks the current story as read, as swiping it does.
 function mark() {
   const story = current();
-  if (story?.id && undo && isUnread(story)) skip(story);
+  if (story?.id && undo && !story.matches(".read")) skip(story);
 }
 
 // queue presses Queue, or opens a video's playlists where it has those instead.

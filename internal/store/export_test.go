@@ -8,7 +8,7 @@ import (
 
 // These are the queries as they were first written, which the ones in use must give the same rows as, in the same order.
 const (
-	plainTallies = `SELECT source, ` + itsOrigin + ` AS origin, SUM(read = 0) FROM items
+	plainTallies = `SELECT source, ` + itsOrigin + ` AS origin, SUM(NOT ` + isSeen + `) FROM items
 		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1)
 			WHEN source = 'book' THEN TRUE ELSE at >= ?2 AND at < ?3 AND ` + isDated + ` END
 		GROUP BY source, origin COLLATE NOCASE`

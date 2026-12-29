@@ -567,7 +567,7 @@ func TestEveryPageHasOneHeading(t *testing.T) {
 	mine := "/lists/" + apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	heading := regexp.MustCompile(`(?s)<h1([^>]*)>(.*?)</h1>`)
 	for path, want := range map[string]string{
-		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Podcasts", "/queue": "Queue", "/queue/playlist": "Today",
+		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Pocket Casts", "/queue": "Queue", "/queue/playlist": "Today",
 		"/queue/unplayed": "Unplayed", "/r/one": "r/one", "/reddit": "Reddit", "/saved": "Saved", "/search": "Search", "/search?q=story": "Search: story",
 		"/settings": "Settings", "/youtube": "YouTube", mine: "mine", mine + "/delete": "Delete mine", mine + "/rename": "Rename mine",
 	} {

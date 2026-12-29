@@ -7,7 +7,7 @@
   </summary>
   {{with .Points}}<ul>
     {{range .}}
-      <li data-id="{{.ID}}" {{if .Read}}class="read"{{end}}><a class="title" href="{{or .Page .URL}}" target="_blank" rel="noopener noreferrer">{{template "mark" .Kind}}<span>{{.Text}} <small>{{template "origin" .}}</small></span></a></li>
+      <li data-id="{{.ID}}" {{if .Seen}}class="read"{{end}}{{if and .Seen (not .Read)}} data-played{{end}}><a class="title" href="{{or .Page .URL}}" target="_blank" rel="noopener noreferrer">{{template "mark" .Kind}}<span>{{.Text}} <small>{{template "origin" .}}</small></span></a></li>
     {{end}}
   </ul>{{end}}
 </details>
