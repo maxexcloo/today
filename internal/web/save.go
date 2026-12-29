@@ -62,23 +62,12 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i, err := s.posted(r)
-	if err == nil && i.Source != "podcast" && (!s.registry.Has(integration.Karakeep) || i.Source == "youtube" && value == "1") {
-		err = sql.ErrNoRows
+	if err == nil {
+		err = s.keep(r.Context(), i, value == "1")
 	}
-	held, already := false, i.Bookmarked != 0
-	if err == nil && i.Source != "podcast" {
-		var kept map[string]bool
-		kept, err = s.store.Kept(r.Context(), i.URL)
-		held, already = kept[i.URL]
-	}
-	if value == "0" && held {
+	if errors.Is(err, errHeld) {
 		http.Error(w, "A Karakeep list holds this, so it stays saved. Take it out of its lists first.", http.StatusConflict)
 		return
-	}
-	if err == nil && value == "0" {
-		err = s.store.Unbookmark(r.Context(), i.ID)
-	} else if err == nil {
-		err = s.store.Bookmark(r.Context(), i.ID, already)
 	}
 	if err != nil {
 		fail(w, err)
@@ -86,6 +75,31 @@ func (s *server) saveItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.registry.SendNow(integration.Karakeep, integration.YouTube, integration.PocketCasts, integration.Miniflux)
 	changed(w, r, i.ID)
+}
+
+// errHeld is for turning Save off for what a Karakeep list holds.
+var errHeld = errors.New("a Karakeep list holds it")
+
+// keep saves an item, or takes it off unless a Karakeep list holds it.
+func (s *server) keep(ctx context.Context, i store.Item, on bool) error {
+	held, already := false, i.Bookmarked != 0
+	if i.Source != "podcast" {
+		if !s.registry.Has(integration.Karakeep) || i.Source == "youtube" && on {
+			return sql.ErrNoRows
+		}
+		kept, err := s.store.Kept(ctx, i.URL)
+		if err != nil {
+			return err
+		}
+		held, already = kept[i.URL]
+	}
+	if on {
+		return s.store.Bookmark(ctx, i.ID, already)
+	}
+	if held {
+		return errHeld
+	}
+	return s.store.Unbookmark(ctx, i.ID)
 }
 
 // linked is the item for an address, stored first if there is none. A Hacker News thread is its

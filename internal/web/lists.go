@@ -43,13 +43,8 @@ func (s *server) fileItem(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		l, err = s.list(r.Context(), cmp.Or(add, r.FormValue("remove")))
 	}
-	if err == nil && l.Service != i.Shelf() {
-		err = sql.ErrNoRows
-	}
-	if err == nil && l.Service == "karakeep" && add != "" {
-		err = s.store.Shelve(r.Context(), l, i)
-	} else if err == nil {
-		err = s.store.Want(r.Context(), l, i.URL, i.ID, add != "")
+	if err == nil {
+		err = s.fileIn(r.Context(), l, i, add != "")
 	}
 	if err != nil {
 		fail(w, err)
@@ -57,11 +52,32 @@ func (s *server) fileItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.registry.SendNow(l.Service)
 	// The page of an item's lists leads back to the one before it.
-	if back, err := url.Parse(r.FormValue("back")); err == nil && back.Host == "" && strings.HasPrefix(back.Path, "/") && !strings.HasPrefix(back.Path, "//") {
-		http.Redirect(w, r, (&url.URL{Path: back.Path, RawQuery: back.RawQuery, Fragment: itoa(i.ID)}).String(), http.StatusSeeOther)
+	if back := backTo(r); back != nil {
+		back.Fragment = itoa(i.ID)
+		http.Redirect(w, r, back.String(), http.StatusSeeOther)
 		return
 	}
 	changed(w, r, i.ID)
+}
+
+// backTo is the page here that a form says it is to go back to, or nil.
+func backTo(r *http.Request) *url.URL {
+	back, err := url.Parse(r.FormValue("back"))
+	if err != nil || back.Host != "" || !strings.HasPrefix(back.Path, "/") || strings.HasPrefix(back.Path, "//") {
+		return nil
+	}
+	return &url.URL{Path: back.Path, RawQuery: back.RawQuery}
+}
+
+// fileIn adds an item to a list of its service, or removes it.
+func (s *server) fileIn(ctx context.Context, l store.List, i store.Item, add bool) error {
+	if l.Service != i.Shelf() {
+		return sql.ErrNoRows
+	}
+	if l.Service == "karakeep" && add {
+		return s.store.Shelve(ctx, l, i)
+	}
+	return s.store.Want(ctx, l, i.URL, i.ID, add)
 }
 
 // itemLists are the lists an item can go in, or for an episode those that hold it: only them for the script, which puts
@@ -283,11 +299,8 @@ func (s *server) moveItem(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		to, err = s.list(r.Context(), r.FormValue("to"))
 	}
-	if err == nil && (!to.Editable || to.Service != i.Shelf()) {
-		err = sql.ErrNoRows
-	}
 	if err == nil {
-		_, err = s.store.Move(r.Context(), i, from, to)
+		_, err = s.move(r.Context(), i, from, to)
 	}
 	if err != nil {
 		fail(w, err)
@@ -295,6 +308,14 @@ func (s *server) moveItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.registry.SendNow(to.Service)
 	changed(w, r, i.ID)
+}
+
+// move moves an item to a list of its service, and gives whether the one shown held it.
+func (s *server) move(ctx context.Context, i store.Item, from int64, to store.List) (bool, error) {
+	if !to.Editable || to.Service != i.Shelf() {
+		return false, sql.ErrNoRows
+	}
+	return s.store.Move(ctx, i, from, to)
 }
 
 // lists are those of the services connected now, by name with the empty ones last.

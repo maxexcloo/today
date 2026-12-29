@@ -304,6 +304,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	s.render(w, "today.gohtml", map[string]any{
 		"Bar":     v.bar(),
 		"Connect": connect,
+		"Edit":    v.bulk(groups, lists, shown),
 		"Empty":   s.empty(v, connect.Name != "", held, matched, status),
 		"Creates": (v.Kept == "" || v.Kept == "karakeep" || v.Kept == "unsorted") && s.edits(r.Context(), service),
 		"Groups":  groups,

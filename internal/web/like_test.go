@@ -105,7 +105,7 @@ func TestLikingSavesOnlyNewsAndLinks(t *testing.T) {
 func TestScriptsShareNoNames(t *testing.T) {
 	from := map[string]string{}
 	name := regexp.MustCompile(`(?m)^(?:async )?(?:function\*?|const|let|class) (\w+)`)
-	for _, script := range []string{"navigate.js", "skim.js", "today.js"} {
+	for _, script := range []string{"edit.js", "navigate.js", "skim.js", "today.js"} {
 		content, err := os.ReadFile("../../static/" + script)
 		if err != nil {
 			t.Fatal(err)

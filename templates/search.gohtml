@@ -9,7 +9,7 @@
     <button>Search</button>
   </form>
   {{if .View.Query}}
-    <div class="tools">{{template "bar" .Bar}}</div>
+    <div class="tools">{{template "bar" .Bar}}{{template "select" .Edit}}</div>
     <div class="results">
       {{range .Groups}}
         {{if eq $.Look.Chosen.view "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.Chosen.view "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
@@ -28,6 +28,7 @@
     </div>
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
+  {{template "deeds" .Edit}}
   {{template "undo"}}
 </main>
 {{template "foot"}}
