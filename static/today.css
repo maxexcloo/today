@@ -1727,6 +1727,13 @@ main > h2:first-child {
   text-decoration: none;
 }
 
+/* Whether a story is saved comes before the lists it is in. */
+.menu form + form {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
 /* Lists to move to have no ticks. */
 .move button {
   padding-left: 10px;

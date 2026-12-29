@@ -266,6 +266,14 @@ function search() {
 
 const press = (selector) => () => current()?.querySelector(selector)?.click();
 
+// queue presses Queue, or opens a video's playlists where it has those instead.
+function queue() {
+  const story = current();
+  const button = story?.querySelector('[data-on="later"]') ?? story?.querySelector(".playlists");
+  if (button?.matches(".playlists")) button.focus(); // It shows only then, and leads into its menu.
+  button?.click();
+}
+
 const shortcuts = {
   j: ["Next Story", () => move(1)],
   k: ["Previous Story", () => move(-1)],
@@ -274,7 +282,7 @@ const shortcuts = {
   l: ["Like", press('.votes [data-on="1"]')],
   d: ["Dislike", press('.votes [data-on="-1"]')],
   s: ["Save or Star", press('[action$="/save"] button')],
-  q: ["Queue", press('[data-on="later"]')],
+  q: ["Queue or Playlists", queue],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],

@@ -1,5 +1,4 @@
-// Package youtube keeps the reader's playlists, likes and subscriptions in step with YouTube, with Queue as
-// one of the playlists.
+// Package youtube keeps the reader's playlists, likes and subscriptions in step with YouTube.
 package youtube
 
 import (
@@ -58,7 +57,7 @@ type Feeds interface {
 	AddChannel(ctx context.Context, category int64, channel string) (again bool, err error)
 }
 
-// queuePlaylist is what is known of the Today playlist behind Queue.
+// queuePlaylist is what is known of the Today playlist that versions before this made behind Queue.
 type queuePlaylist struct {
 	listed     bool // Whether it was among the playlists last time.
 	size, read int  // How many videos it has, and had when last read.
@@ -92,7 +91,7 @@ func (y *Service) Meta() integration.Meta {
 
 // Prompt offers to sign in.
 func (y *Service) Prompt() integration.Prompt {
-	return integration.Prompt{Address: "/youtube/connect", Use: "Add your subscriptions and playlists, and keep Queue in one."}
+	return integration.Prompt{Address: "/youtube/connect", Use: "Add your subscriptions and playlists."}
 }
 
 // Routes are those of the sign-in.

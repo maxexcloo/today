@@ -17,6 +17,9 @@ const (
 	// inKarakeep is every link there, once for each list holding it and once as list 0.
 	inKarakeep = `(SELECT list_id, key, url, entries.title, section, at FROM entries JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND ` + stillShown + `
 		UNION ALL SELECT 0, key, url, title, section, at FROM ` + stillKept + `)`
+	// likeSaved likes what is saved, here or in Karakeep, unless the reader rated it or took its like back.
+	likeSaved = `UPDATE items SET rating = 1 WHERE rating = 0 AND NOT ` + isMedia + ` AND NOT ` + isUnliked + `
+		AND (` + isBookmarked + ` OR url IN (SELECT url FROM ` + inKarakeep + `))`
 )
 
 // Unbookmark takes the bookmark off an item and any others with its link, and the star off an episode. One
@@ -33,7 +36,7 @@ func (s *Store) Unbookmark(ctx context.Context, id int64) error {
 }
 
 // Saved is everything bookmarked here or in Karakeep, each address once and the newest
-// bookmark first. Entries that aren't items here have no ID.
+// bookmark first. Entries that aren't items here have no ID, and are liked as they will be once they are.
 func (s *Store) Saved(ctx context.Context) ([]Item, error) {
 	items, err := s.items(ctx, isBookmarked+` OR NOT `+isMedia+` AND url IN
 		(SELECT url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep' UNION ALL SELECT url FROM `+stillKept+`)`)
@@ -48,7 +51,7 @@ func (s *Store) Saved(ctx context.Context) ([]Item, error) {
 	defer rows.Close()
 	added := map[string]int64{}
 	for rows.Next() {
-		i := Item{Source: "feed"}
+		i := Item{Source: "feed", Rating: 1}
 		var at int64
 		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at); err != nil {
 			return nil, err
@@ -167,7 +170,8 @@ func (s *Store) HasBookmarks(ctx context.Context) (bool, error) {
 	return s.is(ctx, `SELECT EXISTS (SELECT 1 FROM kept UNION ALL SELECT 1 FROM bookmarks WHERE bookmark_id != '')`)
 }
 
-// SetKept replaces the links in Karakeep with those just read, given the IDs of every bookmark there.
+// SetKept replaces the links in Karakeep with those just read, given the IDs of every bookmark there, and likes
+// the items they are.
 func (s *Store) SetKept(ctx context.Context, entries []Entry, ids []string) error {
 	encoded, err := array(ids)
 	if err != nil {
@@ -187,7 +191,8 @@ func (s *Store) SetKept(ctx context.Context, entries []Entry, ids []string) erro
 				return err
 			}
 		}
-		return nil
+		_, err := exec(likeSaved)
+		return err
 	})
 }
 

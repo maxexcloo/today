@@ -228,9 +228,9 @@ func TestListLabelsAndOrder(t *testing.T) {
 	lists, err := s.lists(t.Context())
 	var labels []string
 	for _, each := range lists {
-		labels = append(labels, each.Label)
+		labels = append(labels, each.Name())
 	}
-	if want := []string{"A / Same / Twin", "B / Same / Twin", "Imported / Reading", "Old", "Reading", "Empty"}; err != nil || !slices.Equal(labels, want) {
+	if want := []string{"A / Same / Twin", "B / Same / Twin", "Imported / Bar / Old", "Imported / Reading", "Reading", "Empty"}; err != nil || !slices.Equal(labels, want) {
 		t.Errorf("got %q, %v", labels, err)
 	}
 }

@@ -49,7 +49,6 @@ type List struct {
 	Count    int     // How many addresses it and the lists nested in it hold.
 	Above    []int64 // It and every list it is nested in.
 	Nests    bool    // Whether others are nested in it.
-	Label    string  // The shortest name telling it apart from the others.
 }
 
 // Name is the list's title after those of the lists it is nested in.
@@ -128,30 +127,6 @@ func (s *Store) lists(ctx context.Context, where string, args ...any) ([]List, e
 	return lists, rows.Err()
 }
 
-// Label names each list by its title, with its parent's when others share that, or its full path
-// when they share both.
-func Label(lists []List) {
-	near := func(l List) string {
-		parents := strings.SplitAfter(l.Parents, " / ")
-		return strings.Join(parents[max(0, len(parents)-2):], "") + l.Title
-	}
-	titles, nears := map[string]int{}, map[string]int{}
-	for _, l := range lists {
-		titles[l.Title]++
-		nears[near(l)]++
-	}
-	for n, l := range lists {
-		switch {
-		case titles[l.Title] == 1:
-			lists[n].Label = l.Title
-		case nears[near(l)] == 1:
-			lists[n].Label = near(l)
-		default:
-			lists[n].Label = l.Name()
-		}
-	}
-}
-
 // Forget drops a deleted list with all that was still to be sent for it. Entries on their way to it
 // stay where they were, and the lists nested in it move to the top, as they do in Karakeep.
 func (s *Store) Forget(ctx context.Context, l List) (bool, error) {
@@ -184,7 +159,7 @@ func (s *Store) Forget(ctx context.Context, l List) (bool, error) {
 	return forgotten, err
 }
 
-// Fill replaces a list's entries with those just read.
+// Fill replaces a list's entries with those just read, and likes the items in a Karakeep list.
 func (s *Store) Fill(ctx context.Context, id int64, size int, entries []Entry) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -208,6 +183,9 @@ func (s *Store) Fill(ctx context.Context, id int64, size int, entries []Entry) e
 	}
 	if n, err := read.RowsAffected(); err != nil || n == 0 {
 		return err // The list was deleted while it was read.
+	}
+	if _, err := tx.ExecContext(ctx, likeSaved+` AND EXISTS (SELECT 1 FROM lists WHERE id = ? AND service = 'karakeep')`, id); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -292,9 +270,9 @@ func (s *Store) Contents(ctx context.Context, l List) ([]Item, error) {
 	defer rows.Close()
 	var contents []Item
 	for rows.Next() {
-		i := Item{Source: "feed"}
+		i := Item{Source: "feed", Rating: 1} // What is in Karakeep starts liked.
 		if l.Service != "karakeep" {
-			i.Source = l.Service
+			i.Source, i.Rating = l.Service, 0
 		}
 		var at, position int64
 		if err := rows.Scan(&i.URL, &i.Title, &i.Section, &at, &position); err != nil {
@@ -534,7 +512,7 @@ func (s *Store) Placed(ctx context.Context, addresses []string) (map[Filing]bool
 }
 
 // EntryItem is the item for an entry of a service's list, stored first if there is none. It keeps the entry's
-// address, as another would make a second bookmark.
+// address, as another would make a second bookmark. One in Karakeep starts liked.
 func (s *Store) EntryItem(ctx context.Context, url, service string) (Item, error) {
 	items, err := s.items(ctx, "CASE WHEN "+isMedia+" THEN source ELSE 'karakeep' END = ? AND url = ?", service, url)
 	if err != nil || len(items) > 0 {

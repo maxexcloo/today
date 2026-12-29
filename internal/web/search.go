@@ -114,9 +114,9 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 			continue
 		}
 		seen[service+e.URL] = true
-		i := store.Item{Source: "feed", URL: e.URL, Title: e.Title, Section: e.Section, At: e.At}
+		i := store.Item{Source: "feed", URL: e.URL, Title: e.Title, Section: e.Section, At: e.At, Rating: 1} // What is in Karakeep starts liked.
 		if service != "karakeep" {
-			i.Source = service
+			i.Source, i.Rating = service, 0
 		}
 		found = append(found, i)
 	}
@@ -171,7 +171,7 @@ func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searc
 		}})
 	}
 	for _, l := range lists {
-		scopes = append(scopes, searchScope{l.Label, itoa(l.ID), &l, func(i store.Item) bool { return in(l, i) }})
+		scopes = append(scopes, searchScope{l.Name(), itoa(l.ID), &l, func(i store.Item) bool { return in(l, i) }})
 	}
 	return scopes
 }

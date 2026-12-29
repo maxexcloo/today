@@ -231,7 +231,7 @@ func (s *server) moveItem(w http.ResponseWriter, r *http.Request) {
 	changed(w, r, i.ID)
 }
 
-// lists are those of the services connected now, by label with the empty ones last.
+// lists are those of the services connected now, by name with the empty ones last.
 func (s *server) lists(ctx context.Context) ([]store.List, error) {
 	var services []string
 	for _, each := range s.registry.All() {
@@ -240,12 +240,11 @@ func (s *server) lists(ctx context.Context) ([]store.List, error) {
 		}
 	}
 	lists, err := s.store.Lists(ctx, services...)
-	store.Label(lists)
 	slices.SortStableFunc(lists, func(x, y store.List) int {
 		if (x.Count == 0) != (y.Count == 0) {
 			return cmp.Compare(y.Count, x.Count)
 		}
-		return cmp.Compare(strings.ToLower(x.Label), strings.ToLower(y.Label))
+		return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name()))
 	})
 	return lists, err
 }

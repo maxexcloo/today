@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// isUnliked are the items, other than videos and episodes, whose like or dislike the reader took back.
+const isUnliked = `id IN (SELECT item_id FROM synced WHERE kind = 'like' AND value = 0)`
+
 const isBookmarked = `id IN (SELECT item_id FROM bookmarks WHERE wanted = 1)`
 
 // isOpened leaves out items only skipped over, which say nothing about what the reader likes.
@@ -35,11 +38,15 @@ type Press struct {
 	Held   bool // Whether the service already has it so.
 }
 
-// Rate keeps whether the reader likes an item: -1, 0 or 1. That of an episode stays here.
+// Rate keeps whether the reader likes an item: -1, 0 or 1. That of an episode stays here. Choosing neither is
+// noted, so that being saved doesn't like the item again.
 func (s *Store) Rate(ctx context.Context, id int64, rating int) error {
 	var statements []string
 	if s.SendsLikes {
 		statements = append(statements, unsent("like", "source = 'youtube'"))
+	}
+	if rating == 0 {
+		statements = append(statements, `INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, 'like', 0, 0 FROM items WHERE id = ?1 AND NOT `+isMedia)
 	}
 	return s.press(ctx, `UPDATE items SET rating = ? WHERE id = ?`, id, rating, statements)
 }
@@ -158,7 +165,7 @@ var takings = map[string]map[int][]string{
 		0: {`UPDATE items SET watch = '' WHERE id = ?1 AND source = 'youtube' AND watch = 'later' AND ?2`,
 			unsaved("source = 'feed'")},
 		1: {`UPDATE items SET watch = 'later' WHERE id = ?1 AND source = 'youtube' AND (watch = '' OR ?2)`,
-			saved("source = 'feed'")},
+			saved("source = 'feed'"), likeSaved + ` AND id = ?1 AND ?2 IN (0, 1)`},
 	},
 	"like": {
 		-1: {`UPDATE items SET rating = -1 WHERE id = ?1 AND (rating = 0 OR ?2)`},

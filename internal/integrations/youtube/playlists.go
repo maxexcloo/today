@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-// Lists are the reader's playlists, except the one behind Queue. An entry's key in one is its ID there, as it
+// Lists are the reader's playlists, except the one an earlier version made behind Queue. An entry's key in one is its ID there, as it
 // can hold a video twice.
 func (y *Service) Lists(ctx context.Context) ([]store.List, error) {
 	own, err := y.store.Setting(ctx, "youtube-playlist")

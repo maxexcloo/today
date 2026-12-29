@@ -58,9 +58,10 @@ person to host themselves.
   this one's. A thread that isn't held here links to the original.
 - **Saved:** stories and feed entries you save are bookmarked in
   [Karakeep](https://karakeep.app), and Save is on for every link there, whether or not Today added it.
-  Saving something, or adding it to a Karakeep list, likes it too. Turning
-  Save off, or taking the link out of the list, leaves the like. Turning Save off deletes the link from
-  Karakeep, but it stays on while one of your lists holds the link: use Lists to take it out first. Unstarring
+  With lists there, Save opens a menu with Saved first and then every list. Everything saved starts liked,
+  even when it was saved in Karakeep, until you take the like back or dislike it. Turning
+  Saved off, or taking the link out of a list, leaves the like. Turning Saved off deletes the link from
+  Karakeep, but it stays on while one of your lists holds the link: take it out of those first. Unstarring
   an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
@@ -70,12 +71,12 @@ person to host themselves.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
   a thread saved in Karakeep itself open here too.
-- **Queue:** a video's Playlists has Today first, a private YouTube playlist that Queue shows, then every other playlist
-  of yours. Take videos out there, or on YouTube once watched, such as on a TV. Until YouTube is connected, videos have
-  Queue instead, which keeps them here. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
+- **Queue:** a video's Playlists has every YouTube playlist of yours. Take videos out there, or on YouTube once
+  watched, such as on a TV. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
+  that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
   sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next,
-  In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with the Today
-  playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
+  In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with your
+  playlists under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
 - **Music:** playlists called Music are kept apart from the rest of Queue. They stay in its sidebar, but a video or
@@ -83,13 +84,13 @@ person to host themselves.
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
   playlist called Music open in YouTube Music.
 - **Lists:** every video can go in your YouTube playlists, from Playlists, and every story in your Karakeep
-  lists, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
+  lists, from Save, which saves it too. Add List and Add Playlist also show every list you have, to rename or delete, as
   does each list's own page. Deleting asks first: a Karakeep list's bookmarks stay in Karakeep, and lists
   nested in it move to the top, while a YouTube playlist is gone for good. You can't add to Karakeep's smart
   lists, or shared ones you can't edit. Reordering lists stays in YouTube and Karakeep, as do a list's
   notes and files. Playlists in Pocket Casts are only shown here, and changed there. A list's page, count and search also cover
-  the lists nested in it, which have no place of their own in the sidebar. A story's Lists menu offers every list, a
-  nested one by its own name, with its parent's when another shares it. On a list's page, or the Today playlist's,
+  the lists nested in it, which have no place of their own in the sidebar. A story's Save menu has every list, a
+  nested one with the names of those it is in, such as `Bookmarks / Other Bookmarks`. On a list's page,
   Move takes a story or video to another list, leaving the old one only once the new one has it.
 - **Search:** every story stored here and everything in your lists, by title, site, subreddit,
   channel or show, best matches first. Narrow it to a source, Saved or a list. Searching doesn't affect
@@ -197,8 +198,9 @@ says nothing about what you like. Sending stars needs Miniflux 2.3.2 or later.
 Changes to playlists, Queue, likes and dislikes are sent straight away, each costing 50 of the 10,000 units Google
 allows a day, or about 100 for a move, and retried if they fail. Changes made on YouTube show up within ten minutes, or a day when
 a playlist still has as many videos. Dislikes there show within an hour, for videos of the last two days or rated
-before. Looking for changes takes about 700 units a day. The Today playlist comes before the others, and
-YouTube shows apps nothing in its own Watch Later.
+before. Looking for changes takes about 700 units a day. YouTube shows apps nothing in its own Watch Later.
+Earlier versions made a private playlist called Today for Queue. It isn't among your playlists here, but videos in it
+still show in Queue. No new one is made.
 
 Subscriptions are read every hour and kept in a Miniflux category called YouTube Subscriptions. Channels
 you unsubscribe from are removed from it. The sidebar lists them, and any other channel whose YouTube feed is in
