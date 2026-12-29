@@ -33,10 +33,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		return
 	}
 	v.Ranked = preferences.Ranking && s.registry.Has(integration.AI)
-	v.Sub, v.Progress, v.Top, v.Unread = r.PathValue("sub"), query.Get("progress"), query.Get("top"), query.Get("unread") == "1"
-	if r.URL.Path != "/" {
-		v.Day = query.Get("day")
-	}
+	v.Day, v.Sub, v.Progress, v.Top, v.Unread = query.Get("day"), r.PathValue("sub"), query.Get("progress"), query.Get("top"), query.Get("unread") == "1"
 	if v.Source == "reddit" {
 		v.Period = query.Get("t")
 	}
@@ -294,11 +291,6 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		refused = append(refused, lines...)
 	}
-	briefing, err := s.showBriefing(r, v, last)
-	if err != nil {
-		fail(w, err)
-		return
-	}
 
 	status := s.registry.Reports()
 	connect := s.connect(r.Context(), v)
@@ -310,24 +302,23 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	slices.SortStableFunc(managed, func(x, y store.List) int { return cmp.Compare(strings.ToLower(x.Name()), strings.ToLower(y.Name())) })
 	s.render(w, "today.gohtml", map[string]any{
-		"Bar":      v.bar(),
-		"Briefing": briefing,
-		"Connect":  connect,
-		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
-		"Creates":  (v.Kept == "" || v.Kept == "karakeep" || v.Kept == "unsorted") && s.edits(r.Context(), service),
-		"Groups":   groups,
-		"List":     v.List,
-		"Look":     look,
-		"Managed":  managed,
-		"More":     more,
-		"Places":   places,
-		"Queue":    v.inQueue(),
-		"Refused":  refused,
-		"Saved":    service == "karakeep",
-		"Service":  service,
-		"Status":   s.relevant(v, briefing != nil, status),
-		"Title":    v.title(),
-		"View":     v,
+		"Bar":     v.bar(),
+		"Connect": connect,
+		"Empty":   s.empty(v, connect.Name != "", held, matched, status),
+		"Creates": (v.Kept == "" || v.Kept == "karakeep" || v.Kept == "unsorted") && s.edits(r.Context(), service),
+		"Groups":  groups,
+		"List":    v.List,
+		"Look":    look,
+		"Managed": managed,
+		"More":    more,
+		"Places":  places,
+		"Queue":   v.inQueue(),
+		"Refused": refused,
+		"Saved":   service == "karakeep",
+		"Service": service,
+		"Status":  s.relevant(v, status),
+		"Title":   v.title(),
+		"View":    v,
 	})
 }
 
@@ -345,9 +336,10 @@ func (v view) heading(day time.Time) string {
 
 // relevant are the statuses for the footer of the view's page: those of the services it is made from. Settings has
 // every one.
-func (s *server) relevant(v view, briefed bool, status []integration.Status) []integration.Status {
+func (s *server) relevant(v view, status []integration.Status) []integration.Status {
 	var ids []string
-	if v.Source == "queue" && v.Queued == "" {
+	home := v.Source == "briefing"
+	if home || v.Source == "queue" && v.Queued == "" {
 		for _, q := range s.queueServices() {
 			ids = append(ids, q.Name)
 		}
@@ -365,7 +357,7 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 			}
 		}
 	}
-	if briefed {
+	if home {
 		ids = append(ids, integration.HomeAssistant)
 	}
 	return slices.DeleteFunc(slices.Clone(status), func(each integration.Status) bool {
@@ -373,7 +365,7 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 			return !slices.Contains(ids, each.ID)
 		}
 		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "podcast", "reddit", "youtube"}, v.Source)
-		return !ranked && !(each.Name == integration.BriefingJob && briefed)
+		return !ranked && !(each.Name == integration.BriefingJob && home)
 	})
 }
 

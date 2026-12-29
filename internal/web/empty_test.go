@@ -25,7 +25,7 @@ func TestMoreSkipsDaysWithoutAnything(t *testing.T) {
 		}
 	}
 	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'read'`)
-	for path, at := range map[string]string{"/": "/front?", "/feeds": "/feeds?", "/podcasts": "/podcasts?", "/reddit": "/reddit?", "/r/one": "/r/one?", "/youtube": "/youtube?"} {
+	for path, at := range map[string]string{"/hn": "/front?", "/feeds": "/feeds?", "/podcasts": "/podcasts?", "/reddit": "/reddit?", "/r/one": "/r/one?", "/youtube": "/youtube?"} {
 		for from, want := range map[string]string{
 			path:                  `<a class="more" href="` + at + "day=" + day(9) + `">`,
 			at + "day=" + day(9):  `<a class="more" href="` + at + "day=" + day(20) + `">`,
@@ -85,19 +85,19 @@ func TestEmptyPagesSayWhy(t *testing.T) {
 		}
 	}
 	// Nothing was ever fetched.
-	for path, title := range map[string]string{"/": "No Stories Yet", "/?top=homepage": "No Stories Yet", "/reddit": "No Stories Yet", "/feeds": "No Feed Stories", "/podcasts": "No Episodes Yet", "/tv": "Nothing from Stremio Yet", "/youtube": "No New Videos"} {
+	for path, title := range map[string]string{"/hn": "No Stories Yet", "/hn?top=homepage": "No Stories Yet", "/reddit": "No Stories Yet", "/feeds": "No Feed Stories", "/podcasts": "No Episodes Yet", "/tv": "Nothing from Stremio Yet", "/youtube": "No New Videos"} {
 		expect(path, title)
 		expect(strings.Replace(path+"?unread=1", "homepage?", "homepage&", 1), title)
 	}
 	if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: "1", Title: "A story", URL: "https://example.com", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	expect("/?top=homepage", "Nothing Matches")
+	expect("/hn?top=homepage", "Nothing Matches")
 	l.Do(`UPDATE items SET read = 1`)
-	expect("/?unread=1", "All Caught Up")
-	expect("/?top=homepage&unread=1", "Nothing Matches")
+	expect("/hn?unread=1", "All Caught Up")
+	expect("/hn?top=homepage&unread=1", "Nothing Matches")
 	if err := l.Store.SetHomepage(t.Context(), []string{"1"}); err != nil {
 		t.Fatal(err)
 	}
-	expect("/?top=homepage&unread=1", "All Caught Up")
+	expect("/hn?top=homepage&unread=1", "All Caught Up")
 }

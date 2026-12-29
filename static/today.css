@@ -1174,37 +1174,67 @@ main > .unseen + h2 {
   width: 100%;
 }
 
+/* The date heads the page, with the weather beside it. */
+.date {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 4px 0 12px;
+}
+
+.date b {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.date + h2 {
+  margin-top: 0;
+}
+
+.date span {
+  color: var(--muted);
+}
+
+.agenda,
 .briefing {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 5px;
 }
 
-.list .briefing {
-  background: none;
-  border-width: 0 0 0 3px;
-  border-color: var(--accent);
-  border-radius: 0;
+.agenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 12px;
 }
 
-.briefing + .tools {
-  margin-top: 14px;
+.agenda section {
+  flex: 1 1 240px;
 }
 
-.briefing summary,
+.agenda h2 {
+  margin: 0 0 4px;
+}
+
+.agenda ul,
+.briefing {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.briefing {
+  padding: 6px 0;
+}
+
 .briefing li a {
   display: flex;
   gap: 10px;
+  outline-offset: -2px;
   padding: 5px 12px;
-}
-
-.briefing summary {
-  align-items: center;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  padding-bottom: 8px;
-  padding-top: 8px;
 }
 
 /* An icon as tall as a line of text stays beside the first when there are more. */
@@ -1212,49 +1242,8 @@ main > .unseen + h2 {
   height: 1.4em;
 }
 
-/* What the day holds, beside the heading, or below it on a phone. */
-.day {
-  align-items: center;
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  font-size: 13px;
-  font-weight: 400;
-  gap: 4px 6px;
-  min-width: 0;
-}
-
-/* Its name stays with the first of them. */
-.due {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-
-.day span:not(.due) {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  border-radius: 5px;
-  color: var(--muted);
-  padding: 1px 7px;
-}
-
-.briefing:not([open]) .day {
-  display: none;
-}
-
-.briefing ul {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 6px;
-}
-
-.briefing li a {
-  outline-offset: -2px;
-}
-
 @media (min-width: 801px) {
-  .briefing ul {
+  .briefing {
     columns: 2;
     column-gap: 8px;
   }
@@ -1266,11 +1255,6 @@ main > .unseen + h2 {
   .briefing li:only-child {
     column-span: all;
   }
-}
-
-.list .briefing li {
-  font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
-  font-size: calc(14px * var(--type));
 }
 
 .grid {
@@ -1291,14 +1275,15 @@ main > .unseen + h2 {
   position: relative;
 }
 
-/* One row, with the rest to the side. */
+/* One row, with the rest to the side. What is in it for screen readers alone mustn't widen the page. */
 .grid.strip {
   grid-auto-columns: calc(200px * var(--zoom));
   grid-auto-flow: column;
   grid-template-columns: none;
-  overflow-x: auto;
+  overflow: auto hidden;
   overscroll-behavior-x: contain;
   padding-bottom: 8px;
+  position: relative;
   scrollbar-width: thin;
 }
 
@@ -2916,17 +2901,6 @@ pre {
   .connect .code {
     font-size: 22px;
     padding: 8px 12px;
-  }
-
-  .briefing summary {
-    flex-wrap: wrap;
-    min-height: 43px;
-    padding-bottom: 12px;
-    padding-top: 12px;
-  }
-
-  .day {
-    flex-basis: 100%;
   }
 
   .briefing li a {

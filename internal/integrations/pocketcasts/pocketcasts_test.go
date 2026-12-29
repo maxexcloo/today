@@ -255,7 +255,7 @@ func TestOnePartFailingLeavesTheRest(t *testing.T) {
 	if got := upNext(l); got != "3" {
 		t.Errorf("got %q", got)
 	}
-	if page := l.Page("/"); !strings.Contains(page, "A story") {
+	if page := l.Page("/hn"); !strings.Contains(page, "A story") {
 		t.Errorf("got %s", page)
 	}
 }
@@ -783,7 +783,7 @@ func TestEpisodesAreStarredWithoutKarakeep(t *testing.T) {
 	if code := l.Post("/item/1/save", url.Values{"value": {"1"}}); code != http.StatusNotFound || l.Item(1).Bookmarked != 0 {
 		t.Errorf("got %d", code)
 	}
-	if strings.Contains(l.Page("/"), "/item/1/save") {
+	if strings.Contains(l.Page("/hn"), "/item/1/save") {
 		t.Error("a story has Save")
 	}
 }

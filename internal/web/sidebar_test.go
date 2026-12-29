@@ -114,7 +114,7 @@ func TestSidebarIsSortedByWhatIsLiked(t *testing.T) {
 	l.Do(`UPDATE items SET rating = 1 WHERE id = 100`)
 	expect(open("/", ""), "Beta", "alpha", "delta", "Example")
 	l.Do(`UPDATE items SET rating = -1, watch = 'later' WHERE id IN (100, 101)`)
-	expect(open("/", ""), "alpha", "delta", "Example", "Beta")
+	expect(open("/hn", ""), "alpha", "delta", "Example", "Beta")
 }
 
 func TestVisitThatIsNotRecordedStillShowsThePage(t *testing.T) {

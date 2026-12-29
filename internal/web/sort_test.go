@@ -71,7 +71,7 @@ func TestEveryPageHasItsBar(t *testing.T) {
 	const progress = "filter: All, In Progress, Not Started"
 	const lengths = "sort: Newest, Oldest, Shortest, Title"
 	for path, want := range map[string][]string{
-		"/":                    {"sort: Newest, Most Points", "filter: Top 10, Top 20, Top 50%, Homepage, All"},
+		"/hn":                  {"sort: Newest, Most Points", "filter: Top 10, Top 20, Top 50%, Homepage, All"},
 		"/reddit":              {"period: Day, Week, Month, Year, All Time", "sort: Balanced, Most Points, Newest", "filter: All, Top 10, Top 20, Top 50%"},
 		"/r/one":               {"period: Day, Week, Month, Year, All Time", "sort: Most Points, Newest", "filter: All, Top 10, Top 20, Top 50%"},
 		"/feeds":               {"sort: Newest, Balanced"},
@@ -111,7 +111,7 @@ func TestEveryPageHasItsBar(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]string{
-		"/": "Newest", "/?sort=top&top=half": "Most Points · Top 50%", "/reddit?t=all&top=10": "All Time · Balanced · Top 10", "/podcasts?sort=short&progress=started": "Shortest · In Progress",
+		"/hn": "Newest", "/hn?sort=top&top=half": "Most Points · Top 50%", "/reddit?t=all&top=10": "All Time · Balanced · Top 10", "/podcasts?sort=short&progress=started": "Shortest · In Progress",
 		"/podcasts?sort=title&progress=watched": "Newest", "/saved?sort=short": "Newest", "/search?q=a&sort=old&in=saved": "Oldest · Saved",
 	} {
 		if _, got := shownBar(l.Page(path)); got != want {

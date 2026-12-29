@@ -172,7 +172,7 @@ func TestUpcomingIsNowhereElse(t *testing.T) {
 	l, _ := withGroups(t)
 	soon := time.Now().Add(30 * time.Hour)
 	for _, path := range []string{
-		"/tv/new-episodes", "/queue", "/queue/stremio", "/search?q=soon", "/search?q=s01e01&in=stremio", "/api/briefing", "/api/queue", "/api/search?q=soon", "/?day=" + soon.Format(time.DateOnly),
+		"/tv/new-episodes", "/queue", "/queue/stremio", "/search?q=soon", "/search?q=s01e01&in=stremio", "/api/briefing", "/api/queue", "/api/search?q=soon", "/hn?day=" + soon.Format(time.DateOnly),
 	} {
 		if page := l.Page(path); strings.Contains(page, "S01E01 · Soon") {
 			t.Errorf("%s has it", path)

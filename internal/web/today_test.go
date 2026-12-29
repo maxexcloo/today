@@ -43,7 +43,7 @@ func TestPressesMoveNothing(t *testing.T) {
 		}
 		return order
 	}
-	paths := []string{"/", "/?sort=new", "/reddit", "/r/one", "/reddit?sort=balanced"}
+	paths := []string{"/hn", "/hn?sort=new", "/reddit", "/r/one", "/reddit?sort=balanced"}
 	before := map[string][]string{}
 	for _, path := range paths {
 		if before[path] = shown(path); !slices.Contains(before[path], "Less Likely") {
@@ -84,8 +84,8 @@ func TestForYouIsFirstOnlyWithAModel(t *testing.T) {
 	l.SetModel("http://127.0.0.1:1")
 	without := apptest.New(t)
 	for _, test := range []struct{ path, with, without string }{
-		{"/", "[For You /] Newest /?sort=new Most Points /?sort=top", "[Newest /] Most Points /?sort=top"},
-		{"/?sort=new", "For You / [Newest /?sort=new] Most Points /?sort=top", "[Newest /] Most Points /?sort=top"},
+		{"/hn", "[For You /hn] Newest /hn?sort=new Most Points /hn?sort=top", "[Newest /hn] Most Points /hn?sort=top"},
+		{"/hn?sort=new", "For You /hn [Newest /hn?sort=new] Most Points /hn?sort=top", "[Newest /hn] Most Points /hn?sort=top"},
 		{"/youtube", "[For You /youtube] Newest /youtube?sort=new Balanced /youtube?sort=balanced Shortest /youtube?sort=short", "[Newest /youtube] Balanced /youtube?sort=balanced Shortest /youtube?sort=short"},
 		{"/youtube?sort=new", "For You /youtube [Newest /youtube?sort=new] Balanced /youtube?sort=balanced Shortest /youtube?sort=short", "[Newest /youtube] Balanced /youtube?sort=balanced Shortest /youtube?sort=short"},
 		{"/feeds", "[For You /feeds] Newest /feeds?sort=new Balanced /feeds?sort=balanced", "[Newest /feeds] Balanced /feeds?sort=balanced"},
@@ -120,13 +120,13 @@ var topLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(All
 
 func TestTopsAreEachSitesOwn(t *testing.T) {
 	l := apptest.New(t)
-	const hackerNews = "Top 10 /?top=10 Top 20 /?top=20 Top 50% /?top=half Homepage /?top=homepage All /"
+	const hackerNews = "Top 10 /hn?top=10 Top 20 /hn?top=20 Top 50% /hn?top=half Homepage /hn?top=homepage All /hn"
 	const reddit = "All /reddit Top 10 /reddit?top=10 Top 20 /reddit?top=20 Top 50% /reddit?top=half"
 	for path, want := range map[string][2]string{
-		"/":                    {hackerNews, "All"},
-		"/?top=homepage":       {hackerNews, "Homepage"},
-		"/?top=half":           {hackerNews, "Top 50%"},
-		"/?top=other":          {hackerNews, "All"},
+		"/hn":                  {hackerNews, "All"},
+		"/hn?top=homepage":     {hackerNews, "Homepage"},
+		"/hn?top=half":         {hackerNews, "Top 50%"},
+		"/hn?top=other":        {hackerNews, "All"},
 		"/reddit":              {reddit, "All"},
 		"/reddit?top=homepage": {reddit, "All"},
 		"/youtube?top=10":      {"", ""},
@@ -161,8 +161,8 @@ func TestHomepageShowsOnlyWhatIsOnItNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string][]string{
-		"/":              {"Story 2", "Story 1", "Story 4", "Story 3"},
-		"/?top=homepage": {"Story 1", "Story 3"},
+		"/hn":              {"Story 2", "Story 1", "Story 4", "Story 3"},
+		"/hn?top=homepage": {"Story 1", "Story 3"},
 		"/front?day=" + today.AddDate(0, 0, -1).Format(time.DateOnly) + "&top=homepage": {"Story 3"},
 	} {
 		var got []string

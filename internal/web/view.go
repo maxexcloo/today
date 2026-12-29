@@ -22,7 +22,7 @@ type view struct {
 	Queued   string      // The only service shown in Queue, or "" for every one.
 	Ranked   bool        // Whether a model scores stories, so that For You can be offered.
 	Sort     string      // "" for the page's default, or new, old, top, balanced, short or title where it offers that
-	Source   string      // A source, saved, search, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
+	Source   string      // A source, briefing, saved, search, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
 	Sub      string      // The only subreddit, or ID of the only channel, show or library, or group of Stremio's, shown, or "" for all.
 	Top      string      // "" for all, 10, 20, half, or homepage on Hacker News
 	Unread   bool
@@ -236,7 +236,7 @@ func (v view) bar() *bar {
 // choices the page doesn't have.
 func (v view) address() string {
 	v = v.known()
-	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "search": "/search", "stremio": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"book": "/books", "briefing": "/", "feed": "/feeds", "hn": "/hn", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "search": "/search", "stremio": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -276,7 +276,9 @@ func (v view) address() string {
 		set("t", v.Period)
 	}
 	set("top", v.Top)
-	if v.Unread {
+	if v.Unread && v.Source == "briefing" { // Its address with unread was Hacker News's.
+		set("hide", "read")
+	} else if v.Unread {
 		set("unread", "1")
 	}
 	if len(query) == 0 {
@@ -350,7 +352,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"book": "BookOrbit", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Pocket Casts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "BookOrbit", "briefing": "Daily Briefing", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Pocket Casts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Kept != "" {

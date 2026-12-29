@@ -37,7 +37,7 @@ func TestSavingLikes(t *testing.T) {
 				save(l)
 				l.Rated(1, 1)
 				l.Rated(2, 0)
-				if l.Item(1).Bookmarked == 0 || !strings.Contains(l.Page("/"), likeOn) {
+				if l.Item(1).Bookmarked == 0 || !strings.Contains(l.Page("/hn"), likeOn) {
 					t.Errorf("got %+v", l.Item(1))
 				}
 				l.Unrated()
@@ -149,7 +149,7 @@ func TestStoriesSaveAtOnce(t *testing.T) {
 	save := regexp.MustCompile(`(?s)action="/item/1/save">\s*<button ([^>]*)>`)
 	expect := func(want string) {
 		t.Helper()
-		for _, path := range []string{"/", "/saved", "/saved/hn", "/saved/karakeep", "/item?id=1", "/search?q=story", "/lists/" + mine} {
+		for _, path := range []string{"/hn", "/saved", "/saved/hn", "/saved/karakeep", "/item?id=1", "/search?q=story", "/lists/" + mine} {
 			for _, view := range []string{"cards", "list", "thumbnails"} {
 				request := httptest.NewRequest(http.MethodGet, path, nil)
 				request.AddCookie(&http.Cookie{Name: "view-hn", Value: view})
@@ -199,7 +199,7 @@ func TestStoriesSaveAtOnce(t *testing.T) {
 	l.Presses("/item/1/lists", url.Values{"remove": {mine}})
 
 	l.Mark("0")
-	page := l.Page("/")
+	page := l.Page("/hn")
 	if found := save.FindStringSubmatch(page); len(found) != 2 || strings.TrimSpace(found[1]) != off {
 		t.Errorf("got %q, want %q", found, off)
 	}

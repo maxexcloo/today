@@ -89,6 +89,9 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 		}
 		if n := len(sections); n == 0 || sections[n-1].Label != m.Section {
 			sections = append(sections, sideSection{Label: m.Section})
+			if m.Section == "News" {
+				sections[n].Places = []place{{option: option{"Daily Briefing", v.With("source", "briefing"), v.Source == "briefing"}, Source: "briefing"}}
+			}
 		}
 		under := &sections[len(sections)-1]
 		under.Places = append(under.Places, p)

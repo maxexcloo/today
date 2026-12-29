@@ -24,7 +24,7 @@ const (
 // shows checks item 1's button wherever it is.
 func shows(t *apptest.Test, want string) {
 	t.Helper()
-	for _, path := range []string{"/", "/item?id=1", "/search?q=story"} {
+	for _, path := range []string{"/hn", "/item?id=1", "/search?q=story"} {
 		page := t.Page(path)
 		if _, form, _ := strings.Cut(page, `action="/item/1/save"`); !strings.Contains(strings.Split(form, "</form>")[0], want) {
 			t.Errorf("%s: want %s, got %s", path, want, strings.Split(form, "</form>")[0])
@@ -45,7 +45,7 @@ func TestHeldBookmarkIsOnAndPressingItOffDeletesIt(t *testing.T) {
 	l, _ := testKeptPages(t)
 	shows(l, bookmarkOn)
 	response := httptest.NewRecorder()
-	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/hn", nil))
 	if page := response.Body.String(); !strings.Contains(page, `class="line `) || !strings.Contains(page, bookmarkOn) {
 		t.Errorf("got %s", page)
 	}
