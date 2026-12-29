@@ -46,6 +46,17 @@ function turn(button, on) {
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
+  // An episode counts as read for as long as it is marked as played.
+  const played = [...same].find((each) => each.dataset.on === "watched");
+  if (!played) return;
+  const story = button.closest("article");
+  if (played.matches('[aria-pressed="true"]')) {
+    if (!story.matches(".read")) story.dataset.played = "";
+    story.classList.add("read");
+  } else if ("played" in story.dataset) {
+    delete story.dataset.played;
+    story.classList.toggle("read", "opened" in story.dataset);
+  }
 }
 
 // Saving a story, or adding a video to a playlist, likes it too, and liking news or a link saves it. One found on all of

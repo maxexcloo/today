@@ -273,7 +273,7 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 		ranked = top(ranked, v.Top)
 	}
 	unread := func(items []store.Item) []store.Item {
-		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Read })
+		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Seen() })
 	}
 	// Reading one must not move the rest, as it would if they were balanced without it: the next page
 	// would then start past some.
@@ -335,7 +335,7 @@ func (v view) shelves(books []store.Item) []group {
 		} else if slices.Contains(store.ActiveBooks, i.BookStatus) {
 			n = 0
 		}
-		if g := &groups[n]; !v.Unread || !i.Read {
+		if g := &groups[n]; !v.Unread || !i.Seen() {
 			g.Cards = append(g.Cards, card{story: story{i}, Number: len(g.Cards) + 1})
 		}
 	}

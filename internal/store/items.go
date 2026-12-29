@@ -95,6 +95,12 @@ func (i Item) Video() string {
 	return ""
 }
 
+// Seen is whether the item counts as read: it is, or it is an episode that was played.
+func (i Item) Seen() bool { return i.Read || i.Source == "podcast" && i.Watch == "watched" }
+
+// isSeen is the same.
+const isSeen = `(read = 1 OR ` + isPodcast + ` AND watch = 'watched')`
+
 // Shelf is the service whose lists can hold the item.
 func (i Item) Shelf() string {
 	if i.Source == "podcast" || i.Source == "youtube" {
@@ -217,7 +223,7 @@ func (s *Store) Unread(ctx context.Context, sources []string, start, end time.Ti
 	if err != nil {
 		return nil, err
 	}
-	return s.items(ctx, `read = 0 AND at >= ? AND at < ? AND source IN (SELECT value FROM json_each(?)) AND `+isDated, start.Unix(), end.Unix(), encoded)
+	return s.items(ctx, `NOT `+isSeen+` AND at >= ? AND at < ? AND source IN (SELECT value FROM json_each(?)) AND `+isDated, start.Unix(), end.Unix(), encoded)
 }
 
 // InPeriod are a source's items listed for a longer period, or only those of an origin.
@@ -312,7 +318,7 @@ type Tally struct {
 // times. Reddit's are those of a longer period when there is one, and books are every one held, as on their page.
 // An origin with several cases is as in the item whose ID there sorts first, whose row MIN picks.
 func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) ([]Tally, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0), MIN(external_id) FROM items
+	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(NOT `+isSeen+`), MIN(external_id) FROM items
 		WHERE id IN (SELECT id FROM items WHERE source = 'book'
 			UNION ALL SELECT id FROM items WHERE at >= ?2 AND at < ?3 AND NOT (source = 'reddit' AND ?1 != '') AND `+isDated+`
 			UNION ALL SELECT id FROM listed JOIN items ON id = item_id WHERE period = ?1 AND period != '' AND source = 'reddit')
