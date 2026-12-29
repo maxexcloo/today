@@ -140,12 +140,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		groups = append(groups, group{Cards: shown})
 	} else if v.Source == "queue" {
-		items, heading, err := s.queue(r.Context(), v.Queued)
+		items, err := s.queue(r.Context(), v.Queued)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: heading, Cards: cards(v.arrange(items), 1)})
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "own" {
 		items, err := s.store.OwnQueue(r.Context())
 		if err != nil {
@@ -166,7 +166,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			fail(w, err)
 			return
 		}
-		groups = append(groups, group{day: "Saved", Cards: cards(v.arrange(items), 1)})
+		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
 	} else if v.Source == "book" {
 		items, err := s.store.Books(r.Context())
 		if err != nil {
