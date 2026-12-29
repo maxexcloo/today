@@ -91,6 +91,16 @@ var (
 	listed = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|podcast|queue|reddit|save|youtube)"`)
 )
 
+func TestHeaderNamesItsPages(t *testing.T) {
+	l, _ := testAddresses(t)
+	nav := pill.FindString(l.Page("/"))
+	for _, name := range []string{"News", "Media", "Saved", "Queue"} {
+		if !strings.Contains(nav, `aria-label="`+name+`"`) || !strings.Contains(nav, "</svg><span>"+name+"</span></a>") {
+			t.Errorf("no %s in %s", name, nav)
+		}
+	}
+}
+
 func TestAddressesShowTheirPages(t *testing.T) {
 	l, get := testAddresses(t)
 	var karakeep, youtube string

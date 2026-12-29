@@ -15,7 +15,7 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small>(\d+)</small></a>`)
+var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small(?: class="zero")?>(\d+)</small></a>`)
 
 var sidebarSub = regexp.MustCompile(`<a [^>]*href="/r/(\w+)"`)
 
@@ -171,7 +171,7 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 				t.Errorf("%s: isn't %s", path, state)
 			}
 			// A folded playlist still shows when it is the current one.
-			if under := current != "" && current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small>") != under {
+			if under := current != "" && current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small") != under {
 				t.Errorf("%s: got %s after the list", path, after)
 			}
 			if strings.Contains(page, `aria-label="Playlists"><a`) {

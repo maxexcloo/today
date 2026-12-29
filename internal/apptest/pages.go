@@ -16,7 +16,7 @@ var CardTitle = regexp.MustCompile(`class="title"[^>]*>([^<]*)<`)
 // Sidebar finds the sidebar.
 var Sidebar = regexp.MustCompile(`(?s)<nav aria-label="(?:Sources|Queue|Saved)">.*?</nav>`)
 
-var sidebarPage = regexp.MustCompile(`<a [^>]*href="(/(?:channel|podcasts)/[^"]+)"[^>]*>([^<]+) <small>(\d+)</small>`)
+var sidebarPage = regexp.MustCompile(`<a [^>]*href="(/(?:channel|podcasts)/[^"]+)"[^>]*>([^<]+) <small(?: class="zero")?>(\d+)</small>`)
 
 // Page is what an address shows.
 func (t *Test) Page(path string) string {

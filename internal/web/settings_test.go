@@ -60,8 +60,8 @@ func TestSettingsListsEveryIntegration(t *testing.T) {
 		{cards["Hacker News"], []string{">Active<", "#icon-hn", "Not Yet Synced", "Sync Now"}, []string{"Disconnect", "Next Sync"}},
 		{cards["Pocket Casts"], []string{">Not Connected<", `action="/podcasts/connect"`, "Connect Pocket Casts"}, []string{"Sync Now", "Disconnect"}},
 		{connected["Karakeep"], []string{">Connected<", "Sync Now"}, []string{"Disconnect", "KARAKEEP"}},
-		{connected["Pocket Casts"], []string{">Connected<", "Not Updating: a made-up failure", "Next Sync at", "Disconnect Pocket Casts?"}, []string{"/podcasts/connect"}},
-		{connected["YouTube"], []string{">Connected<", "Disconnect YouTube?"}, []string{"/youtube/connect"}},
+		{connected["Pocket Casts"], []string{`<span class="badge error">Not Updating<`, "Not Updating: a made-up failure", "Next Sync at", "Disconnect Pocket Casts?"}, []string{"/podcasts/connect", ">Connected<"}},
+		{connected["YouTube"], []string{`<span class="badge active">Connected<`, "Disconnect YouTube?"}, []string{"/youtube/connect"}},
 	} {
 		for _, want := range test.has {
 			if !strings.Contains(test.card, want) {

@@ -31,7 +31,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	return &logged
 }
 
-var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small>(\d+)</small></a>`)
+var sideLink = regexp.MustCompile(`<a href="([^"]*)" (?:title="[^"]*" )? ?(aria-current="page")?>(?:<span><svg aria-hidden="true"><use href="#icon-\w+" /></svg>)?([^<]*)(?:</span>)? <small(?: class="zero")?>(\d+)</small></a>`)
 
 func TestPodcastSignIn(t *testing.T) {
 	for _, test := range []struct{ pairing, state, shows string }{
@@ -196,7 +196,7 @@ func TestNewEpisodes(t *testing.T) {
 		t.Errorf("got %+v", i)
 	}
 	page := l.Page("/podcasts")
-	for _, want := range []string{"<title>Podcasts · Today</title>", `<body class="thumbnails `, "1 Hr 2 Min", "Episode 1", "Episode 2", `src="https://static.pocketcasts.com/discover/images/webp/480/` + apptest.UUID(100) + `.webp"`, `title="Played"`, `title="Queue"`, `title="Star"`} {
+	for _, want := range []string{"<title>Podcasts · Today</title>", `<body class="episodes `, "1 Hr 2 Min", "Episode 1", "Episode 2", `src="https://static.pocketcasts.com/discover/images/webp/480/` + apptest.UUID(100) + `.webp"`, `title="Played"`, `title="Queue"`, `title="Star"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
 		}

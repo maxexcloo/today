@@ -16,10 +16,13 @@ import (
 var episodeRow = regexp.MustCompile(`(?s)<article [^>]*class="episode .*?</article>`)
 
 // inList is a page with every group's view set to a list.
-func inList(l *apptest.Test, path string) string {
+func inList(l *apptest.Test, path string) string { return inView(l, path, "list") }
+
+// inView is a page with every group's view chosen.
+func inView(l *apptest.Test, path, view string) string {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	for _, group := range []string{"podcast", "youtube"} {
-		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: "list"})
+	for _, group := range []string{"book", "podcast", "youtube"} {
+		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: view})
 	}
 	response := httptest.NewRecorder()
 	l.Handler().ServeHTTP(response, request)
@@ -71,9 +74,11 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 		}
 	}
 
-	// Thumbnails are still the usual, and a list with videos too is as it was.
-	if page := l.Page("/podcasts"); !strings.Contains(page, `<body class="thumbnails `) || episodeRow.MatchString(page) {
-		t.Errorf("got %s", page)
+	// It is the usual on Podcasts but not in Queue, thumbnails can be chosen, and a list with videos too is as it was.
+	for page, want := range map[string]string{l.Page("/podcasts"): "episodes", l.Page("/queue/podcast"): "thumbnails", inView(l.Test, "/podcasts", "thumbnails"): "thumbnails"} {
+		if !strings.Contains(page, `<body class="`+want+` `) || episodeRow.MatchString(page) != (want == "episodes") {
+			t.Errorf("want %s, got %s", want, page)
+		}
 	}
 	for _, path := range []string{"/youtube", "/queue"} {
 		if page := inList(l.Test, path); !strings.Contains(page, `<body class="list `) || !strings.Contains(page, `class="line `) || episodeRow.MatchString(page) {

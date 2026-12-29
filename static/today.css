@@ -7,19 +7,19 @@
 }
 
 :root {
-  --card: light-dark(#f7f7f7, #161616);
+  --card: light-dark(#ffffff, #181818);
   --error: light-dark(#b02435, #ec6b7b);
   --high: light-dark(#ffffff, #333333);
-  --line: light-dark(#c8c8c8, #333333);
+  --line: light-dark(#e2e4e0, #333333);
   --muted: light-dark(#555555, #a6a6a6);
-  --page: light-dark(#dddddd, #0f0f0f);
-  --raised: light-dark(#ececec, #1f1f1f);
+  --page: light-dark(#f4f5f3, #0f0f0f);
+  --raised: light-dark(#eceeea, #242424);
   --text: light-dark(#111111, #f2f2f2);
   color-scheme: light dark;
   /* Pages without a scrollbar are as wide as those with one. */
   scrollbar-gutter: stable;
   /* Links to a post stop below the header. */
-  scroll-padding-top: 70px;
+  scroll-padding-top: 58px;
 }
 
 :root:has(> .light) {
@@ -57,7 +57,9 @@
 }
 
 .list {
+  --line: light-dark(#d3d3c8, #333333);
   --page: light-dark(#f6f6ef, #0f0f0f);
+  --raised: light-dark(#f3f3eb, #242424);
 }
 
 /* The list's paler page leaves room for a brighter one. */
@@ -197,7 +199,7 @@ header {
   background: color-mix(in srgb, var(--page) 80%, transparent);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  height: 60px;
+  height: 48px;
   position: sticky;
   top: 0;
   z-index: 2;
@@ -242,9 +244,27 @@ header {
 .round > button {
   border-radius: 99px;
   display: grid;
-  height: 38px;
+  height: 34px;
   place-items: center;
   width: var(--button);
+}
+
+/* Their names are beside the icons where there is room. */
+@media (min-width: 801px) {
+  .pill a {
+    font-size: 14px;
+    font-weight: 600;
+    gap: 7px;
+    grid-auto-flow: column;
+    padding: 0 13px;
+    text-decoration: none;
+    width: auto;
+  }
+
+  .pill svg {
+    height: 18px;
+    width: 18px;
+  }
 }
 
 .pill a:not([aria-current], :hover),
@@ -320,10 +340,21 @@ symbol text {
     --button: clamp(26px, (100vw - 104px) / (4 + var(--icons)), 44px);
   }
 
+  .pill {
+    padding: 2px;
+  }
+
   .pill a,
   .round > a,
   .round > button {
     height: 44px;
+  }
+}
+
+@media (max-width: 800px) {
+  .pill span {
+    clip-path: inset(50%);
+    position: absolute;
   }
 }
 
@@ -342,12 +373,16 @@ symbol text {
 }
 
 .side {
+  --surface: var(--page);
   align-self: start;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border-right: 1px solid var(--line);
   position: sticky;
-  top: 66px;
+  top: 54px;
+}
+
+/* Nothing waits there. */
+.side .zero {
+  display: none;
 }
 
 .side a,
@@ -379,12 +414,13 @@ symbol text {
 
 /* The list scrolls by itself when it is taller than the window, less the header and what is around it. */
 .side nav {
-  --around: 82px;
+  --around: 70px;
+  --above: 0px;
   max-height: calc(100vh - var(--around) - var(--player, 0px));
   max-height: calc(100dvh - var(--around) - var(--player, 0px));
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 8px;
+  padding: var(--above) 8px 0 0;
   scrollbar-width: thin;
 }
 
@@ -411,11 +447,14 @@ symbol text {
 }
 
 .source + h2 {
+  border-top: 1px solid var(--line);
   margin-top: 8px;
+  padding-top: 12px;
 }
 
+/* Solid, as a source's row lies over its list. */
 .side [aria-current] {
-  background: var(--high);
+  background: color-mix(in srgb, var(--text) 8%, var(--surface));
   font-weight: 600;
 }
 
@@ -428,12 +467,12 @@ symbol text {
 .source > a {
   height: var(--row);
   position: sticky;
-  top: -8px;
+  top: calc(-1 * var(--above));
   z-index: 1;
 }
 
 .source > a:not([aria-current]) {
-  background: var(--raised);
+  background: var(--surface);
 }
 
 /* The arrow lies over its source's row, beside the count rather than in the link. */
@@ -443,7 +482,7 @@ symbol text {
   margin: calc(-1 * var(--row)) 40px 0 auto;
   padding: 0;
   position: sticky;
-  top: -8px;
+  top: calc(-1 * var(--above));
   width: var(--row);
   z-index: 1;
 }
@@ -467,9 +506,8 @@ symbol text {
 
 /* A long list scrolls in a box of its own, so that the sources after it stay near. */
 .source details .places {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  border-radius: 5px;
-  margin: 2px 0 6px;
+  border-left: 1px solid var(--line);
+  margin: 2px 0 6px 17px;
   max-height: min(260px, 30vh);
   max-height: min(260px, 30dvh);
   overflow: hidden auto;
@@ -534,10 +572,18 @@ main > h2:first-child {
   gap: 8px;
 }
 
-.choices,
+.choices {
+  background: var(--card);
+}
+
 .field,
 .manage > button {
   background: var(--raised);
+}
+
+.choices,
+.field,
+.manage > button {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
@@ -587,7 +633,12 @@ main > h2:first-child {
   position: relative;
 }
 
-.choices a:hover,
+.choices a:hover {
+  background: var(--raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
 .field button:hover,
 .manage > button:hover,
 .manage > button:has(+ :popover-open) {
@@ -598,10 +649,9 @@ main > h2:first-child {
 
 .choices [aria-current],
 .choices [aria-current]:hover {
-  background: var(--fill);
-  color: #ffffff;
+  box-shadow: inset 0 -2px var(--accent);
+  color: var(--accent);
   font-weight: 600;
-  outline-color: #ffffff;
 }
 
 .choices [aria-current] small {
@@ -620,6 +670,14 @@ main > h2:first-child {
 
 .hn .choices a {
   border-radius: 6px;
+}
+
+.hn .choices [aria-current],
+.hn .choices [aria-current]:hover {
+  background-color: var(--fill);
+  box-shadow: none;
+  color: #ffffff;
+  outline-color: #ffffff;
 }
 
 .hn .choices a:not([aria-current]):hover {
@@ -948,6 +1006,11 @@ main > h2:first-child {
   color: var(--text);
 }
 
+.badge.error {
+  border-color: currentColor;
+  color: var(--error);
+}
+
 .preferences {
   gap: 16px;
   grid-template-columns: minmax(0, 1fr);
@@ -1023,24 +1086,35 @@ main > h2:first-child {
   height: 1.4em;
 }
 
-/* What the day holds, in a line or two. A dot stays with what is before it. */
+/* What the day holds, beside the heading, or below it on a phone. */
 .day {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 400;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+/* Its name stays with the first of them. */
+.due {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.day span:not(.due) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: 5px;
   color: var(--muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  padding: 0 12px 8px;
+  padding: 1px 7px;
 }
 
-.day p {
-  margin: 0;
-}
-
-.day b {
-  color: var(--text);
-}
-
-.day p > :not(:last-child)::after {
-  content: "\a0·";
+.briefing:not([open]) .day {
+  display: none;
 }
 
 .briefing ul {
@@ -1051,6 +1125,21 @@ main > h2:first-child {
 
 .briefing li a {
   outline-offset: -2px;
+}
+
+@media (min-width: 801px) {
+  .briefing ul {
+    columns: 2;
+    column-gap: 8px;
+  }
+
+  .briefing li {
+    break-inside: avoid;
+  }
+
+  .briefing li:only-child {
+    column-span: all;
+  }
 }
 
 .list .briefing li {
@@ -1115,6 +1204,17 @@ main > h2:first-child {
 
 .square .artwork {
   object-fit: cover;
+}
+
+/* With only books, the shape is a cover's. */
+.covers {
+  gap: 18px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+
+.covers .still {
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
 }
 
 .still svg {
@@ -1218,6 +1318,28 @@ main > h2:first-child {
 .about .votes span {
   clip-path: inset(50%);
   position: absolute;
+}
+
+/* A cover is narrow, so the votes and menu are below the words. */
+.covers .about > :is(.title, .meta) {
+  grid-column: 1 / -1;
+}
+
+.covers .about .votes {
+  grid-column: 1;
+  grid-row: 3;
+  margin: 0 0 0 -6px;
+}
+
+.covers .about > .dots {
+  grid-column: 2;
+  grid-row: 3;
+  margin: 0 -4px 0 0;
+}
+
+/* On a page of one source, its icon needn't be on each. */
+.alone .tile .by .mark {
+  display: none;
 }
 
 .dots:hover,
@@ -2193,6 +2315,7 @@ pre {
   .page {
     display: flex;
     flex-direction: column;
+    gap: 8px;
   }
 
   .page > main {
@@ -2200,13 +2323,18 @@ pre {
   }
 
   .side {
-    margin-bottom: 10px;
+    --surface: var(--card);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 5px;
     position: static;
   }
 
   /* The menu's own row stays above the list, to close it. */
   .side nav {
-    --around: 127px;
+    --above: 8px;
+    --around: 115px;
+    padding: var(--above);
   }
 
   .side a,
@@ -2331,6 +2459,17 @@ pre {
     margin: calc((20px - var(--touch)) / 2) -4px calc((20px - var(--touch)) / 2) 0;
   }
 
+  /* Three fit in a row on most phones. */
+  .covers {
+    gap: 16px 10px;
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  }
+
+  .covers .about .votes button,
+  .covers .about > .dots {
+    width: calc(36px / var(--zoom));
+  }
+
   .about .votes svg {
     height: 20px;
     width: 20px;
@@ -2406,9 +2545,14 @@ pre {
   }
 
   .briefing summary {
+    flex-wrap: wrap;
     min-height: calc(43px / var(--zoom));
     padding-bottom: 12px;
     padding-top: 12px;
+  }
+
+  .day {
+    flex-basis: 100%;
   }
 
   .briefing li a {
@@ -2613,7 +2757,7 @@ pre {
   align-items: center;
   background: var(--text);
   border-radius: 5px;
-  bottom: calc(16px + var(--player, 0px));
+  bottom: calc(12px + var(--player, 4px));
   box-shadow: 0 6px 24px #00000055;
   color: var(--page);
   display: flex;
@@ -2641,46 +2785,51 @@ pre {
   text-decoration: underline;
 }
 
-/* The podcast player, over the end of every page while it is open. */
+/* The podcast player, floating over the end of every page while it is open. */
 .player {
-  --side: max(16px, (100% - 1156px) / 2);
+  --edge: 12px;
+  --side: max(var(--edge), (100% - 720px) / 2);
   align-items: center;
   background: var(--card);
-  border-top: 1px solid var(--line);
-  bottom: 0;
-  box-shadow: 0 -4px 16px #00000033;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+  box-shadow: 0 6px 24px #00000040;
   display: grid;
-  gap: 0 16px;
-  grid-template-areas: "controls playing seek ends";
-  grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr) auto;
-  left: 0;
-  padding: 6px var(--side) calc(6px + env(safe-area-inset-bottom));
+  gap: 0 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  height: 46px;
+  left: var(--side);
+  padding: 0 8px;
   position: fixed;
-  right: 0;
+  right: var(--side);
   z-index: 2;
-}
-
-.full .player {
-  --side: 16px;
 }
 
 .player[hidden] {
   display: none;
 }
 
-.controls {
+/* The buttons and title win where the scrubber's target reaches under them. */
+.player > :not(.seek) {
+  position: relative;
+  z-index: 1;
+}
+
+.controls,
+.ends {
+  align-items: center;
   display: flex;
-  grid-area: controls;
-  margin-left: -10px;
 }
 
 .player button {
   border-radius: 99px;
   color: var(--muted);
   display: grid;
-  height: 44px;
+  flex: none;
+  height: 32px;
   place-items: center;
-  width: 44px;
+  width: 32px;
 }
 
 .player button:hover,
@@ -2690,21 +2839,25 @@ pre {
 }
 
 .player button svg {
-  height: 24px;
-  width: 24px;
+  height: 21px;
+  width: 21px;
 }
 
-.player .toggle,
+.player .toggle {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  margin: 0 3px;
+}
+
 .player .toggle:hover {
-  background: var(--fill);
-  color: #ffffff;
-  margin: 0 4px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
 }
 
 .player .toggle svg {
   fill: currentColor;
-  height: 20px;
-  width: 20px;
+  height: 17px;
+  width: 17px;
 }
 
 .toggle[title="Play"] svg + svg,
@@ -2712,15 +2865,9 @@ pre {
   display: none;
 }
 
-.ends {
-  display: flex;
-  grid-area: ends;
-  margin-right: -10px;
-}
-
 /* Up Next, above the player at its end. */
 .player-queue {
-  inset: auto var(--side) calc(var(--player, 58px) + env(safe-area-inset-bottom) + 8px) auto;
+  inset: auto var(--side) calc(var(--player) + 8px) auto;
   margin: 0;
   max-height: min(420px, 60dvh);
   overflow: auto;
@@ -2790,13 +2937,16 @@ pre {
 }
 
 .playing {
-  grid-area: playing;
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
   line-height: 1.3;
+  min-width: 0;
 }
 
 .playing a,
 .playing small {
-  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2806,30 +2956,99 @@ pre {
   font-size: 14px;
   font-weight: 600;
   outline-offset: -2px;
+  padding: 6px 0;
+}
+
+.playing small {
+  flex: none;
+  max-width: 40%;
+}
+
+/* Why it won't play matters more than the title. */
+.failed .playing small {
+  max-width: none;
 }
 
 .seek {
-  align-items: center;
   color: var(--muted);
   display: flex;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  gap: 10px;
-  grid-area: seek;
+  gap: 4px;
+  white-space: nowrap;
 }
 
+.seek input + span::before {
+  content: "/ " / "";
+}
+
+.seek .left {
+  display: none;
+}
+
+/* A line along the player's bottom edge, clear of its corners, in the middle of a taller target. */
 .seek input {
-  accent-color: var(--accent);
+  --thumb: 11px;
+  --track: linear-gradient(
+    to right,
+    var(--accent) calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb))),
+    color-mix(in srgb, var(--text) 18%, var(--card)) 0
+  );
+  appearance: none;
+  background: none;
+  bottom: -8px;
   cursor: pointer;
-  flex: 1;
-  height: 32px;
+  height: 19px;
+  left: 14px;
   margin: 0;
-  min-width: 0;
+  position: absolute;
+  width: calc(100% - 28px);
 }
 
-/* What is at the end of the page, or of the sidebar, stays above the player. */
+.seek input::-webkit-slider-runnable-track {
+  background: var(--track);
+  border-radius: 99px;
+  height: 3px;
+}
+
+.seek input::-moz-range-track {
+  background: var(--track);
+  border-radius: 99px;
+  height: 3px;
+}
+
+.seek input::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--accent);
+  border: 0;
+  border-radius: 99px;
+  height: var(--thumb);
+  margin-top: calc((3px - var(--thumb)) / 2);
+  width: var(--thumb);
+}
+
+.seek input::-moz-range-thumb {
+  background: var(--accent);
+  border: 0;
+  border-radius: 99px;
+  height: var(--thumb);
+  width: var(--thumb);
+}
+
+/* With a mouse the thumb waits for it. */
+@media (hover: hover) and (pointer: fine) {
+  .player:not(:hover) .seek input:not(:focus-visible)::-webkit-slider-thumb {
+    opacity: 0;
+  }
+
+  .player:not(:hover) .seek input:not(:focus-visible)::-moz-range-thumb {
+    opacity: 0;
+  }
+}
+
+/* What is at the end of the page, or of the sidebar, stays above the player and the gap below it. */
 :root:has(.player:not([hidden])) {
-  --player: 58px;
+  --player: calc(58px + env(safe-area-inset-bottom));
   scroll-padding-bottom: var(--player);
 }
 
@@ -2837,22 +3056,98 @@ body:has(.player:not([hidden])) {
   padding-bottom: calc(24px + var(--player));
 }
 
+@media (pointer: coarse) {
+  .player button {
+    height: 40px;
+    width: 40px;
+  }
+}
+
 @media (max-width: 800px) {
   :root:has(.player:not([hidden])) {
-    --player: 92px;
+    --player: calc(62px + env(safe-area-inset-bottom));
   }
 
+  /* The time left is before the show, below the title. */
   .player {
-    --side: 12px;
-    gap: 0 10px;
-    grid-template-areas:
-      "controls playing ends"
-      "seek seek seek";
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    --edge: 8px;
+    gap: 0 6px;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: center;
+    height: 54px;
+    padding: 0 6px;
   }
 
-  .full .player {
-    --side: 12px;
+  .player > :is(.controls, .ends) {
+    grid-row: 1 / 3;
+  }
+
+  .player > .ends {
+    grid-column: 4;
+  }
+
+  .player button {
+    height: 44px;
+    width: 38px;
+  }
+
+  /* The disc is smaller than what can be pressed. */
+  .player .toggle,
+  .player .toggle:hover {
+    background: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--accent) 14%, transparent) 17px,
+      transparent 17.5px
+    );
+    margin: 0;
+  }
+
+  .player > .playing {
+    display: contents;
+  }
+
+  .playing a {
+    align-self: end;
+    grid-column: 2 / 4;
+    grid-row: 1;
+    padding: 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  .playing small {
+    grid-column: 3;
+    grid-row: 2;
+    max-width: none;
+  }
+
+  .seek {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .seek :is(output, span) {
+    display: none;
+  }
+
+  .seek .left {
+    display: inline;
+  }
+
+  .failed .playing small {
+    font-size: 11px;
+    grid-column: 2 / 4;
+    letter-spacing: -0.02em;
+  }
+
+  .failed .seek .left {
+    display: none;
+  }
+
+  .seek input {
+    bottom: -11px;
+    height: 25px;
   }
 
   .player-queue {

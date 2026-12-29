@@ -63,7 +63,7 @@ func TestBriefingHasTheDay(t *testing.T) {
 	// What is there is text, and a broken summary only leaves itself out.
 	kept, _ := json.Marshal(integration.DaySummary{At: time.Now(), Events: []string{"<i>Party</i>"}})
 	l.Do(`UPDATE settings SET value = ? WHERE name = 'homeassistant-day'`, string(kept))
-	expect("/", "<p><span>&lt;i&gt;Party&lt;/i&gt;</span> </p>")
+	expect("/", `<span class="day"><span>&lt;i&gt;Party&lt;/i&gt;</span> </span>`)
 	l.Do(`UPDATE settings SET value = 'broken' WHERE name = 'homeassistant-day'`)
 	if expect("/", "A tale."); strings.Contains(daily(l.Page("/")), `class="day"`) {
 		t.Error("a broken day is shown")
@@ -164,7 +164,7 @@ func TestHomeAssistantTokenIsNeverShown(t *testing.T) {
 	h.Broken = []string{"weather.home"}
 	l.App.HomeAssistant.Note(0, l.App.HomeAssistant.Update(t.Context()))
 	_, cards := serviceCards(l.Page("/settings"))
-	if card := cards["Home Assistant"]; !strings.Contains(card, ">Connected<") || !strings.Contains(card, "weather.home answered 502 Bad Gateway") || !strings.Contains(card, "Sync Now") {
+	if card := cards["Home Assistant"]; !strings.Contains(card, ">Not Updating<") || !strings.Contains(card, "weather.home answered 502 Bad Gateway") || !strings.Contains(card, "Sync Now") {
 		t.Errorf("got %s", card)
 	}
 	shown := use(t, l, "get_briefing", `{}`, false)
