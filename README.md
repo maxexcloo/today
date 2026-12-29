@@ -148,6 +148,7 @@ something that signs people in**: the app has no sign-in of its own.
 | `HOME_ASSISTANT_URL`                       | Optional: [Home Assistant](https://www.home-assistant.io), for your day in the Daily Briefing                 |
 | `HOME_ASSISTANT_TOKEN`                     | A long-lived access token there, needed with `HOME_ASSISTANT_URL`                                             |
 | `KARAKEEP_URL`, `KARAKEEP_API_KEY`         | Optional: [Karakeep](https://karakeep.app) 0.31 or later, for bookmarks                                       |
+| `KARAKEEP_TABS_API_KEY`                    | Optional: a second account's key there, to mark what is open in synced tabs as read                           |
 | `MINIFLUX_URL`, `MINIFLUX_API_KEY`         | Optional: [Miniflux](https://miniflux.app), for YouTube and other feeds                                       |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                                                                     |
 | `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries                                                 |
@@ -191,6 +192,13 @@ last day that you haven't touched, will probably like and weren't told of, and k
 
 An API key with limited scopes needs to read and write both bookmarks and lists. Changes made in
 Karakeep, including deleted bookmarks, show up within five minutes.
+
+If you sync your browser's tabs to a second account on the same server, set `KARAKEEP_TABS_API_KEY` to a key of that
+account's, which only needs to read bookmarks. Every five minutes, anything here whose link or comments page is in
+that account is marked as read, as opening it here does, so it counts towards For You and reaches Miniflux. So are
+stories that arrive after their tab. Each bookmark counts once for a story, so one marked as unread afterwards stays
+so, and closing a tab changes nothing. Today only ever reads that account, and never shows, saves or likes its links.
+Settings has when it was last read, under Karakeep.
 
 ### BookOrbit
 

@@ -74,6 +74,9 @@ var ErrRefused = errors.New("refused")
 // ErrFull is a refusal because the list holds all it can.
 var ErrFull = fmt.Errorf("%w as it is full", ErrRefused)
 
+// Extra is an integration that also syncs something apart, whose statuses Settings shows under its own.
+type Extra interface{ Extras() []Status }
+
 // Discusser is an integration with comments on its items.
 type Discusser interface {
 	Thread(ctx context.Context, i store.Item) (Thread, error)

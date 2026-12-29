@@ -87,7 +87,7 @@ func TestSettingsListsEveryIntegration(t *testing.T) {
 func TestSettingsShowsNoSecrets(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Config.Google = config.Google{ID: "hidden-id", Secret: "hidden-secret"}
-	l.Config.Karakeep.Key, l.Config.Miniflux = "hidden-karakeep", config.Service{URL: "http://127.0.0.1:1", Key: "hidden-miniflux"}
+	l.Config.Karakeep.Key, l.Config.KarakeepTabs, l.Config.Miniflux = "hidden-karakeep", config.Service{URL: "http://127.0.0.1:1", Key: "hidden-tabs"}, config.Service{URL: "http://127.0.0.1:1", Key: "hidden-miniflux"}
 	l.SetModel("http://127.0.0.1:1")
 	l.Config.OpenAI.Key = "hidden-ai"
 	l.Build()

@@ -20,10 +20,20 @@ type Karakeep struct {
 	Named     map[string]string   // The titles of bookmarks, by ID. Others have their ID.
 	Refuses   string              // A list that takes no more and can't be deleted.
 	Titles    []string            // Those sent with new bookmarks.
+
+	Asked   []string  // The method and path of each request to Tabs.
+	Partial bool      // Whether its second page of bookmarks fails.
+	Tabs    *Karakeep // The reader's second account there, whose key is "tabs", or nil.
 }
 
 // ServeHTTP answers as Karakeep does.
 func (k *Karakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if k.Tabs != nil && r.Header.Get("Authorization") == "Bearer tabs" {
+		k.Tabs.Asked = append(k.Tabs.Asked, r.Method+" "+r.URL.Path)
+		r.Header.Set("Authorization", "Bearer key")
+		k.Tabs.ServeHTTP(w, r)
+		return
+	}
 	id := strings.TrimPrefix(r.URL.Path, "/api/v1/bookmarks/")
 	list, inList := strings.CutPrefix(r.URL.Path, "/api/v1/lists")
 	switch {
@@ -39,14 +49,19 @@ func (k *Karakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarkId": held})
+	case r.FormValue("cursor") != "":
+		w.WriteHeader(http.StatusBadGateway)
 	case r.URL.Path == "/api/v1/bookmarks" && r.Method == http.MethodGet:
-		bookmarks := []any{}
+		bookmarks, next := []any{}, any(nil)
+		if k.Partial {
+			next = "more"
+		}
 		if !k.Empty {
 			for id, link := range k.Bookmarks {
 				bookmarks = append(bookmarks, map[string]any{"id": id, "title": cmp.Or(k.Named[id], id), "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": link}})
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
+		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": next})
 	case r.Method == http.MethodGet && k.Bookmarks[id] != "":
 		json.NewEncoder(w).Encode(map[string]any{"id": id, "content": map[string]string{"type": "link", "url": k.Bookmarks[id]}})
 	case inList:
