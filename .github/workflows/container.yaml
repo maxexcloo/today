@@ -11,22 +11,21 @@ permissions:
   contents: read
 
 concurrency:
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   group: container-${{ github.ref }}
 
 env:
-  # Checks and the image build share compiled packages only with matching build settings.
+  # Every job builds the app with the same settings.
   CGO_ENABLED: 0
   GOFLAGS: -trimpath
-  IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
   check:
-    if: github.ref != 'refs/heads/main'
     name: Check
     runs-on: ubuntu-latest
-    steps: &steps
-      - name: Checkout
+    steps:
+      - &checkout
+        name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -44,10 +43,33 @@ jobs:
             ~/go/pkg/mod
       - name: Run Checks
         run: mise run check
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - &go
+        name: Set Up Go
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          base-tools: false
+          project-tools: true
+          tools: go
+      # Its own key, so that this smaller cache never takes the place of the one with the tests.
+      - &go-cache
+        name: Cache Go Modules & Builds
+        uses: actions/cache@v6
+        with:
+          key: go-image-${{ runner.os }}-${{ hashFiles('.mise.toml', 'go.mod', 'go.sum') }}
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+      - &build
+        name: Build App
+        run: mise exec -- go build -buildvcs=false -ldflags="-s -w" -o today .
       - name: Build Image
-        run: |
-          mise exec -- go build -buildvcs=false -ldflags="-s -w" -o today .
-          docker build --tag today .
+        run: docker build --tag today .
       - name: Smoke-Test Image
         run: |
           docker run --cap-drop=ALL --detach --name smoke --publish 8080:8080 --read-only \
@@ -64,46 +86,26 @@ jobs:
             sleep 1
           done
           exit 1
-      - if: github.ref == 'refs/heads/main'
-        name: Set Version
-        id: version
-        run: echo "version=$(date -u +%Y.%-m.%-d)-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
-      - if: steps.version.outputs.version
-        name: Extract Metadata
-        id: metadata
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.IMAGE_NAME }}
-          tags: |
-            type=raw,value=${{ steps.version.outputs.version }}
-            type=raw,value=latest
-      - if: steps.version.outputs.version
-        name: Log In to GHCR
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - if: steps.version.outputs.version
-        name: Set Up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-      - if: steps.version.outputs.version
-        name: Push Image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          labels: ${{ steps.metadata.outputs.labels }}
-          provenance: mode=max
-          push: true
-          sbom: true
-          tags: ${{ steps.metadata.outputs.tags }}
 
-  # The same steps, so that main publishes from one runner and only it can write packages.
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Publish
+    needs: [check, image]
     permissions:
       contents: read
       packages: write
     runs-on: ubuntu-latest
-    steps: *steps
+    steps:
+      - *checkout
+      - *go
+      - *go-cache
+      # The Dockerfile copies in the built app.
+      - *build
+      - id: publish
+        name: Publish Image
+        uses: maxexcloo/dotfiles/.github/actions/publish-image@main
+      - name: Deploy Through Kubelab
+        uses: maxexcloo/dotfiles/.github/actions/deploy-kubelab@main
+        with:
+          token: ${{ secrets.KUBELAB_TOKEN }}
+          version: ${{ steps.publish.outputs.version }}
