@@ -17,10 +17,10 @@ importing it. `internal/apptest` runs the whole app against made-up services for
 
 - Live databases open as they are: never alter a table or rename a stored value, such as a service's ID.
 - An error never holds a key, a token or a service's answer that quotes one.
-
 - This repository is public: keep subscriptions, ratings, private addresses and captured pages out
   of it. Files in `testdata/` are made up.
-- The app has no sign-in of its own and must stay behind one.
+- The app has no sign-in of its own: keep public access behind an external sign-in and internal access
+  limited to the private network and authorised services.
 - Pass every comment or post body through `clean` before it reaches a page.
 - Fetching an item again must never change what the reader did with it, except to take in what they did
   in a connected service since it was last asked. A press here still to be sent wins, and an error or
