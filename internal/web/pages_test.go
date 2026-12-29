@@ -340,7 +340,7 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 		"queue":   {"/queue"},
 		"podcast": {"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed", "/saved/podcast"},
 		"stremio": {"/tv", "/queue/stremio"},
-		"saved":   {"/feeds", "/saved", "/saved/feed", "/saved/karakeep", karakeepList, "/search?q=story"},
+		"saved":   {"/feeds", "/saved", "/saved/feed", "/saved/karakeep", "/saved/unsorted", karakeepList, "/search?q=story"},
 	}
 	for group, pages := range groups {
 		for _, chosen := range []string{"cards", "list", "thumbnails"} {

@@ -219,7 +219,7 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 		{nested, "", "", "Saved", "mine / nested"},
 		{nested + "/rename", "", "", "Saved", ""},
 	} {
-		want := []string{"/saved" + test.sort + " All 3", "/saved/karakeep" + test.sort + " Karakeep 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
+		want := []string{"/saved" + test.sort + " All 3", "/saved/karakeep" + test.sort + " Karakeep 3", "/saved/unsorted" + test.sort + " Unsorted 1", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
 		page := l.Page(test.path + test.sort)
 		side := apptest.Sidebar.FindString(page)
 		var got []string

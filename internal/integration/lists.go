@@ -65,6 +65,11 @@ func (l *ListSync) readLists(ctx context.Context) error {
 	if len(remote) == 0 && slices.ContainsFunc(local, func(h store.List) bool { return h.Remote != "" }) {
 		return fmt.Errorf("kept the lists here, as %s gave none", l.Service)
 	}
+	if l.Service == Karakeep {
+		if err := l.Store.ReadingLists(ctx); err != nil {
+			return err
+		}
+	}
 	for _, r := range remote {
 		n := slices.IndexFunc(local, func(h store.List) bool { return h.Remote == r.Remote })
 		if n < 0 { // Made there, perhaps from here by a request whose answer was lost.
@@ -97,7 +102,10 @@ func (l *ListSync) readLists(ctx context.Context) error {
 	if err := l.Store.PruneLists(ctx); err != nil {
 		return err
 	}
-	return l.readEntries(ctx, remote)
+	if err := l.readEntries(ctx, remote); err != nil || l.Service != Karakeep {
+		return err
+	}
+	return l.Store.ListsRead(ctx)
 }
 
 // create makes a list there that was made here.

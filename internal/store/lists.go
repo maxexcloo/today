@@ -142,6 +142,7 @@ func (s *Store) Forget(ctx context.Context, l List) (bool, error) {
 			`UPDATE nested SET parent = '' WHERE parent != '' AND parent = (SELECT remote_id FROM lists WHERE id = ?1)`,
 			`DELETE FROM changes WHERE list_id = ?1`,
 			`DELETE FROM entries WHERE list_id = ?1`,
+			`DELETE FROM filed WHERE list_id = ?1`,
 			`DELETE FROM moves WHERE ?1 IN (list_id, to_id)`,
 			`DELETE FROM nested WHERE list_id = ?1`,
 			`DELETE FROM refusals WHERE list_id = ?1`,
@@ -155,6 +156,15 @@ func (s *Store) Forget(ctx context.Context, l List) (bool, error) {
 	})
 	return forgotten, err
 }
+
+// ReadingLists keeps what Karakeep's lists hold before they are read again. What moved from one to another there would
+// otherwise be in neither until both are read, which can take a while when one fails.
+func (s *Store) ReadingLists(ctx context.Context) error {
+	return s.exec(ctx, `INSERT OR IGNORE INTO filed SELECT list_id, url FROM `+held+` JOIN lists ON lists.id = list_id WHERE service = 'karakeep' AND editable = 1`)
+}
+
+// ListsRead forgets that, as every list was read.
+func (s *Store) ListsRead(ctx context.Context) error { return s.exec(ctx, `DELETE FROM filed`) }
 
 // Fill replaces a list's entries with those just read, and likes the items in a Karakeep list or a YouTube
 // playlist.
@@ -244,6 +254,9 @@ func want(exec execute, l List, url string, item int64, wanted bool) error {
 		if err == nil {
 			_, err = exec(`INSERT OR IGNORE INTO changes (list_id, url, item_id, wanted)
 				SELECT DISTINCT list_id, url, 0, 0 FROM entries WHERE list_id = ? AND url = ?`, l.ID, url)
+		}
+		if err == nil {
+			_, err = exec(`DELETE FROM filed WHERE list_id = ? AND url = ?`, l.ID, url)
 		}
 	}
 	if err == nil {

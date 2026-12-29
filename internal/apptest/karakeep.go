@@ -20,6 +20,7 @@ type Karakeep struct {
 	Named     map[string]string   // The titles of bookmarks, by ID. Others have their ID.
 	Refuses   string              // A list that takes no more and can't be deleted.
 	Titles    []string            // Those sent with new bookmarks.
+	Unread    string              // A list whose bookmarks it fails to give.
 
 	Asked   []string  // The method and path of each request to Tabs.
 	Partial bool      // Whether its second page of bookmarks fails.
@@ -140,6 +141,8 @@ func (k *Karakeep) serveList(w http.ResponseWriter, r *http.Request, path []stri
 		delete(k.Lists, path[1])
 		k.Deleted = append(k.Deleted, path[1])
 		w.WriteHeader(http.StatusNoContent)
+	case len(path) == 3 && path[1] == k.Unread:
+		w.WriteHeader(http.StatusBadGateway)
 	case len(path) == 3:
 		var bookmarks []any
 		for _, id := range k.Lists[path[1]] {

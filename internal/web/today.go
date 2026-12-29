@@ -314,7 +314,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		"Briefing": briefing,
 		"Connect":  connect,
 		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
-		"Creates":  (v.Kept == "" || v.Kept == "karakeep") && s.edits(r.Context(), service),
+		"Creates":  (v.Kept == "" || v.Kept == "karakeep" || v.Kept == "unsorted") && s.edits(r.Context(), service),
 		"Groups":   groups,
 		"List":     v.List,
 		"Look":     look,
@@ -427,6 +427,8 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Kept == "podcast":
 		return empty{Title: "No Starred Episodes", Line: "Press Star on an episode to keep it here and in Pocket Casts."}
+	case v.Kept == "unsorted":
+		return empty{Title: "Nothing Unsorted", Line: "Links in Karakeep that are in none of your lists show here."}
 	case v.Kept != "" && v.Kept != "karakeep":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on a story in " + savedLabel(v.Kept) + " to keep it here and in Karakeep."}
 	case v.Source == "saved":

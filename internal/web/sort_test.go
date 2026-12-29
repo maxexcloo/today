@@ -97,6 +97,7 @@ func TestEveryPageHasItsBar(t *testing.T) {
 		mine:                   {"sort: Newest, Oldest, Title"},
 		"/saved":               {"sort: Newest, Oldest, Title"},
 		"/saved/karakeep":      {"sort: Newest, Oldest, Title"},
+		"/saved/unsorted":      {"sort: Newest, Oldest, Title"},
 		"/search?q=word":       {"sort: Best Match, Newest, Oldest", "filter: All, All of Hacker News"},
 		"/search?q=a&in=saved": {"sort: Best Match, Newest, Oldest", "filter: All, Saved, All of Hacker News"},
 	} {

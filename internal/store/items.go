@@ -63,6 +63,7 @@ type Item struct {
 	Resume        string // Where a show goes on from in Stremio, or "".
 	Unliked       bool   // Whether the reader took back a like or dislike, so that only a press likes it again.
 	Karakeep      bool   // Whether its link is in Karakeep or on its way there, which only Saved says.
+	Unsorted      bool   // Whether it is there in none of the lists the reader fills, which only Saved says.
 	Watched       bool   // Whether an episode, show or film was watched in Stremio.
 }
 

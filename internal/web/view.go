@@ -67,6 +67,8 @@ func (v view) keeps(i store.Item) bool {
 		return i.Karakeep
 	case "podcast": // A bookmark of an episode isn't a star.
 		return i.Source == "podcast"
+	case "unsorted":
+		return i.Unsorted
 	}
 	return story{i}.Kind() == v.Kept
 }
