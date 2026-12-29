@@ -23,6 +23,7 @@ type card struct {
 	Lists  bool     // Whether it has a menu of lists, which has them once it is opened.
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
+	Here   bool     // Whether the list shown holds it itself, not only one nested in it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
 	Kept   bool     // Whether its link is saved here or in Karakeep, or an episode is starred.
 	Moves  []choice // The lists it can move to.

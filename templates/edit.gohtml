@@ -20,7 +20,7 @@
 {{/* Turning it on shows a box on each card and the bar below, by the styles alone, so that it works without scripts. */}}
 {{define "select"}}{{if .}}<label class="select"><input type="checkbox" id="selecting" form="edit" autocomplete="off" />Select</label>{{end}}{{end}}
 
-{{define "pick"}}{{if .Known}}<input type="checkbox" class="pick" name="item" value="{{.Name}}" form="edit" autocomplete="off" aria-label="Select {{.Headline}}" />{{end}}{{end}}
+{{define "pick"}}{{if .Known}}<input type="checkbox" class="pick" name="item" value="{{.Name}}" form="edit" autocomplete="off" aria-label="Select {{.Headline}}"{{if .Here}} data-here{{end}} />{{end}}{{end}}
 
 {{/* The bar for what is selected. The script offers only what they can all do. The first button, which Enter on a box presses, does nothing. */}}
 {{define "deeds"}}
@@ -35,6 +35,7 @@
     {{if .Files}}<button type="button" popovertarget="edit-files">{{template "icon" "folder"}}Add to List</button>{{end}}
     {{if .Picks}}<button type="button" popovertarget="edit-picks">{{template "icon" "queue"}}Add to Playlist</button>{{end}}
     {{if .Moves}}<button type="button" popovertarget="edit-moves">{{template "icon" "move"}}Move</button>{{end}}
+    {{with .Out}}<button name="remove" value="{{.ID}}" data-from="{{.Name}}" data-note="{{$.Removal .Service}}">{{template "icon" "minus"}}Remove From This {{if eq .Service "karakeep"}}List{{else}}Playlist{{end}}</button>{{end}}
     <button name="do" value="unqueue" data-from="Queue" data-note="{{.Removal "Queue"}}">{{template "icon" "minus"}}Remove From Queue</button>
     <button name="do" value="unsave" data-from="Saved" data-note="{{.Removal "Saved"}}">{{template "icon" "bin"}}Remove From Saved</button>
   </div>
