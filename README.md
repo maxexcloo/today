@@ -15,7 +15,7 @@ person to host themselves.
 - **No Reloading:** links, filters, search, the View menu and Settings change the page in place, so an episode plays on.
   They are ordinary links and forms, and work as those without JavaScript.
 - **Sort & Filter:** every page of items has its choices in one row at the top, and phones have them behind a button that says
-  what is chosen. All but Stremio's own page and its groups by date have some, even with nothing on them:
+  what is chosen. All have some, even with nothing on them, but Stremio's own page and its other groups:
   - Hacker News: Newest or Most Points, and its tops. Reddit: Balanced, Most Points or Newest, its tops and longer periods.
   - Feeds, YouTube and Pocket Casts: Newest or Balanced, and with all but Feeds Shortest. A channel or show has no Balanced.
   - BookOrbit: Newest, Oldest or Title. Stremio's Shows and Films: Last Watched or Title, and Unwatched or Watched.
