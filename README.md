@@ -87,7 +87,7 @@ person to host themselves.
   source does: Hacker News has its rows, Reddit its cards and Pocket Casts, with your starred episodes, its list. Karakeep has every
   bookmark there, with your lists under it, which fold away except on a list's page. A
   Hacker News or Reddit thread bookmarked in Karakeep is under its source too, and any other link that came from none of them is only in
-  All and Karakeep.
+  All and Karakeep. Those have the title Karakeep has, even once you change it there.
 - **Add to List:** on each story in Saved, puts it in your Karakeep lists or takes it out of them.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of

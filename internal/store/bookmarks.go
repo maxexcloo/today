@@ -175,7 +175,7 @@ func (s *Store) HasBookmarks(ctx context.Context) (bool, error) {
 }
 
 // SetKept replaces the links in Karakeep with those just read, given the IDs of every bookmark there, and likes
-// the items they are.
+// the items they are. A saved link, which no feed or source names, takes its title there.
 func (s *Store) SetKept(ctx context.Context, entries []Entry, ids []string) error {
 	encoded, err := array(ids)
 	if err != nil {
@@ -194,6 +194,12 @@ func (s *Store) SetKept(ctx context.Context, entries []Entry, ids []string) erro
 				e.Key, e.URL, e.Title, e.Section, e.At.Unix()); err != nil {
 				return err
 			}
+		}
+		// Karakeep gives the address of one without a title.
+		if _, err := exec(`UPDATE items SET title = named.title
+			FROM (SELECT url, title, MAX(at) FROM kept WHERE title != '' AND RTRIM(title, '/') != RTRIM(url, '/') GROUP BY url) named
+			WHERE source = 'link' AND items.url = named.url AND items.title != named.title`); err != nil {
+			return err
 		}
 		_, err := exec(likeSaved)
 		return err

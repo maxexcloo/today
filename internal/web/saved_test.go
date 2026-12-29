@@ -188,3 +188,33 @@ func TestAddToListOnSaved(t *testing.T) {
 		t.Errorf("Karakeep has %v", l.Karakeep.Lists)
 	}
 }
+
+func TestSavedLinksTakeTheirTitlesFromKarakeep(t *testing.T) {
+	l := withSaved(t)
+	const link = "https://example.com/link"
+	// Pressing a button on one stores it with the title it has then.
+	l.Presses("/item/0/rating", url.Values{"source": {"feed"}, "url": {link}, "value": {"1"}})
+	stored := l.Count(`SELECT id FROM items WHERE source = 'link'`)
+	expect := func(want string) {
+		t.Helper()
+		if i := l.Item(int64(stored)); i.Title != want || i.URL != link || i.Rating != 1 {
+			t.Errorf("got %+v, want %q", i, want)
+		}
+	}
+	expect("link")
+	l.Karakeep.Named = map[string]string{"link": "Its New Title", "away": "A Renamed Post", "story": "Not Its Title", "post": "Not Its Title", "entry": "Not Its Title"}
+	l.SyncAll(false)
+	expect("Its New Title")
+	page := l.Page("/saved")
+	for _, want := range []string{">Its New Title<", ">A Renamed Post<", ">A story<", ">A post<", ">An entry<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s", want)
+		}
+	}
+	if strings.Contains(page, "Not Its Title") {
+		t.Error("an item lost its source's title")
+	}
+	l.Karakeep.Named["link"] = link // As Karakeep gives one it found no title for.
+	l.SyncAll(false)
+	expect("Its New Title")
+}

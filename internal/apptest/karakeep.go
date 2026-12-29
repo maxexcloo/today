@@ -1,6 +1,7 @@
 package apptest
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -16,6 +17,7 @@ type Karakeep struct {
 	Deleted   []string            // Lists, whose IDs aren't used again.
 	Empty     bool                // Whether it gives no bookmarks by mistake.
 	Lists     map[string][]string // The bookmarks in each.
+	Named     map[string]string   // The titles of bookmarks, by ID. Others have their ID.
 	Refuses   string              // A list that takes no more and can't be deleted.
 	Titles    []string            // Those sent with new bookmarks.
 }
@@ -41,7 +43,7 @@ func (k *Karakeep) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		bookmarks := []any{}
 		if !k.Empty {
 			for id, link := range k.Bookmarks {
-				bookmarks = append(bookmarks, map[string]any{"id": id, "title": id, "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": link}})
+				bookmarks = append(bookmarks, map[string]any{"id": id, "title": cmp.Or(k.Named[id], id), "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": link}})
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
@@ -126,7 +128,7 @@ func (k *Karakeep) serveList(w http.ResponseWriter, r *http.Request, path []stri
 	case len(path) == 3:
 		var bookmarks []any
 		for _, id := range k.Lists[path[1]] {
-			bookmarks = append(bookmarks, map[string]any{"id": id, "title": id, "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": k.Bookmarks[id]}})
+			bookmarks = append(bookmarks, map[string]any{"id": id, "title": cmp.Or(k.Named[id], id), "createdAt": time.Now(), "content": map[string]string{"type": "link", "url": k.Bookmarks[id]}})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"bookmarks": bookmarks, "nextCursor": nil})
 	case r.Method == http.MethodPut && path[1] != k.Refuses && path[1] != "smart" && path[1] != "shared":
