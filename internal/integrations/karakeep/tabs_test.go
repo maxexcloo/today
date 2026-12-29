@@ -197,7 +197,7 @@ func TestTabsShowNowhere(t *testing.T) {
 	if i := l.Item(1); i.Bookmarked != 0 || i.Listed {
 		t.Errorf("got %+v", i)
 	}
-	for _, path := range []string{"/", "/saved", "/saved?source=karakeep", "/search?q=private-tab", "/search?q=private-tab&in=saved", "/api/saved"} {
+	for _, path := range []string{"/", "/hn", "/saved", "/saved?source=karakeep", "/search?q=private-tab", "/search?q=private-tab&in=saved", "/api/saved"} {
 		if page := l.Page(path); l.Code(path) != http.StatusOK || strings.Contains(page, "example.com/private-tab") {
 			t.Errorf("%s shows a tab", path)
 		}

@@ -3,7 +3,17 @@
 A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts, BookOrbit, Stremio and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and BookOrbit, Pocket Casts, Stremio and YouTube are under Media, so videos,
+- **Daily Briefing:** the home page has your day in one place, and leaves out whatever there is none of:
+  - The date, then with Home Assistant today's weather, events and due reminders.
+  - Highlights, with an AI model: a few sentences on the new stories you will probably like most, from every news source but no
+    videos or podcasts, each linked to its story.
+  - Continue Reading, Continue Listening and Continue Watching, with the books, episodes, shows and films in progress, then the
+    newest of the rest of Queue. Each heading leads to all of them.
+
+  Hide Read leaves out the highlights you opened, and what you read in Queue. Hacker News is at `/hn`, where the old addresses
+  of its filters at `/` still lead.
+
+- **News & Media:** the Daily Briefing, Feeds, Hacker News and Reddit are under News, and BookOrbit, Pocket Casts, Stremio and YouTube are under Media, so videos,
   episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
@@ -140,9 +150,6 @@ person to host themselves.
   queue and add to lists or playlists. It judges each story, video and episode by itself, as you may like only some of a
   creator's. Whatever the order but Shortest, stories you probably won't like sort below the rest of their day or longer period;
   nothing is hidden, and nothing moves at once because you read or press something.
-- **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
-  stories you will probably like most, from every news source but no videos or podcasts, each linked to its
-  story. With Home Assistant, today's weather, events and due reminders come first, with or without an AI model. It folds away.
 - **Summaries:** opening a thread with ten or more comments adds a summary above them.
 - **No Shorts:** YouTube Shorts are left out of your feeds.
 

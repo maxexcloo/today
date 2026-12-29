@@ -441,7 +441,7 @@ func TestRankingStopsWhenItIsOff(t *testing.T) {
 		if err := l.App.AI.UpdateScores(t.Context()); err != nil || (len(m.asked) > 0) != on {
 			t.Errorf("on %v: got %v after %d requests", on, err, len(m.asked))
 		}
-		if offered := strings.Contains(l.Page("/"), ">For You<"); offered != on {
+		if offered := strings.Contains(l.Page("/hn"), ">For You<"); offered != on {
 			t.Errorf("on %v: For You is offered %v", on, offered)
 		}
 	}

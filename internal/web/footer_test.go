@@ -72,12 +72,12 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 			t.Errorf("%s has %q, want %q", path, got, want)
 		}
 	}
-	expect("/", "Hacker News, Ranking") // Without a briefing.
 	l.Home(false)
 	for path, want := range map[string]string{
-		"/":                            "Briefing, Hacker News, Home Assistant, Ranking",
+		"/":                            "BookOrbit, Briefing, Home Assistant, Pocket Casts, Stremio, YouTube",
+		"/hn":                          "Hacker News, Ranking",
 		"/front?day=2026-01-31":        "Hacker News, Ranking",
-		"/reddit":                      "Briefing, Home Assistant, Ranking, Reddit",
+		"/reddit":                      "Ranking, Reddit",
 		"/r/one":                       "Ranking, Reddit",
 		"/feeds":                       "Feeds, Ranking",
 		"/youtube":                     "Ranking, YouTube",
@@ -114,6 +114,7 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 	}
 
 	change(t, l, func(p *store.Preferences) { p.Briefing, p.Ranking = false, false })
-	expect("/", "Hacker News, Home Assistant")
-	expect("/reddit", "Home Assistant, Reddit")
+	expect("/", "BookOrbit, Home Assistant, Pocket Casts, Stremio, YouTube")
+	expect("/hn", "Hacker News")
+	expect("/reddit", "Reddit")
 }

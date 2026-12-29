@@ -27,7 +27,7 @@ func TestTiersStayWhateverIsChosen(t *testing.T) {
 	}
 	l.Do(`UPDATE items SET read = 1 WHERE external_id IN ('1', '2')`)
 	row := regexp.MustCompile(`href="/item\?id=(\d+)"[^>]*><span class="numbers ([^"]*)"`)
-	for path, want := range map[string]int{"/": 60, "/?sort=top": 60, "/?top=10": 10, "/?top=half": 30, "/?top=homepage": 4, "/?unread=1": 58} {
+	for path, want := range map[string]int{"/hn": 60, "/hn?sort=top": 60, "/hn?top=10": 10, "/hn?top=half": 30, "/hn?top=homepage": 4, "/hn?unread=1": 58} {
 		rows := row.FindAllStringSubmatch(l.Page(path), -1)
 		if len(rows) != want {
 			t.Errorf("%s has %d stories, want %d", path, len(rows), want)

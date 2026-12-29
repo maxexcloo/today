@@ -60,7 +60,7 @@
 <form class="preferences" method="post" action="/settings/preferences">
   <input type="hidden" name="id" value="ai" />
   <label class="check"><input type="checkbox" name="ranking" value="1" {{if .Ranking}}checked{{end}} /><span><b>AI Ranking</b><small>Scores new stories by what you like, and offers For You.</small></span></label>
-  <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Heads Hacker News and Reddit with a few of the day's best. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
+  <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Opens the home page with a few of the day's best stories. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
   <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
   <div class="buttons"><button class="on">Save Preferences</button></div>
 </form>

@@ -96,7 +96,9 @@ function note() {
 // holding is the address of the page with a story, which the server finds even if it has moved to another by then.
 function holding(story) {
   const address = new URL(pageOf(story) ?? location.href);
-  if (story.id && address.pathname !== "/search") address.searchParams.set("at", story.id);
+  const { pathname, searchParams } = address;
+  // The Daily Briefing and a search have no page for each story.
+  if (story.id && pathname !== "/" && pathname !== "/search") searchParams.set("at", story.id);
   return address;
 }
 

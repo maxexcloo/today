@@ -20,7 +20,7 @@
   {{$section := ""}}{{if eq (len .Places) 1}}{{$section = (index .Places 0).Label}}{{end}}
   {{$unread := false}}{{with .View}}{{$unread = .Unread}}{{end}}
   <nav class="pill" aria-label="Pages">
-    <a href="/{{if $unread}}?unread=1{{end}}" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}<span>News</span></a>
+    <a href="/{{if $unread}}?hide=read{{end}}" aria-label="News" title="News" {{if eq $section "News"}}aria-current="page"{{end}}>{{template "icon" "news"}}<span>News</span></a>
     <a href="/youtube{{if $unread}}?unread=1{{end}}" aria-label="Media" title="Media" {{if eq $section "Media"}}aria-current="page"{{end}}>{{template "icon" "media"}}<span>Media</span></a>
     {{if karakeep}}<a href="/saved{{if $unread}}?unread=1{{end}}" aria-label="Saved" title="Saved" {{if .Saved}}aria-current="page"{{end}}>{{template "icon" "save"}}<span>Saved</span></a>{{end}}
     <a href="/queue{{if $unread}}?unread=1{{end}}" aria-label="Queue" title="Queue" {{if .Queue}}aria-current="page"{{end}}>{{template "icon" "queue"}}<span>Queue</span></a>
@@ -130,6 +130,9 @@
 
 {{/* A page names itself for screen readers where nothing on it does. */}}
 {{define "heading"}}<h1 class="unseen">{{heading .Title}}</h1>{{end}}
+
+{{/* How the syncs a page is made from are going. */}}
+{{define "statuses"}}{{range .}}<span>{{.Name}} {{if .Failed}}<b class="error">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}{{end}}
 
 {{define "undo"}}<div id="undo" class="undo" hidden><span role="status"></span><button type="button">Undo</button></div>{{end}}
 

@@ -29,7 +29,7 @@ func TestPlayOnEpisodes(t *testing.T) {
 			t.Errorf("%s has no Play in %s", path, page)
 		}
 	}
-	for _, path := range []string{"/", "/youtube", "/podcasts", "/settings", "/search"} {
+	for _, path := range []string{"/", "/hn", "/youtube", "/podcasts", "/settings", "/search"} {
 		page := l.Page(path)
 		if strings.Count(page, `<section id="player" class="player" aria-label="Player" hidden>`) != 1 || strings.Contains(page, "<audio src") {
 			t.Errorf("%s: the player isn't there and closed in %s", path, page)
@@ -41,7 +41,7 @@ func TestPlayOnEpisodes(t *testing.T) {
 				t.Errorf("%s: no %s in %s", path, want, player)
 			}
 		}
-		if strings.Contains(page, play) != (path == "/podcasts") {
+		if strings.Contains(page, play) != (path == "/podcasts" || path == "/") {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}

@@ -3,7 +3,6 @@
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
 <main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
-  {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{if or .Bar .Creates .List}}
     <div class="tools">
       {{with .List}}<h1 title="{{.Name}}">{{.Name}}</h1>{{else}}{{if eq .View.Source "own"}}<h1>Today</h1>{{else if eq .View.Source "inprogress"}}<h1>In Progress</h1>{{else if eq .View.Source "unplayed"}}<h1>Unplayed</h1>{{end}}{{end}}
@@ -58,9 +57,7 @@
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
   {{with .Status}}
-  <footer>
-    {{range .}}<span>{{.Name}} {{if .Failed}}<b class="error">Not Updating</b>{{if not .Updated.IsZero}}, Last {{ago .Updated}}{{end}}{{else}}{{ago .Updated}}{{end}}</span>{{end}}
-  </footer>
+  <footer>{{template "statuses" .}}</footer>
   {{end}}
   {{template "undo"}}
 </main>

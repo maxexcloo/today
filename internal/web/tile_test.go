@@ -118,7 +118,7 @@ func TestTilesHaveTheirActions(t *testing.T) {
 func TestEveryViewHasThumbs(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Sync(false)
-	for path, page := range map[string]string{"/": l.Page("/"), "a list": inList(l, "/youtube"), "cards": inView(l, "/youtube", "cards")} {
+	for path, page := range map[string]string{"/hn": l.Page("/hn"), "a list": inList(l, "/youtube"), "cards": inView(l, "/youtube", "cards")} {
 		if !regexp.MustCompile(thumbs).MatchString(page) {
 			t.Errorf("%s: got %s", path, page)
 		}
@@ -194,7 +194,7 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 
 func TestTilesOfEverySourceAreValid(t *testing.T) {
 	l, _ := testAddresses(t)
-	for path, group := range map[string]string{"/": "hn", "/reddit": "reddit", "/saved": "saved", "/search?q=a": "saved"} {
+	for path, group := range map[string]string{"/hn": "hn", "/reddit": "reddit", "/saved": "saved", "/search?q=a": "saved"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: "thumbnails"})
 		response := httptest.NewRecorder()

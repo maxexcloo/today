@@ -80,7 +80,7 @@ func TestBriefing(t *testing.T) {
 		t.Error("the page lacks the briefing or its link")
 	}
 	for path, want := range map[string]bool{
-		"/reddit": true, "/front?day=2026-01-31": false, "/?from=100": false, "/feeds": false,
+		"/": true, "/hn": false, "/reddit": false, "/front?day=2026-01-31": false, "/feeds": false,
 		"/reddit?t=week": false, "/r/one": false, "/queue": false, "/podcasts": false,
 	} {
 		if has(path) != want {
@@ -95,7 +95,7 @@ func TestBriefing(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply = "Sorry, I can't"
-	if err := l.App.AI.UpdateBriefing(t.Context()); err == nil || calls != 2 || !strings.Contains(get("/"), "Daily Briefing <small>13 Hours Ago") {
+	if err := l.App.AI.UpdateBriefing(t.Context()); err == nil || calls != 2 || !strings.Contains(get("/"), "Highlights <small>13 Hours Ago") {
 		t.Errorf("got %v after %d calls", err, calls)
 	}
 }

@@ -88,7 +88,7 @@ func shownView(page string) string {
 var (
 	pill   = regexp.MustCompile(`(?s)<nav class="pill".*?</nav>`)
 	marked = regexp.MustCompile(`aria-label="(\w+)" title="\w+" aria-current="page"`)
-	listed = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(hn|feed|podcast|queue|reddit|save|youtube)"`)
+	listed = regexp.MustCompile(`<h2>(\w+)</h2>|<use href="#icon-(briefing|hn|feed|podcast|queue|reddit|save|youtube)"`)
 )
 
 func TestHeaderNamesItsPages(t *testing.T) {
@@ -107,9 +107,10 @@ func TestHideReadIsKeptBetweenPages(t *testing.T) {
 	links := regexp.MustCompile(`<a href="([^"]*)"`)
 	for path, want := range map[string]string{
 		"/":                   "/ /youtube /saved /queue",
-		"/?unread=1&top=10":   "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
-		"/youtube?unread=1":   "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
-		"/r/example?unread=1": "/?unread=1 /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/?hide=read":         "/?hide=read /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/hn?unread=1&top=10": "/?hide=read /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/youtube?unread=1":   "/?hide=read /youtube?unread=1 /saved?unread=1 /queue?unread=1",
+		"/r/example?unread=1": "/?hide=read /youtube?unread=1 /saved?unread=1 /queue?unread=1",
 		"/settings":           "/ /youtube /saved /queue",
 	} {
 		var got []string
@@ -129,7 +130,8 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		"/":                                "Hacker News · Today",
+		"/":                                "Daily Briefing · Today",
+		"/hn":                              "Hacker News · Today",
 		"/front?day=2026-01-31":            "Hacker News · Today",
 		"/item?id=1":                       "A story · Today",
 		"/reddit?t=week":                   "Reddit · Today",
@@ -197,7 +199,7 @@ func TestAddressesShowTheirPages(t *testing.T) {
 func TestEveryPageOffersHideRead(t *testing.T) {
 	l, get := testAddresses(t)
 	for path, want := range map[string]string{
-		"/youtube": "/youtube?unread=1", "/queue": "/queue?unread=1", "/queue/youtube?sort=short": "/queue/youtube?sort=short&unread=1", "/saved/hn": "/saved/hn?unread=1",
+		"/": "/?hide=read", "/youtube": "/youtube?unread=1", "/queue": "/queue?unread=1", "/queue/youtube?sort=short": "/queue/youtube?sort=short&unread=1", "/saved/hn": "/saved/hn?unread=1",
 		"/playlist?list=mine": "/playlist?list=mine&unread=1", "/search?q=story": "/search?q=story&unread=1",
 	} {
 		if _, _, page := get(path); !strings.Contains(html.UnescapeString(page), `class="reading" href="`+want+`" aria-label="Hide Read"`) {
@@ -237,7 +239,7 @@ func TestEveryIconIsDrawn(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/", "/reddit", "/youtube", "/podcasts", "/feeds", "/saved", "/queue", "/queue/youtube", "/queue/podcast", "/playlist?list=mine", "/item?id=1", "/search?q=a", "/settings"} {
+	for _, path := range []string{"/", "/hn", "/reddit", "/youtube", "/podcasts", "/feeds", "/saved", "/queue", "/queue/youtube", "/queue/podcast", "/playlist?list=mine", "/item?id=1", "/search?q=a", "/settings"} {
 		_, _, page := get(path)
 		for _, used := range regexp.MustCompile(`<use href="#([^"]*)"`).FindAllStringSubmatch(page, -1) {
 			if !strings.Contains(page, `<symbol id="`+used[1]+`"`) {
@@ -258,10 +260,11 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := l.Handler()
-	const news, media, both, queue = "feed hn reddit", "podcast youtube", "Media podcast youtube News feed hn reddit", "queue podcast youtube"
+	const news, media, both, queue = "briefing feed hn reddit", "podcast youtube", "Media podcast youtube News briefing feed hn reddit", "queue podcast youtube"
 	list := apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	for path, want := range map[string][2]string{
 		"/":                                {"News", news},
+		"/hn":                              {"News", news},
 		"/front?day=2026-01-31":            {"News", news},
 		"/feeds":                           {"News", news},
 		"/reddit?t=week":                   {"News", news},
@@ -301,7 +304,7 @@ func TestNewsAndMediaArePagesApart(t *testing.T) {
 func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 	karakeepList, open := testViews(t)
 	for path, want := range map[string]string{
-		"/":                                "list",
+		"/hn":                              "list",
 		"/front?day=2026-01-31":            "list",
 		"/item?id=1":                       "list",
 		"/item?id=5":                       "list", // Not Found
@@ -334,7 +337,7 @@ func TestPagesOpenAsTheirSourceDoes(t *testing.T) {
 func TestViewsAreRememberedForEachGroup(t *testing.T) {
 	karakeepList, open := testViews(t)
 	groups := map[string][]string{
-		"hn":      {"/", "/front?day=2026-01-31", "/saved/hn"},
+		"hn":      {"/hn", "/front?day=2026-01-31", "/saved/hn"},
 		"reddit":  {"/reddit?t=week", "/r/example", "/saved/reddit"},
 		"youtube": {"/youtube", "/queue/youtube", "/playlist?list=mine"},
 		"queue":   {"/queue"},
@@ -445,7 +448,7 @@ func TestLooksAreRemembered(t *testing.T) {
 				t.Fatalf("%s: got %d to %q with %v", test.choice, response.Code, response.Header().Get("Location"), cookies)
 			}
 		}
-		for path, want := range map[string]string{"/": test.hackerNews, "/item?id=1": test.hackerNews, "/reddit": test.reddit, "/r/example": test.reddit} {
+		for path, want := range map[string]string{"/hn": test.hackerNews, "/item?id=1": test.hackerNews, "/reddit": test.reddit, "/r/example": test.reddit} {
 			if got := shownLook(open(path, cookies...).Body.String()); got != want {
 				t.Errorf("%s with %q is %q, want %q", path, test.choice, got, want)
 			}
@@ -477,7 +480,8 @@ func TestUnknownLooksAreIgnored(t *testing.T) {
 func TestMenuOffersWhatChangesThePage(t *testing.T) {
 	_, open := testViews(t)
 	for path, want := range map[string]string{
-		"/":                "View Zoom Width Theme Colour",
+		"/":                "Zoom Width Theme Colour",
+		"/hn":              "View Zoom Width Theme Colour",
 		"/item?id=1":       "View Zoom Width Theme Colour",
 		"/search":          "View Zoom Width Theme Colour",
 		"/item?id=5":       "View Width Theme Colour", // Not Found
@@ -525,7 +529,7 @@ func TestHackerNewsRowsLeadWithTheirNumbers(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	page := l.Page("/")
+	page := l.Page("/hn")
 	row := func(title string) string {
 		for _, each := range regexp.MustCompile(`(?s)<article.*?</article>`).FindAllString(page, -1) {
 			if strings.Contains(each, ">"+title+"</a>") {
@@ -573,7 +577,7 @@ func TestEveryPageHasOneHeading(t *testing.T) {
 	mine := "/lists/" + apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	heading := regexp.MustCompile(`(?s)<h1([^>]*)>(.*?)</h1>`)
 	for path, want := range map[string]string{
-		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Pocket Casts", "/queue": "Queue", "/queue/playlist": "Today",
+		"/": "Daily Briefing", "/hn": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Pocket Casts", "/queue": "Queue", "/queue/playlist": "Today",
 		"/queue/unplayed": "Unplayed", "/r/one": "r/one", "/reddit": "Reddit", "/saved": "Saved", "/search": "Search", "/search?q=story": "Search: story",
 		"/settings": "Settings", "/youtube": "YouTube", mine: "mine", mine + "/delete": "Delete mine", mine + "/rename": "Rename mine",
 	} {

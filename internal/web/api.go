@@ -197,7 +197,7 @@ func (s *server) overview(ctx context.Context, limit int) (any, error) {
 		Status      []statusAnswer          `json:"status"`
 	}{GeneratedAt: stamp(now), Day: s.day(ctx), Status: []statusAnswer{}}
 
-	b, err := s.briefing(ctx, now.Add(-24*time.Hour), false)
+	b, err := s.briefing(ctx, now.Add(-24*time.Hour))
 	if err != nil {
 		return nil, err
 	}
