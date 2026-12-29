@@ -29,16 +29,19 @@ type Disconnector interface {
 type Prompt struct {
 	Address string // Where the button posts to.
 	Use     string // What connecting it adds.
-	Soon    string // What its page says once it is connected with a code.
+	Soon    string // What its page says once it is connected.
+
+	Password bool // Whether its page asks for an email and password or a key, instead of giving a code.
 }
 
-// Pairer is an integration signed in to with a code, on a page at its prompt's address that shows how that goes.
+// Pairer is an integration signed in to with a code or password, on a page at its prompt's address that shows how
+// that goes.
 type Pairer interface {
 	Connector
 	Pairing() Pairing
 }
 
-// Pairing is a sign-in, from asking for a code until it is approved or ends.
+// Pairing is a sign-in, from asking for a code until it is approved or ends. One with a password never waits.
 type Pairing struct {
 	State      string // waiting, connected, expired, refused or failed, or "" without one
 	Code, Link string

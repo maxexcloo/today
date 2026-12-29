@@ -32,20 +32,20 @@ var signals = map[Signal]string{
 // isUntouched are the items the reader has done nothing with.
 const isUntouched = `rating = 0 AND watch = '' AND read = 0 AND NOT ` + isBookmarked + ` AND NOT ` + isListed
 
-// Signalled are the items the reader gave a signal, newest first. Books, episodes on TV and what is
-// on Trakt's watchlist aren't ranked, so they are left out.
+// Signalled are the items the reader gave a signal, newest first. Books and what is in
+// Stremio aren't ranked, so they are left out.
 func (s *Store) Signalled(ctx context.Context, signal Signal) ([]Item, error) {
 	where, ok := signals[signal]
 	if !ok {
 		return nil, fmt.Errorf("no signal called %s", signal)
 	}
-	return s.items(ctx, "source NOT IN ('book', 'trakt') AND ("+where+")")
+	return s.items(ctx, "source NOT IN ('book', 'stremio', 'trakt') AND ("+where+")")
 }
 
 // Unscored are the untouched items from after a time that have no score, newest first. Links the reader
-// saved are no suggestions, and neither are their own books or what they follow on Trakt.
+// saved are no suggestions, and neither are their own books or what they follow in Stremio.
 func (s *Store) Unscored(ctx context.Context, from time.Time) ([]Item, error) {
-	return s.items(ctx, "at > ? AND source NOT IN ('book', 'link', 'trakt') AND "+isUntouched+" AND id NOT IN (SELECT item_id FROM scores)", from.Unix())
+	return s.items(ctx, "at > ? AND source NOT IN ('book', 'link', 'stremio', 'trakt') AND "+isUntouched+" AND id NOT IN (SELECT item_id FROM scores)", from.Unix())
 }
 
 // SetScore keeps how much the reader will probably like an item, from 0 to 100.

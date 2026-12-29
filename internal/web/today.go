@@ -197,7 +197,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 				err = cmp.Or(err, add(v.heading(start), items, failed))
 			}
 			next, any := last.AddDate(0, 0, -2), true
-			if (v.Name != "" || v.Source == "trakt") && err == nil { // A channel or show can be quiet for weeks, as can TV.
+			if (v.Name != "" || v.Source == "stremio") && err == nil { // A channel or show can be quiet for weeks, as can TV.
 				next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, next.AddDate(0, 0, 1))
 			}
 			if any {
@@ -352,10 +352,10 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on an episode to add it to Up Next until you play it."}
 	case v.Queued == "book":
 		return empty{Title: "Nothing in Queue", Line: "Books you are reading or want to read in BookOrbit show here."}
-	case v.Queued == "trakt" && connect:
-		return empty{Title: "Nothing in Queue", Line: "Connect Trakt to see your watchlist."}
-	case v.Queued == "trakt":
-		return empty{Title: "Nothing in Queue", Line: "Shows and films on your Trakt watchlist show here."}
+	case v.Queued == "stremio" && connect:
+		return empty{Title: "Nothing in Queue", Line: "Connect Stremio to see what you are watching and your library."}
+	case v.Queued == "stremio":
+		return empty{Title: "Nothing in Queue", Line: "Shows and films you are watching in Stremio, or have in its library and haven't watched, show here."}
 	case (v.Source == "queue" || v.Source == "own") && connect:
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, or connect YouTube to use your playlists."}
 	case v.Source == "queue" || v.Source == "own":
@@ -368,10 +368,10 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 		return empty{Title: "No Episodes Yet", Line: "Connect Pocket Casts to add new episodes of the shows you follow."}
 	case v.Source == "podcast":
 		return empty{Title: "No New Episodes", Line: "New episodes of the shows you follow in Pocket Casts show here."}
-	case v.Source == "trakt" && connect:
-		return empty{Title: "No Episodes Yet", Line: "Connect Trakt to add new episodes of your shows."}
-	case v.Source == "trakt":
-		return empty{Title: "No New Episodes", Line: "New episodes of your shows on Trakt show here."}
+	case v.Source == "stremio" && connect:
+		return empty{Title: "No Episodes Yet", Line: "Connect Stremio to add new episodes of your shows."}
+	case v.Source == "stremio":
+		return empty{Title: "No New Episodes", Line: "New episodes of the shows in your Stremio library show here."}
 	case v.Source == "youtube" && connect:
 		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions."}
 	case v.Source == "youtube" && s.registry.Has(integration.Miniflux):

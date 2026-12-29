@@ -32,13 +32,14 @@ type Filing struct {
 	URL  string
 }
 
-// Containing are the items that may hold every word, which is for the caller to decide.
+// Containing are the items that may hold every word, which is for the caller to decide. One kept from Trakt is left
+// out once Stremio has it too.
 func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) {
 	var patterns []any
 	for _, word := range words {
 		patterns = append(patterns, pattern(word))
 	}
-	return s.items(ctx, `TRUE`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
+	return s.items(ctx, `NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
 }
 
 // Filings are what every list holds, without those nested in it.

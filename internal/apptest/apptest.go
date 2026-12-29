@@ -42,7 +42,7 @@ type Test struct {
 
 	asking     sync.Mutex
 	handler    http.Handler
-	TraktAPI   string // Where the made-up Trakt is, as the next is for YouTube.
+	StremioAPI string // Where the made-up Stremio is, as the next is for YouTube.
 	YouTubeAPI string
 }
 
@@ -76,9 +76,9 @@ func (t *Test) Build() {
 	t.App = integrations.New(t.Config, client, t.Store)
 	t.App.Reddit.Pause = 0
 	// None is reached unless a test says where.
-	t.App.PocketCasts.API, t.App.Trakt.API, t.App.YouTube.API = "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1"
-	if t.TraktAPI != "" {
-		t.App.Trakt.API = t.TraktAPI
+	t.App.PocketCasts.API, t.App.Stremio.API, t.App.Stremio.Cinemeta, t.App.YouTube.API = "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1"
+	if t.StremioAPI != "" {
+		t.App.Stremio.API, t.App.Stremio.Cinemeta = t.StremioAPI, t.StremioAPI
 	}
 	if t.YouTubeAPI != "" {
 		t.App.YouTube.API = t.YouTubeAPI

@@ -150,7 +150,7 @@ func TestAPIBriefing(t *testing.T) {
 	if err := json.Unmarshal(got.Counts, &counts); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]int{"hn": 3, "podcast": 0, "reddit": 1, "youtube": 0}; counts.Unread.Total != 4 || !maps.Equal(counts.Unread.BySource, want) || counts.Saved != 0 || counts.Queue != (apiCounts{}) {
+	if want := map[string]int{"hn": 3, "podcast": 0, "reddit": 1, "stremio": 0, "youtube": 0}; counts.Unread.Total != 4 || !maps.Equal(counts.Unread.BySource, want) || counts.Saved != 0 || counts.Queue != (apiCounts{}) {
 		t.Errorf("got %s", got.Counts)
 	}
 	expectTitles(t, path, ask(t, l, http.MethodGet, path+"?limit=1", http.StatusOK).Top, "Many points")
@@ -380,11 +380,10 @@ func withSecrets(t *testing.T) (l *apptest.Test, asked *int) {
 	l.Config.Karakeep = config.Service{URL: service.URL, Key: "hidden-karakeep"}
 	l.Config.Miniflux = config.Service{URL: service.URL, Key: "hidden-miniflux"}
 	l.Config.OpenAI = config.OpenAI{URL: service.URL, Key: "hidden-ai", Model: "hidden-model"}
-	l.Config.Trakt = config.Trakt{ID: "hidden-client", Secret: "hidden-trakt"}
-	l.TraktAPI = service.URL
+	l.StremioAPI = service.URL
 	l.Build()
 	l.App.PocketCasts.API = service.URL
-	for name, value := range map[string]string{"youtube-token": `{"access_token":"hidden-access","refresh_token":"hidden-refresh"}`, apptest.PodcastToken: "hidden-podcast", apptest.TraktToken: `{"access_token":"hidden-access","refresh_token":"hidden-refresh"}`, "subreddits": "example"} {
+	for name, value := range map[string]string{"youtube-token": `{"access_token":"hidden-access","refresh_token":"hidden-refresh"}`, apptest.PodcastToken: "hidden-podcast", apptest.StremioSetting: apptest.StremioKey, "subreddits": "example"} {
 		if err := l.Store.SetSetting(t.Context(), name, value); err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +395,7 @@ func withSecrets(t *testing.T) (l *apptest.Test, asked *int) {
 	l.App.Karakeep.Note(time.Hour, refused)
 	l.App.YouTube.Note(time.Hour, refused)
 	l.App.PocketCasts.Note(time.Hour, refused)
-	l.App.Trakt.Note(time.Hour, refused)
+	l.App.Stremio.Note(time.Hour, refused)
 	l.Asked = nil
 	return l, asked
 }

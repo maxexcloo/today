@@ -158,8 +158,8 @@ type queueCounts struct {
 	Total   int  `json:"total"`
 	YouTube int  `json:"youtube"`
 	Podcast int  `json:"podcast"`
-	Book    *int `json:"book,omitempty"`  // Left out until BookOrbit is set up.
-	Trakt   *int `json:"trakt,omitempty"` // The same for Trakt.
+	Stremio int  `json:"stremio"`
+	Book    *int `json:"book,omitempty"` // Left out until BookOrbit is set up.
 }
 
 type counts struct {
@@ -270,8 +270,8 @@ func (s *server) queued(ctx context.Context, only string) (items []store.Item, n
 			n.Book = &held
 		case integration.PocketCasts:
 			n.Podcast = held
-		case integration.Trakt:
-			n.Trakt = &held
+		case integration.Stremio:
+			n.Stremio = held
 		case integration.YouTube:
 			n.YouTube = held
 		}
@@ -297,12 +297,10 @@ func (s *server) queueJSON(r *http.Request) (any, error) {
 // queueNames are the services that Queue can be asked for.
 func (s *server) queueNames() []string {
 	names := []string{integration.YouTube, integration.PocketCasts}
-	for _, id := range []string{integration.BookOrbit, integration.Trakt} {
-		if s.registry.Has(id) {
-			names = append(names, id)
-		}
+	if s.registry.Has(integration.BookOrbit) {
+		names = append(names, integration.BookOrbit)
 	}
-	return names
+	return append(names, integration.Stremio)
 }
 
 // queueAnswer is what Queue holds of one service, or of every one for "".

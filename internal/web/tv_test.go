@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -11,39 +12,40 @@ import (
 	"time"
 
 	"github.com/maxexcloo/today/internal/apptest"
+	"github.com/maxexcloo/today/internal/integration"
 )
 
 func TestTVPage(t *testing.T) {
-	l, _ := apptest.WithTrakt(t)
+	l, _ := apptest.WithStremio(t)
 	l.Shows(false)
 	page := l.Page("/tv")
-	// What is only on the watchlist came out on no day, even if it was added today.
+	// What is only in the library came out on no day, even if it was added today.
 	if got := pageTitles(page); !slices.Equal(got, []string{"S01E02 · Second", "S01E01 · Pilot"}) {
 		t.Errorf("got %q", got)
 	}
 	for _, want := range []string{
-		"<title>TV &amp; Film · Today</title>", `<body class="thumbnails`, "<h2>" + time.Now().Format("Monday, 2 January") + "</h2>", `<use href="#icon-trakt" />`,
-		`href="https://web.stremio.com/#/detail/series/tt100/tt100:1:2"`, `href="/search?in=trakt&amp;q=A&#43;Show"`, `aria-label="Hide Read"`,
+		"<title>Stremio · Today</title>", `<body class="thumbnails`, "<h2>" + time.Now().Format("Monday, 2 January") + "</h2>", `<use href="#icon-stremio" />`,
+		`href="https://web.stremio.com/#/detail/series/tt100/tt100:1:2"`, `href="/search?in=stremio&amp;q=A&#43;Show"`, `aria-label="Hide Read"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q in %s", want, page)
 		}
 	}
-	for _, not := range []string{"Connect Trakt", "For You", "hidden-", `class="more"`, `title="Queue"><svg aria-hidden="true"><use href="#icon-queue" /></svg><span>`} {
+	for _, not := range []string{"Connect Stremio", "For You", "hidden-", `class="more"`, `title="Queue"><svg aria-hidden="true"><use href="#icon-queue" /></svg><span>`} {
 		if strings.Contains(page, not) {
 			t.Errorf("%q in %s", not, page)
 		}
 	}
-	if !strings.Contains(apptest.Sidebar.FindString(page), "TV &amp; Film</span> <small>2</small>") {
+	if !strings.Contains(apptest.Sidebar.FindString(page), "Stremio</span> <small>2</small>") {
 		t.Errorf("got %s", apptest.Sidebar.FindString(page))
 	}
-	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'ep:2'`)
+	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'episode:tt100:1:2'`)
 	if got := pageTitles(l.Page("/tv?unread=1")); !slices.Equal(got, []string{"S01E01 · Pilot"}) {
 		t.Errorf("got %q", got)
 	}
 
 	// More skips the days without anything.
-	l.Do(`UPDATE items SET at = ? WHERE external_id = 'ep:1'`, time.Now().AddDate(0, 0, -9).Unix())
+	l.Do(`UPDATE items SET at = ? WHERE external_id = 'episode:tt100:1:1'`, time.Now().AddDate(0, 0, -9).Unix())
 	older := "/tv?day=" + time.Now().AddDate(0, 0, -9).Format(time.DateOnly)
 	if page := l.Page("/tv"); !strings.Contains(page, `class="more" href="`+older+`"`) {
 		t.Errorf("no %s in %s", older, page)
@@ -51,37 +53,37 @@ func TestTVPage(t *testing.T) {
 	if got := pageTitles(l.Page(older)); !slices.Equal(got, []string{"S01E01 · Pilot"}) {
 		t.Errorf("got %q", got)
 	}
-	l.Do(`DELETE FROM items WHERE source = 'trakt'`)
+	l.Do(`DELETE FROM items WHERE source = 'stremio'`)
 	if page := l.Page("/tv"); !strings.Contains(page, "No New Episodes") {
 		t.Errorf("got %s", page)
 	}
 }
 
 func TestTVNotConnected(t *testing.T) {
-	l, c := apptest.WithTrakt(t)
+	l, c := apptest.WithStremio(t)
 	l.Shows(false)
-	l.Do(`DELETE FROM settings WHERE name = '` + apptest.TraktToken + `'`)
+	l.Do(`DELETE FROM settings WHERE name = '` + apptest.StremioSetting + `'`)
 	c.Asked = nil
-	for path, title := range map[string]string{"/tv": "S01E02 · Second", "/queue/trakt": "A Film (2026)"} {
+	for path, title := range map[string]string{"/tv": "S01E02 · Second", "/queue/stremio": "A Film"} {
 		page := l.Page(path)
-		if !strings.Contains(page, `action="/trakt/connect"`) || !strings.Contains(page, "your Trakt watchlist") || strings.Contains(page, "Connect YouTube") || !strings.Contains(page, title) {
+		if !strings.Contains(page, `action="/stremio/connect"`) || !strings.Contains(page, "new episodes of your shows") || strings.Contains(page, "Connect YouTube") || !strings.Contains(page, title) {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}
-	page := l.Page("/trakt/connect")
-	for _, want := range []string{"<title>Connect Trakt · Today</title>", "approve in Trakt, so Today never sees your password", `method="post" action="/trakt/connect"`, `aria-current="page"><span><svg aria-hidden="true"><use href="#icon-trakt" />`} {
+	page := l.Page("/stremio/connect")
+	for _, want := range []string{"<title>Connect Stremio · Today</title>", "Your password is sent only to Stremio", `method="post" action="/stremio/connect"`, `aria-current="page"><span><svg aria-hidden="true"><use href="#icon-stremio" />`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q in %s", want, page)
 		}
 	}
-	if strings.Contains(page, "Pocket Casts") || strings.Contains(l.Page("/podcasts/connect"), "Trakt") {
+	if strings.Contains(page, "Connect Pocket Casts") || strings.Contains(l.Page("/podcasts/connect"), "Connect Stremio") {
 		t.Error("one sign-in's page names the other")
 	}
-	if _, cards := serviceCards(l.Page("/settings")); !strings.Contains(cards["Trakt"], ">Not Connected<") || !strings.Contains(cards["Trakt"], `action="/trakt/connect"`) {
-		t.Errorf("got %s", cards["Trakt"])
+	if _, cards := serviceCards(l.Page("/settings")); !strings.Contains(cards["Stremio"], ">Not Connected<") || !strings.Contains(cards["Stremio"], `action="/stremio/connect"`) {
+		t.Errorf("got %s", cards["Stremio"])
 	}
-	l.Do(`DELETE FROM items WHERE source = 'trakt'`)
-	for path, want := range map[string]string{"/tv": "Connect Trakt to add new episodes", "/queue/trakt": "Connect Trakt to see your watchlist"} {
+	l.Do(`DELETE FROM items WHERE source = 'stremio'`)
+	for path, want := range map[string]string{"/tv": "Connect Stremio to add new episodes", "/queue/stremio": "Connect Stremio to see what you are watching"} {
 		if page := l.Page(path); !strings.Contains(page, want) {
 			t.Errorf("%s: got %s", path, page)
 		}
@@ -92,24 +94,24 @@ func TestTVNotConnected(t *testing.T) {
 }
 
 func TestQueueHasTheWatchlist(t *testing.T) {
-	l, _ := apptest.WithTrakt(t)
+	l, _ := apptest.WithStremio(t)
 	l.Shows(false)
 	l.Watch("2", "later")
 	for path, want := range map[string][]string{
-		"/queue/trakt":            {"A Film (2026)", "A Series (2026)"},
-		"/queue/trakt?sort=old":   {"A Series (2026)", "A Film (2026)"},
-		"/queue/trakt?sort=title": {"A Film (2026)", "A Series (2026)"},
-		"/queue/youtube":          {"A video"},
+		"/queue/stremio":            {"A Film", "A Series"},
+		"/queue/stremio?sort=old":   {"A Series", "A Film"},
+		"/queue/stremio?sort=title": {"A Film", "A Series"},
+		"/queue/youtube":            {"A video"},
 	} {
 		if got := pageTitles(l.Page(path)); !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", path, got, want)
 		}
 	}
-	if got := pageTitles(l.Page("/queue")); len(got) != 3 || got[2] != "A Series (2026)" {
+	if got := pageTitles(l.Page("/queue")); len(got) != 3 || got[2] != "A Series" {
 		t.Errorf("got %q", got)
 	}
-	page := l.Page("/queue/trakt")
-	for _, want := range []string{"<title>Trakt Queue · Today</title>", `href="https://web.stremio.com/#/detail/series/tt200"`, `href="https://web.stremio.com/#/detail/movie/tt300"`} {
+	page := l.Page("/queue/stremio")
+	for _, want := range []string{"<title>Stremio Queue · Today</title>", `href="https://web.stremio.com/#/detail/series/tt200"`, `href="https://web.stremio.com/#/detail/movie/tt300"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q in %s", want, page)
 		}
@@ -120,59 +122,33 @@ func TestQueueHasTheWatchlist(t *testing.T) {
 			services = append(services, link[3]+" "+link[4])
 		}
 	}
-	if want := []string{"Everything 3", "Pocket Casts 0", "Trakt 2", "YouTube 1"}; !slices.Equal(services, want) {
+	if want := []string{"Everything 3", "Pocket Casts 0", "Stremio 2", "YouTube 1"}; !slices.Equal(services, want) {
 		t.Errorf("got %q, want %q", services, want)
 	}
-	l.Do(`UPDATE trakt SET watchlist = 0`)
-	if page := l.Page("/queue/trakt"); !strings.Contains(page, "Shows and films on your Trakt watchlist show here.") {
+	l.Do(`UPDATE stremio SET queued = 0`)
+	if page := l.Page("/queue/stremio"); !strings.Contains(page, "Shows and films you are watching in Stremio") {
 		t.Errorf("got %s", page)
 	}
 }
 
-func TestTVNeedsTrakt(t *testing.T) {
-	l := apptest.WithLists(t)
-	for _, path := range []string{"/tv", "/queue/trakt", "/trakt/connect"} {
-		if code := l.Code(path); code != http.StatusNotFound {
-			t.Errorf("%s: got %d", path, code)
-		}
-	}
-	if code := l.Post("/trakt/connect", nil); code == http.StatusSeeOther {
-		t.Errorf("connecting got %d", code)
-	}
-	for _, path := range []string{"/youtube", "/queue", "/podcasts/connect"} {
-		if page := l.Page(path); strings.Contains(page, `href="/tv"`) || strings.Contains(page, "Trakt") {
-			t.Errorf("%s mentions Trakt", path)
-		}
-	}
-	for _, path := range []string{"/api/briefing", "/api/queue"} {
-		if answer := l.Page(path); strings.Contains(answer, "trakt") {
-			t.Errorf("%s: got %s", path, answer)
-		}
-	}
-	ask(t, l, http.MethodGet, "/api/queue?service=trakt", http.StatusBadRequest)
-	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); strings.Contains(strings.ToLower(string(listed.Result)), "trakt") {
-		t.Errorf("got %s", listed.Result)
-	}
-}
-
-func TestAPIHasTrakt(t *testing.T) {
-	l, c := apptest.WithTrakt(t)
+func TestAPIHasStremio(t *testing.T) {
+	l, c := apptest.WithStremio(t)
 	l.Shows(false)
 	c.Asked = nil
 	for path, want := range map[string][]string{
-		"/api/queue?service=trakt":          {"A Film (2026)", "A Series (2026)"},
-		"/api/search?q=a+show+s01&in=trakt": {"S01E02 · Second", "S01E01 · Pilot"},
-		"/api/search?q=film&in=trakt":       {"A Film (2026)"},
-		"/api/search?q=stremio":             {},
+		"/api/queue?service=stremio":          {"A Film", "A Series"},
+		"/api/search?q=a+show+s01&in=stremio": {"S01E02 · Second", "S01E01 · Pilot"},
+		"/api/search?q=film&in=stremio":       {"A Film"},
+		"/api/search?q=stremio":               {},
 	} {
 		expectTitles(t, path, ask(t, l, http.MethodGet, path, http.StatusOK).Items, want...)
 	}
-	expectTitles(t, "get_queue", found(t, l, "get_queue", `{"service":"trakt"}`).Items, "A Film (2026)", "A Series (2026)")
-	expectTitles(t, "search", found(t, l, "search", `{"query":"pilot","in":"trakt"}`).Items, "S01E01 · Pilot")
-	if got := use(t, l, "get_queue", `{"service":"karakeep"}`, true); got != "service must be youtube, podcast or trakt" {
+	expectTitles(t, "get_queue", found(t, l, "get_queue", `{"service":"stremio"}`).Items, "A Film", "A Series")
+	expectTitles(t, "search", found(t, l, "search", `{"query":"pilot","in":"stremio"}`).Items, "S01E01 · Pilot")
+	if got := use(t, l, "get_queue", `{"service":"karakeep"}`, true); got != "service must be youtube, podcast or stremio" {
 		t.Errorf("said %q", got)
 	}
-	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); !strings.Contains(string(listed.Result), `"enum":["youtube","podcast","trakt"]`) || !strings.Contains(string(listed.Result), "podcast, trakt, book") {
+	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); !strings.Contains(string(listed.Result), `"enum":["youtube","podcast","stremio"]`) || !strings.Contains(string(listed.Result), "podcast, stremio, book") {
 		t.Errorf("got %s", listed.Result)
 	}
 	var counts struct {
@@ -182,10 +158,10 @@ func TestAPIHasTrakt(t *testing.T) {
 		Queue map[string]int
 	}
 	overview := ask(t, l, http.MethodGet, "/api/briefing", http.StatusOK)
-	if err := json.Unmarshal(overview.Counts, &counts); err != nil || counts.Unread.BySource["trakt"] != 2 || counts.Queue["trakt"] != 2 || counts.Queue["total"] != 2 {
+	if err := json.Unmarshal(overview.Counts, &counts); err != nil || counts.Unread.BySource["stremio"] != 2 || counts.Queue["stremio"] != 2 || counts.Queue["total"] != 2 {
 		t.Errorf("got %s, %v", overview.Counts, err)
 	}
-	if top := apiTitles(overview.Top); !slices.Contains(top, "S01E01 · Pilot") || slices.Contains(top, "A Film (2026)") {
+	if top := apiTitles(overview.Top); !slices.Contains(top, "S01E01 · Pilot") || slices.Contains(top, "A Film") {
 		t.Errorf("got %q", top)
 	}
 	if len(c.Asked) != 0 {
@@ -193,20 +169,25 @@ func TestAPIHasTrakt(t *testing.T) {
 	}
 }
 
-func TestTraktSettingsAndSecrets(t *testing.T) {
-	l, c := apptest.WithTrakt(t)
+func TestStremioSecretIsNeverShown(t *testing.T) {
+	l, c := apptest.WithStremio(t)
 	l.Shows(false)
-	c.Say("/sync/watchlist/movies", "hidden-access-0 "+apptest.TraktSecret, http.StatusBadGateway)
-	l.App.Trakt.Note(time.Hour, l.App.Trakt.Sync(t.Context()))
+	c.Say("/api/datastoreGet", apptest.StremioKey+apptest.StremioPassword, http.StatusBadGateway)
+	l.App.Stremio.Note(time.Hour, l.App.Stremio.Sync(t.Context()))
 	_, cards := serviceCards(l.Page("/settings"))
-	for _, want := range []string{">Not Updating<", "answered 502 Bad Gateway", "Sync Now", "Disconnect Trakt?"} {
-		if !strings.Contains(cards["Trakt"], want) {
-			t.Errorf("no %q in %s", want, cards["Trakt"])
+	for _, want := range []string{">Not Updating<", "answered 502 Bad Gateway", "Sync Now", "Disconnect Stremio?"} {
+		if !strings.Contains(cards["Stremio"], want) {
+			t.Errorf("no %q in %s", want, cards["Stremio"])
 		}
 	}
-	for _, path := range []string{"/settings", "/tv", "/trakt/connect", "/queue", "/queue/trakt", "/search?q=a", "/api/briefing", "/api/queue", "/api/search?q=a"} {
-		if strings.Contains(l.Page(path), "hidden-") {
-			t.Errorf("%s has a secret", path)
+	for _, form := range []url.Values{{"email": {apptest.StremioEmail}, "password": {"hidden-wrong"}}, {"authKey": {"hidden-wrong"}}} {
+		if code, to, body := postTo(l, "/stremio/connect", form); code != http.StatusSeeOther || to != "/stremio/connect" || strings.Contains(body, "hidden-") {
+			t.Errorf("got %d to %q", code, to)
+		}
+		for _, path := range []string{"/settings", "/tv", "/stremio/connect", "/queue", "/queue/stremio", "/search?q=a", "/api/briefing", "/api/queue", "/api/search?q=a"} {
+			if strings.Contains(l.Page(path), "hidden-") {
+				t.Errorf("%s has a secret", path)
+			}
 		}
 	}
 	for _, name := range []string{"get_briefing", "get_queue"} {
@@ -215,11 +196,63 @@ func TestTraktSettingsAndSecrets(t *testing.T) {
 		}
 	}
 	for _, action := range []string{"sync", "disconnect"} {
-		if code, to, _ := postTo(l, "/settings/"+action, url.Values{"id": {"trakt"}}); code != http.StatusSeeOther || to != fmt.Sprintf("/settings?%s=trakt", map[string]string{"sync": "synced", "disconnect": "disconnected"}[action]) {
+		if code, to, _ := postTo(l, "/settings/"+action, url.Values{"id": {"stremio"}}); code != http.StatusSeeOther || to != fmt.Sprintf("/settings?%s=stremio", map[string]string{"sync": "synced", "disconnect": "disconnected"}[action]) {
 			t.Errorf("%s: got %d to %q", action, code, to)
 		}
 	}
-	if page := l.Page("/tv"); !strings.Contains(page, "S01E01 · Pilot") || !strings.Contains(page, "Connect Trakt") {
+	if page := l.Page("/tv"); !strings.Contains(page, "S01E01 · Pilot") || !strings.Contains(page, "Connect Stremio") {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestStremioPictures(t *testing.T) {
+	l, _ := apptest.WithStremio(t)
+	l.Shows(false)
+	for path, want := range map[string]string{
+		"/tv":            `<img class="artwork" src="https://episodes.metahub.space/tt100/1/2/w780.jpg"`,
+		"/queue/stremio": `<img class="artwork" src="https://images.metahub.space/poster/small/tt300/img"`,
+	} {
+		page := l.Page(path)
+		if !strings.Contains(page, want) || strings.Contains(page, `class="grid covers"`) != (path == "/queue/stremio") {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+	response := httptest.NewRecorder()
+	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/tv", nil))
+	_, pictures, _ := strings.Cut(response.Header().Get("Content-Security-Policy"), "img-src ")
+	pictures, _, _ = strings.Cut(pictures, ";")
+	for _, host := range []string{"https://episodes.metahub.space", "https://image.tmdb.org", "https://images.metahub.space"} {
+		if !slices.Contains(strings.Fields(pictures), host) {
+			t.Errorf("%s isn't in %q", host, pictures)
+		}
+	}
+}
+
+// Its own address stays the same as the reader goes on, so that a bookmark of it does too.
+func TestAShowOpensWhereItGoesOn(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	for _, next := range []string{"tt200:1:4", "tt200:1:5"} {
+		c.Library[1] = apptest.StremioTitle("series", "tt200", "A Series", 3, integration.Object{"timeOffset": 1, "duration": 9, "video_id": next})
+		l.Shows(false)
+		if page := l.Page("/queue/stremio"); !strings.Contains(page, `href="https://web.stremio.com/#/detail/series/tt200/`+next+`"`) {
+			t.Errorf("no %s in %s", next, page)
+		}
+		if n := l.Count(`SELECT COUNT(*) FROM items WHERE url = 'https://web.stremio.com/#/detail/series/tt200'`); n != 1 {
+			t.Errorf("%d have its address", n)
+		}
+	}
+}
+
+// What Trakt brought before Stremio took its place stays, as Stremio's.
+func TestWhatTraktBroughtStays(t *testing.T) {
+	l, _ := apptest.WithStremio(t)
+	l.Shows(false)
+	l.Do(`INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at) VALUES
+		('trakt', 'show:7', 'A Series (2026)', 'https://web.stremio.com/#/detail/series/tt200', '', 'Show', 0, 0, '', 1),
+		('trakt', 'show:8', 'Old Series', 'https://web.stremio.com/#/detail/series/tt800', '', 'Show', 0, 0, '', 1)`)
+	expectTitles(t, "search", ask(t, l, http.MethodGet, "/api/search?q=series&in=stremio", http.StatusOK).Items, "A Series", "Old Series")
+	page := l.Page("/search?q=old+series")
+	if !strings.Contains(page, "#icon-stremio") || strings.Contains(page, "icon-trakt") || strings.Contains(page, "in=trakt") {
 		t.Errorf("got %s", page)
 	}
 }

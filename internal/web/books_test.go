@@ -85,7 +85,7 @@ func TestQueueHasBooks(t *testing.T) {
 			services = append(services, link[3]+" "+link[4]+" "+link[2])
 		}
 	}
-	if want := []string{"Everything 3 ", `BookOrbit 2 aria-current="page"`, "Pocket Casts 0 ", "YouTube 1 "}; !slices.Equal(services, want) {
+	if want := []string{"Everything 3 ", `BookOrbit 2 aria-current="page"`, "Pocket Casts 0 ", "Stremio 0 ", "YouTube 1 "}; !slices.Equal(services, want) {
 		t.Errorf("got %q, want %q", services, want)
 	}
 	l.Do(`DELETE FROM items WHERE source = 'book'`)
@@ -111,7 +111,7 @@ func TestBooksNeedBookOrbit(t *testing.T) {
 			t.Errorf("%s: got %s", path, answer)
 		}
 	}
-	if got := use(t, l, "get_queue", `{"service":"book"}`, true); got != "service must be youtube or podcast" {
+	if got := use(t, l, "get_queue", `{"service":"book"}`, true); got != "service must be youtube, podcast or stremio" {
 		t.Errorf("said %q", got)
 	}
 }
@@ -130,10 +130,10 @@ func TestAPIHasBooks(t *testing.T) {
 		expectTitles(t, path, ask(t, l, http.MethodGet, path, http.StatusOK).Items, want...)
 	}
 	expectTitles(t, "get_queue", found(t, l, "get_queue", `{"service":"book"}`).Items, "A Tale", "A Plan")
-	if got := use(t, l, "get_queue", `{"service":"karakeep"}`, true); got != "service must be youtube, podcast or book" {
+	if got := use(t, l, "get_queue", `{"service":"karakeep"}`, true); got != "service must be youtube, podcast, book or stremio" {
 		t.Errorf("said %q", got)
 	}
-	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); !strings.Contains(string(listed.Result), `"enum":["youtube","podcast","book"]`) {
+	if listed := send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusOK); !strings.Contains(string(listed.Result), `"enum":["youtube","podcast","book","stremio"]`) {
 		t.Errorf("got %s", listed.Result)
 	}
 	l.Do(`UPDATE items SET at = unixepoch() WHERE source = 'book' AND external_id = '13'`)

@@ -21,7 +21,7 @@ func TestOptionalServicesAreLeftOut(t *testing.T) {
 		t.Errorf("got %+v, %v", c, err)
 	}
 	// A key without its service does nothing.
-	if c, err := load(map[string]string{"BOOKORBIT_API_KEY": "k", "BOOKORBIT_PUBLIC_URL": "https://books.example", "GOOGLE_CLIENT_SECRET": "s", "HOME_ASSISTANT_TOKEN": "t", "KARAKEEP_API_KEY": "k", "MINIFLUX_API_KEY": "k", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "PUBLIC_URL": "https://today.example", "TRAKT_CLIENT_SECRET": "s"}); err != nil || c != want {
+	if c, err := load(map[string]string{"BOOKORBIT_API_KEY": "k", "BOOKORBIT_PUBLIC_URL": "https://books.example", "GOOGLE_CLIENT_SECRET": "s", "HOME_ASSISTANT_TOKEN": "t", "KARAKEEP_API_KEY": "k", "MINIFLUX_API_KEY": "k", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "PUBLIC_URL": "https://today.example"}); err != nil || c != want {
 		t.Errorf("got %+v, %v", c, err)
 	}
 }
@@ -31,14 +31,13 @@ func TestEverySettingIsRead(t *testing.T) {
 		"BOOKORBIT_API_KEY": "four", "BOOKORBIT_PUBLIC_URL": "https://books.example/", "BOOKORBIT_URL": "http://bookorbit:3000/",
 		"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "HOME_ASSISTANT_TOKEN": "five", "HOME_ASSISTANT_URL": "http://homeassistant:8123/", "KARAKEEP_API_KEY": "one", "KARAKEEP_URL": "https://karakeep.example/",
 		"MINIFLUX_API_KEY": "two", "MINIFLUX_URL": "https://miniflux.example", "OPENAI_API_KEY": "three", "OPENAI_BASE_URL": "https://ai.example/v1/", "OPENAI_MODEL": "model",
-		"PORT": "9000", "PUBLIC_URL": "https://today.example/", "TRAKT_CLIENT_ID": "app", "TRAKT_CLIENT_SECRET": "six", "TZ": "Australia/Sydney",
+		"PORT": "9000", "PUBLIC_URL": "https://today.example/", "TZ": "Australia/Sydney",
 	})
 	want := Config{
 		DataDir: "/data", Port: "9000", PublicURL: "https://today.example", TimeZone: "Australia/Sydney",
 		BookOrbit: BookOrbit{Key: "four", PublicURL: "https://books.example", URL: "http://bookorbit:3000"},
 		Google:    Google{ID: "id", Secret: "secret"}, HomeAssistant: Service{Key: "five", URL: "http://homeassistant:8123"}, Karakeep: Service{Key: "one", URL: "https://karakeep.example"}, Miniflux: Service{Key: "two", URL: "https://miniflux.example"},
 		OpenAI: OpenAI{Key: "three", Model: "model", URL: "https://ai.example/v1"}, Redlib: Redlib{PublicURL: "https://reddit.example", URL: "http://redlib:8080"},
-		Trakt: Trakt{ID: "app", Secret: "six"},
 	}
 	if err != nil || c != want {
 		t.Errorf("got %+v, %v", c, err)
@@ -61,7 +60,6 @@ func TestMissingSettingsAreNamed(t *testing.T) {
 		{map[string]string{"OPENAI_BASE_URL": "secret", "OPENAI_API_KEY": "secret"}, "OPENAI_MODEL"},
 		{map[string]string{"GOOGLE_CLIENT_ID": "secret"}, "GOOGLE_CLIENT_SECRET PUBLIC_URL"},
 		{map[string]string{"GOOGLE_CLIENT_ID": "secret", "GOOGLE_CLIENT_SECRET": "secret"}, "PUBLIC_URL"},
-		{map[string]string{"TRAKT_CLIENT_ID": "secret"}, "TRAKT_CLIENT_SECRET"},
 	} {
 		_, err := load(test.given)
 		if err == nil {

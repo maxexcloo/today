@@ -38,7 +38,6 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 	l.Config.BookOrbit = config.BookOrbit{Key: "key", PublicURL: "https://books.example", URL: "http://127.0.0.1:1"}
 	l.Config.Google = config.Google{ID: "id", Secret: "secret"}
 	l.Config.Karakeep = config.Service{Key: "key", URL: "http://127.0.0.1:1"}
-	l.Config.Trakt = config.Trakt{ID: "id", Secret: "secret"}
 	l.SetMiniflux("http://127.0.0.1:1")
 	l.SetModel("http://127.0.0.1:1")
 	if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: "1", Title: "A story", URL: "https://example.com/1", At: time.Now()}); err != nil {
@@ -95,11 +94,11 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		"/books":                       "BookOrbit",
 		"/books/1":                     "BookOrbit",
 		"/queue/book":                  "BookOrbit",
-		"/tv":                          "Trakt",
-		"/queue/trakt":                 "Trakt",
+		"/tv":                          "Stremio",
+		"/queue/stremio":               "Stremio",
 		"/saved":                       "Karakeep",
 		"/lists/91":                    "Karakeep",
-		"/queue":                       "BookOrbit, Pocket Casts, Trakt, YouTube",
+		"/queue":                       "BookOrbit, Pocket Casts, Stremio, YouTube",
 	} {
 		expect(path, want)
 	}

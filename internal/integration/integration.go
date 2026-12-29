@@ -23,7 +23,7 @@ const (
 	HomeAssistant = "homeassistant"
 	Miniflux      = "miniflux"
 	Reddit        = "reddit"
-	Trakt         = "trakt"
+	Stremio       = "stremio"
 )
 
 // The names of AI's two jobs, whose statuses share its ID.

@@ -549,7 +549,7 @@ func TestPodcastPlaylists(t *testing.T) {
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		places = append(places, link[3]+" "+link[4])
 	}
-	if want := []string{"Everything 4", "Pocket Casts 3", "In Progress 0", "Unplayed 2", "Mine 2", "Smart 3", "YouTube 1"}; !slices.Equal(places, want) {
+	if want := []string{"Everything 4", "Pocket Casts 3", "In Progress 0", "Unplayed 2", "Mine 2", "Smart 3", "Stremio 0", "YouTube 1"}; !slices.Equal(places, want) {
 		t.Errorf("got %q", places)
 	}
 
@@ -686,7 +686,7 @@ func TestPodcastPlaylistsKeptApartFromQueue(t *testing.T) {
 		}
 	}
 	// Episode 1 is in Up Next too, and 2 in another playlist and new.
-	expect("Everything 2", "Pocket Casts 2", "In Progress 0", "Unplayed 2", "Mine 1", "MUSIC 3", "YouTube 0")
+	expect("Everything 2", "Pocket Casts 2", "In Progress 0", "Unplayed 2", "Mine 1", "MUSIC 3", "Stremio 0", "YouTube 0")
 	for path, shown := range map[string]bool{"/queue": false, "/queue/podcast": false, l.List("MUSIC").Address(): true} {
 		page := l.Page(path)
 		if !strings.Contains(page, `title="Episode 1"`) || !strings.Contains(page, `title="Episode 2"`) || strings.Contains(page, `title="Episode 3"`) != shown {

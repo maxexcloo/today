@@ -76,9 +76,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	}
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", s.discussion)
 	mux.HandleFunc("GET /reddit", s.today(view{Source: "reddit"}))
-	if s.registry.Has(integration.Trakt) {
-		mux.HandleFunc("GET /tv", s.today(view{Source: "trakt"}))
-	}
+	mux.HandleFunc("GET /tv", s.today(view{Source: "stremio"}))
 	mux.HandleFunc("GET /youtube", s.today(view{Source: "youtube"}))
 	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
 		mux.HandleFunc("GET /r/{sub}"+end, s.today(view{Source: "reddit"}))
@@ -132,8 +130,8 @@ func (s *server) handler(files fs.FS) http.Handler {
 	}
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Each show's audio is on a host of its own.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com https://static.pocketcasts.com; media-src 'self' https:")
+		// Each show's audio is on a host of its own. Stremio's stills are passed on to TMDB's, which must be allowed too.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://episodes.metahub.space https://i.ytimg.com https://image.tmdb.org https://images.metahub.space https://static.pocketcasts.com; media-src 'self' https:")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
