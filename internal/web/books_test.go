@@ -26,19 +26,25 @@ func TestBooksPage(t *testing.T) {
 	}
 	for _, want := range []string{
 		"<title>Books · Today</title>", `<body class="thumbnails`, "<h2>Reading</h2>", "<h2>Want to Read</h2>", "<h2>Recently Added</h2>",
-		"Reading · 42%,", ">Want to Read,", ">Finished,", `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
+		"<span>Reading · 42%</span>", "<span>Want to Read</span>", "<span>Finished</span>", `<div class="grid covers">`, `<main class="alone">`, `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
 		`href="/search?in=book&amp;q=Ann&#43;Author%2C&#43;Ben&#43;Writer"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q", want)
 		}
 	}
+	if strings.Contains(page[strings.Index(page, "<main"):], "<time") {
+		t.Error("a book has a time")
+	}
+	if page := l.Page("/queue"); strings.Contains(page, `class="alone"`) {
+		t.Error("Queue hides its sources' icons")
+	}
 	for _, view := range []string{"cards", "list"} {
 		request := httptest.NewRequest(http.MethodGet, "/books", nil)
 		request.AddCookie(&http.Cookie{Name: "view-book", Value: view})
 		response := httptest.NewRecorder()
 		l.Handler().ServeHTTP(response, request)
-		if page := response.Body.String(); !strings.Contains(page, `<body class="`+view) || !strings.Contains(page, "Reading · 42%,") || strings.Contains(page, `class="picture artwork cover"`) != (view == "cards") {
+		if page := response.Body.String(); !strings.Contains(page, `<body class="`+view) || !strings.Contains(page, "Reading · 42%") || strings.Contains(page, `class="picture artwork cover"`) != (view == "cards") {
 			t.Errorf("%s: got %s", view, page)
 		}
 	}
@@ -48,7 +54,7 @@ func TestBooksPage(t *testing.T) {
 	}
 	for status, want := range map[string]string{"rereading": "Rereading · 15%", "on_hold": "On Hold · 15%", "unread": "15%", "": "15%", "finished": "Finished"} {
 		l.Do(`UPDATE books SET status = ?, progress = 15 WHERE item_id = (SELECT id FROM items WHERE source = 'book' AND external_id = '11')`, status)
-		if !strings.Contains(l.Page("/books"), `<span class="length">`+want+`,</span>`) {
+		if !strings.Contains(l.Page("/books"), "<span>"+want+"</span>") {
 			t.Errorf("%s doesn't show as %s", status, want)
 		}
 	}
@@ -154,7 +160,7 @@ func TestBookOrbitKeyIsNeverShown(t *testing.T) {
 	b.Down = true
 	l.App.BookOrbit.Note(0, l.App.BookOrbit.Update(t.Context()))
 	_, cards := serviceCards(l.Page("/settings"))
-	if card := cards["BookOrbit"]; !strings.Contains(card, ">Connected<") || !strings.Contains(card, "answered 502 Bad Gateway") || !strings.Contains(card, "Sync Now") {
+	if card := cards["BookOrbit"]; !strings.Contains(card, ">Not Updating<") || !strings.Contains(card, "answered 502 Bad Gateway") || !strings.Contains(card, "Sync Now") {
 		t.Errorf("got %s", card)
 	}
 	for _, path := range []string{"/settings", "/books", "/queue", "/queue/book", "/search?q=a", "/api/briefing", "/api/queue", "/api/search?q=a"} {

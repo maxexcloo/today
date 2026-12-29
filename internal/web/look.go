@@ -90,7 +90,7 @@ func (s *server) chooseLook(w http.ResponseWriter, r *http.Request, v view, with
 		if s.Each {
 			name += "-" + v.group()
 		}
-		if own := map[string]string{"view-book": "thumbnails", "view-hn": "list", "view-podcast": "thumbnails", "view-trakt": "thumbnails", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
+		if own := map[string]string{"view-book": "thumbnails", "view-hn": "list", "view-podcast": "list", "view-trakt": "thumbnails", "view-youtube": "thumbnails"}[name]; slices.Contains(s.Values, own) {
 			l.Chosen[s.Name] = own
 		}
 		if s.Side {

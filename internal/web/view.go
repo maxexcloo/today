@@ -361,3 +361,8 @@ type group struct {
 func (g group) Square() bool {
 	return !slices.ContainsFunc(g.Cards, func(c card) bool { return c.Source != "podcast" })
 }
+
+// Covers is whether every thumbnail is a book's tall cover.
+func (g group) Covers() bool {
+	return !slices.ContainsFunc(g.Cards, func(c card) bool { return c.Source != "book" })
+}

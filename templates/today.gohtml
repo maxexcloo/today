@@ -1,6 +1,7 @@
 {{template "head" .}}
 {{$hn := eq .View.Source "hn"}}{{$ledger := and $hn (eq .Look.View "list")}}
-<main {{if $hn}}class="hn{{if eq .View.Top "homepage"}} homepage{{end}}"{{end}}>
+{{/* Books and videos needn't each say what they are on a page of their own. */}}
+<main {{if $hn}}class="hn{{if eq .View.Top "homepage"}} homepage{{end}}"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
   {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}
     <div class="tools row">
@@ -103,7 +104,7 @@
 </article>
 {{end}}
 
-{{define "tiles"}}<div class="grid{{if .Square}} square{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
+{{define "tiles"}}<div class="grid{{if .Square}} square{{else if .Covers}} covers{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
 
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
    hold them. The menu has all but the votes by name, without a video's Playlists. */}}
@@ -129,7 +130,7 @@
     {{if .Extras karakeep}}{{template "dots" .}}{{end}}
     <div class="meta">
       <span class="by">{{template "mark" .Kind}} <b>{{template "from" .}}</b></span>
-      <span>{{if .Points}}{{plural .Points "Point"}}, {{end}}{{with .Reading}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>
+      {{if eq .Source "book"}}{{with .Reading}}<span>{{.}}</span>{{end}}{{else}}<span>{{if .Points}}{{plural .Points "Point"}}, {{end}}{{template "time" .}}</span>{{end}}
     </div>
     {{if .Known}}{{template "votes" .}}{{end}}
   </div>

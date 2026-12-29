@@ -199,7 +199,7 @@ func TestTraktSettingsAndSecrets(t *testing.T) {
 	c.Say("/sync/watchlist/movies", "hidden-access-0 "+apptest.TraktSecret, http.StatusBadGateway)
 	l.App.Trakt.Note(time.Hour, l.App.Trakt.Sync(t.Context()))
 	_, cards := serviceCards(l.Page("/settings"))
-	for _, want := range []string{">Connected<", "answered 502 Bad Gateway", "Sync Now", "Disconnect Trakt?"} {
+	for _, want := range []string{">Not Updating<", "answered 502 Bad Gateway", "Sync Now", "Disconnect Trakt?"} {
 		if !strings.Contains(cards["Trakt"], want) {
 			t.Errorf("no %q in %s", want, cards["Trakt"])
 		}

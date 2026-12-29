@@ -78,7 +78,7 @@ func TestTilesHaveTheirActions(t *testing.T) {
 		"/youtube":        {[]string{"Playlists"}, nil},
 		"/queue/playlist": {[]string{"Playlists"}, []string{"Queue", "Move"}},
 	} {
-		page := l.Page(path)
+		page := inView(l.Test, path, "thumbnails")
 		checkMarkup(t, path, page)
 		tiles := tile.FindAllString(page, -1)
 		if len(tiles) == 0 {
@@ -216,7 +216,7 @@ func TestOnlyShowsHaveSquareThumbnails(t *testing.T) {
 	const square = `<div class="grid square">`
 	l.Watch("3", "later")
 	for path, want := range map[string]bool{"/podcasts": true, "/podcasts/" + apptest.UUID(100): true, "/queue/podcast": true, "/youtube": false} {
-		if page := l.Page(path); !strings.Contains(page, `<div class="grid`) || strings.Contains(page, square) != want {
+		if page := inView(l.Test, path, "thumbnails"); !strings.Contains(page, `<div class="grid`) || strings.Contains(page, square) != want {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}

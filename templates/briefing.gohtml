@@ -1,12 +1,10 @@
 {{define "briefing"}}
 <details class="briefing" data-fold="briefing" {{if not .Folded}}open{{end}}>
-  <summary>{{template "icon" "chevron"}}Daily Briefing <small>{{ago .At}}</small></summary>
-  {{with .Day}}
-    <div class="day">
-      {{if or .Weather .Events}}<p>{{with .Weather}}<b>{{.}}</b> {{end}}{{range .Events}}<span>{{.}}</span> {{end}}</p>{{end}}
-      {{with .Reminders}}<p><b>Reminders</b> {{range .}}<span>{{.}}</span> {{end}}</p>{{end}}
-    </div>
-  {{end}}
+  <summary>{{template "icon" "chevron"}}Daily Briefing <small>{{ago .At}}</small>
+    {{with .Day}}
+      <span class="day">{{with .Weather}}<b>{{.}}</b> {{end}}{{range .Events}}<span>{{.}}</span> {{end}}{{with .Reminders}}<span class="due"><b>Reminders</b> {{range .}}<span>{{.}}</span> {{end}}</span>{{end}}</span>
+    {{end}}
+  </summary>
   {{with .Points}}<ul>
     {{range .}}
       <li data-id="{{.ID}}" {{if .Read}}class="read"{{end}}><a class="title" href="{{or .Page .URL}}" target="_blank" rel="noopener noreferrer">{{template "mark" .Kind}}<span>{{.Text}} <small>{{template "origin" .}}</small></span></a></li>

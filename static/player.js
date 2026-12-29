@@ -7,6 +7,7 @@ const title = box.querySelector(".playing a");
 const about = box.querySelector(".playing small");
 const seek = box.querySelector("input");
 const [elapsed, total] = [box.querySelector("output"), box.querySelector(".seek span")];
+const left = box.querySelector(".left");
 const queue = box.querySelector("#player-queue");
 const saveEvery = 30000;
 
@@ -32,9 +33,11 @@ function draw() {
   const end = Math.max(Math.floor(length()), at);
   seek.max = end;
   seek.value = at;
+  seek.style.setProperty("--at", end ? at / end : 0);
   seek.setAttribute("aria-valuetext", `${clock(at)} of ${clock(end)}`);
   elapsed.textContent = clock(at);
   total.textContent = clock(end);
+  left.textContent = `-${clock(end - at)}`;
   const name = audio.paused ? "Play" : "Pause";
   if (toggle.title === name) return;
   toggle.title = name;
@@ -65,6 +68,7 @@ async function tell(ended = false) {
 }
 
 async function play() {
+  box.classList.remove("failed");
   about.textContent = episode.show;
   if (audio.error) {
     start = position();
@@ -79,6 +83,7 @@ async function play() {
 }
 
 function failed() {
+  box.classList.add("failed"); // Which makes room for why.
   about.textContent = "Audio Didn't Load. Try Again";
 }
 
@@ -92,6 +97,7 @@ function open(next) {
   title.href = next.link;
   about.textContent = next.show;
   audio.src = next.audio;
+  box.classList.remove("failed");
   box.hidden = false;
   draw();
   if (next.playing) play();

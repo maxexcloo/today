@@ -10,7 +10,7 @@
   {{range .Services}}{{$name := .Name}}
     <section class="card service" aria-label="{{.Name}}">
       <div>
-        <h3>{{with .Source}}{{template "icon" .}}{{end}}{{.Name}} <span class="badge {{if .Connected}}active{{end}}">{{.State}}</span></h3>
+        <h3>{{with .Source}}{{template "icon" .}}{{end}}{{.Name}} <span class="badge {{if and .Connected .Failed}}error{{else if .Connected}}active{{end}}">{{.State}}</span></h3>
         {{if .Configured}}
           <p>{{if .Updated.IsZero}}Not Yet Synced{{else}}Updated <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Updated.Local.Format "2 January, 3:04 pm"}}">{{ago .Updated}}</time>{{end}}{{with .Upcoming}}, Next Sync at {{.}}{{end}}</p>
           {{if .Failed}}<p class="error">Not Updating: {{.LastError}}</p>{{end}}

@@ -20,14 +20,14 @@ person to host themselves.
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
   like hckrnews', with comments and points before each title, Reddit as cards
-  like Redlib's, and YouTube, Podcasts, TV & Film, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, Podcasts as a podcast app's list of episodes, and YouTube, TV & Film, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
   channel, except a live one.
   Thumbnails have a thumbs up and down below the picture, and on it a video's Playlists, or an episode's Play and Queue.
-  Whatever else there is, by name, is in the menu beside the title.
+  Whatever else there is, by name, is in the menu beside the title, or below it for a book.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
   the same menu.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as

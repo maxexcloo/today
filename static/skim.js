@@ -79,7 +79,7 @@ function pageOf(story) {
 function topStory() {
   const hides = new URLSearchParams(location.search).has("unread");
   return [...document.querySelectorAll("article")].find(
-    (story) => story.getBoundingClientRect().bottom > 70 && (!hides || isUnread(story)),
+    (story) => story.getBoundingClientRect().bottom > 58 && (!hides || isUnread(story)),
   );
 }
 
@@ -245,7 +245,7 @@ function move(step) {
   const articles = [...document.querySelectorAll("article")];
   const inSight = (article) => {
     const { bottom, top } = article.getBoundingClientRect();
-    return bottom > 70 && top < innerHeight;
+    return bottom > 58 && top < innerHeight;
   };
   const from = current();
   const to =

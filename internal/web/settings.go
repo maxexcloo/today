@@ -60,6 +60,8 @@ func (s *server) services(ctx context.Context) []service {
 			if connects {
 				shown.Connect = connector.Prompt()
 			}
+		case shown.Failed:
+			shown.State = "Not Updating"
 		case connects || len(m.Env) > 0:
 			shown.State = "Connected"
 		default:
