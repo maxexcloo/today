@@ -120,7 +120,7 @@ person to host themselves.
 - **Add to List:** on each story in Saved, puts it in your Karakeep lists or takes it out of them.
 - **Add Link:** on Saved, keeps any link there and in Karakeep, and on one of your Karakeep
   lists adds it to that too. A Hacker News thread's link saves its story, with its comments. The comments of
-  a thread saved in Karakeep itself open here too.
+  a thread saved in Karakeep itself open here too, and its points and comment count are read from Hacker News about once a month.
 - **Queue:** a video's Playlists has every YouTube playlist of yours. Everything in them starts liked, even when it was
   added on YouTube, until you take the like back or dislike it. Take videos out there, or on YouTube once
   watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued

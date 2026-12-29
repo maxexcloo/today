@@ -2,6 +2,7 @@ package hn_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -144,5 +145,142 @@ func TestThreadMarksQuotesAndThePoster(t *testing.T) {
 		if got := string(thread.Replies[n].Body); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
+	}
+}
+
+// withThreads has threads in Karakeep only, the first saved last, and a front page of one story.
+func withThreads(t *testing.T, ids ...int) *apptest.Test {
+	l := apptest.New(t)
+	l.Web = map[string]string{api + "/topstories.json": `[1]`, api + "/item/1.json": `{"id":1,"title":"A story","score":5,"time":1200000000}`}
+	var entries []store.Entry
+	var keys []string
+	for n, id := range ids {
+		key := fmt.Sprint("bookmark", id)
+		keys = append(keys, key)
+		entries = append(entries, store.Entry{Key: key, URL: store.HackerNewsThread + fmt.Sprint(id), Title: "A thread", At: time.Now().Add(-time.Duration(n) * time.Hour)})
+	}
+	if err := l.Store.SetKept(t.Context(), entries, keys); err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// updated are the IDs asked for in an update, but for the front page's story.
+func updated(l *apptest.Test, wantError bool) []string {
+	l.Helper()
+	l.Asked = nil
+	if err := hn.Update(l.App.HackerNews, l.Context()); (err != nil) != wantError {
+		l.Fatalf("got %v", err)
+	}
+	var ids []string
+	for _, address := range l.Asked {
+		if id, ok := strings.CutPrefix(strings.TrimSuffix(address, ".json"), api+"/item/"); ok && id != "1" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// numbered checks a saved thread's points and comments.
+func numbered(l *apptest.Test, id string, points, comments int) {
+	l.Helper()
+	numbers, err := l.Store.ThreadNumbers(l.Context(), []string{id})
+	if err != nil || numbers[id].Points != points || numbers[id].Comments != comments {
+		l.Errorf("%s has %+v, %v, want %d and %d", id, numbers[id], err, points, comments)
+	}
+}
+
+func TestSavedThreadsAreAskedForAFewAtATime(t *testing.T) {
+	l := withThreads(t, 77, 71, 76, 72, 75, 73, 74, 1)
+	for id := 71; id <= 77; id++ {
+		l.Web[fmt.Sprintf("%s/item/%d.json", api, id)] = fmt.Sprintf(`{"id":%d,"title":"Thread","score":%d,"descendants":2,"time":1200000000}`, id, id)
+	}
+	for n, want := range [][]string{{"77", "71", "76", "72", "75"}, {"73", "74"}, nil} {
+		if got := updated(l, false); !slices.Equal(got, want) {
+			t.Errorf("update %d asked for %v, want %v", n+1, got, want)
+		}
+	}
+	numbered(l, "77", 77, 2)
+	numbered(l, "74", 74, 2)
+	numbered(l, "1", 5, 0) // Which is a story here.
+	if n := l.Count(`SELECT COUNT(*) FROM items`); n != 1 {
+		t.Errorf("reading them made %d items", n-1)
+	}
+
+	// Each is due again after 30 days.
+	l.Do(`UPDATE hn_threads SET due = due - ?`, 29*24*60*60)
+	if got := updated(l, false); got != nil {
+		t.Errorf("asked for %v after 29 days", got)
+	}
+	l.Do(`UPDATE hn_threads SET due = due - ? WHERE external_id = '72'`, 24*60*60)
+	l.Web[api+"/item/72.json"] = `{"id":72,"title":"Thread","score":90,"descendants":8,"time":1200000000}`
+	if got := updated(l, false); !slices.Equal(got, []string{"72"}) {
+		t.Errorf("asked for %v after 30 days", got)
+	}
+	numbered(l, "72", 90, 8)
+}
+
+func TestSavedThreadThatIsGoneOrFailsKeepsItsNumbers(t *testing.T) {
+	for name, test := range map[string]struct {
+		answer string // "" for an error.
+		days   int
+	}{
+		"gone": {"null", 30}, "dead": {`{"id":70,"title":"Thread","dead":true,"score":1}`, 30}, "failing": {"", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := withThreads(t, 70)
+			answer := func(body string) {
+				l.Web[api+"/item/70.json"] = body
+				if body == "" {
+					delete(l.Web, api+"/item/70.json")
+				}
+			}
+			later := func(days int) { l.Do(`UPDATE hn_threads SET due = due - ?`, days*24*60*60) }
+			expect := func(when string, wantError bool, want ...string) {
+				t.Helper()
+				if got := updated(l, wantError); !slices.Equal(got, want) {
+					t.Errorf("%s: asked for %v, want %v", when, got, want)
+				}
+			}
+			fails := test.answer == ""
+			answer(test.answer)
+			expect("at first", fails, "70")
+			numbered(l, "70", 0, 0)
+			expect("right after", false)
+			later(test.days)
+			answer(`{"id":70,"title":"Thread","score":34,"descendants":12,"time":1200000000}`)
+			expect("once it is back", false, "70")
+			numbered(l, "70", 34, 12)
+			later(30)
+			answer(test.answer)
+			expect("a month on", fails, "70")
+			numbered(l, "70", 34, 12)
+			expect("right after that", false)
+		})
+	}
+}
+
+func TestReadingNumbersLeavesWhatTheReaderDid(t *testing.T) {
+	l := withThreads(t, 70, 71)
+	l.Web[api+"/item/70.json"] = `{"id":70,"title":"Another title","url":"https://example.com/old","score":34,"descendants":12,"time":1200000000}`
+	l.Web[api+"/item/71.json"] = l.Web[api+"/item/70.json"]
+	i, err := l.Store.Keep(t.Context(), store.Item{Source: "link", ExternalID: store.HackerNewsThread + "70", URL: store.HackerNewsThread + "70", Title: "A thread", At: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Do(`UPDATE items SET read = 1, rating = -1 WHERE id = ?`, i.ID)
+	l.Do(`INSERT INTO unsent (item_id, kind) VALUES (?, 'bookmark')`, i.ID)
+	before, kept := l.Item(i.ID), l.Stored()
+	if got := updated(l, false); !slices.Equal(got, []string{"70", "71"}) {
+		t.Errorf("asked for %v", got)
+	}
+	if after := l.Item(i.ID); after != before || !after.Read || after.Rating != -1 {
+		t.Errorf("got %+v, want %+v", after, before)
+	}
+	kept["items"]++ // The front page's.
+	kept["hn_homepage"]++
+	kept["hn_threads"] += 2
+	if got := l.Stored(); !maps.Equal(got, kept) {
+		t.Errorf("got %v, want %v", got, kept)
 	}
 }
