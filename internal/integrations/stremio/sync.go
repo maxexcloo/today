@@ -97,10 +97,13 @@ func (k kept) waiting() bool {
 	return !k.Removed && !k.Temp && k.State.TimesWatched == 0 && k.State.FlaggedWatched == 0
 }
 
-// picture is an address if it is a picture on one of Stremio's own hosts, or "".
+// pictureHosts are Stremio's own and TMDB's, which some of its add-ons use. Pages may load pictures from these.
+var pictureHosts = []string{"episodes.metahub.space", "image.tmdb.org", "images.metahub.space"}
+
+// picture is an address if it is a picture on one of those hosts, or "".
 func picture(address string) string {
 	link, err := url.Parse(address)
-	if err != nil || link.Scheme != "https" || link.User != nil || link.Host != "images.metahub.space" && link.Host != "episodes.metahub.space" {
+	if err != nil || link.Scheme != "https" || link.User != nil || !slices.Contains(pictureHosts, link.Host) {
 		return ""
 	}
 	return link.String()
@@ -122,6 +125,10 @@ func (k kept) title() store.Title {
 	}
 	if t.At.IsZero() {
 		t.At = k.changed()
+	}
+	// An add-on's poster can be on any host, but Stremio has one for every title on IMDb.
+	if t.Picture == "" && imdbID.MatchString(k.ID) {
+		t.Picture = "https://images.metahub.space/poster/small/" + k.ID + "/img"
 	}
 	t.URL = address(t.Kind, k.ID)
 	if k.watching() {
