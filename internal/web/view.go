@@ -43,7 +43,7 @@ func (v view) service() string {
 
 // inQueue is whether the page is one of Queue's.
 func (v view) inQueue() bool {
-	return slices.Contains([]string{"book", "podcast", "trakt", "youtube"}, v.service())
+	return slices.Contains([]string{"book", "podcast", "stremio", "youtube"}, v.service())
 }
 
 // episodes is whether the page has only podcasts' episodes, which have a list of their own.
@@ -103,7 +103,7 @@ func (v view) address() string {
 	if !slices.Contains(v.tops(), v.Top) {
 		v.Top = ""
 	}
-	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "trakt": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
+	path := map[string]string{"book": "/books", "feed": "/feeds", "hn": "/", "inprogress": "/queue/in-progress", "own": "/queue/playlist", "podcast": "/podcasts", "queue": "/queue", "reddit": "/reddit", "saved": "/saved", "stremio": "/tv", "unplayed": "/queue/unplayed", "youtube": "/youtube"}[v.Source]
 	switch {
 	case v.List != nil:
 		path = v.List.Address()
@@ -187,7 +187,7 @@ func (v view) group() string {
 	switch {
 	case v.inQueue():
 		return "youtube"
-	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "trakt" || v.Source == "youtube":
+	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "stremio" || v.Source == "youtube":
 		return v.Source
 	}
 	return "saved"
@@ -195,7 +195,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "trakt": "TV & Film", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {
@@ -364,7 +364,7 @@ func (g group) Square() bool {
 	return !slices.ContainsFunc(g.Cards, func(c card) bool { return c.Source != "podcast" })
 }
 
-// Covers is whether every thumbnail is a book's tall cover.
+// Covers is whether every thumbnail is a tall cover or poster.
 func (g group) Covers() bool {
-	return !slices.ContainsFunc(g.Cards, func(c card) bool { return c.Source != "book" })
+	return !slices.ContainsFunc(g.Cards, func(c card) bool { return !c.Cover() })
 }

@@ -130,7 +130,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	want := map[string]map[string]property{
 		"get_briefing": {"limit": limit(10, 50)},
-		"get_queue":    {"limit": limit(50, 100), "service": {Type: "string", Enum: []string{"youtube", "podcast"}}},
+		"get_queue":    {"limit": limit(50, 100), "service": {Type: "string", Enum: []string{"youtube", "podcast", "stremio"}}},
 		"get_saved":    {"limit": limit(50, 100), "list_id": {Type: "integer"}},
 		"search":       {"limit": limit(25, 100), "query": {Type: "string"}, "in": {Type: "string"}},
 	}
@@ -223,7 +223,7 @@ func TestMCPRefuses(t *testing.T) {
 		{"get_briefing", `{"limit":0}`, "limit must be a whole number from 1 to 50"},
 		{"get_briefing", `{"limit":"ten"}`, "limit has the wrong type"},
 		{"get_briefing", `{"query":"a"}`, "get_briefing only takes limit"},
-		{"get_queue", `{"service":"karakeep"}`, "service must be youtube or podcast"},
+		{"get_queue", `{"service":"karakeep"}`, "service must be youtube, podcast or stremio"},
 		{"get_queue", `{"limit":101}`, "limit must be a whole number from 1 to 100"},
 		{"get_saved", `{"list_id":"mine"}`, "list_id has the wrong type"},
 		{"get_saved", `{"list_id":999}`, "Not found"},

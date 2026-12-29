@@ -51,15 +51,15 @@ func (c card) Link() string {
 	if id := c.Video(); c.Music && id != "" {
 		return "https://music.youtube.com/watch?" + url.Values{"v": {id}}.Encode()
 	}
-	return c.URL
+	return c.story.Link()
 }
 
-// Link is where the item's title goes.
-func (i story) Link() string { return i.URL }
+// Link is where the item's title goes: for a show in progress in Stremio, the episode to go on from.
+func (i story) Link() string { return cmp.Or(i.Resume, i.URL) }
 
-// Artwork is the address of a book's cover or an episode's show's square picture, or "".
+// Artwork is the address of a book's cover, a poster or still from Stremio or an episode's show's square picture, or "".
 func (i story) Artwork() string {
-	if i.Source == "book" {
+	if i.Source == "book" || i.Source == "stremio" {
 		return i.Picture
 	}
 	if i.Show == "" {
@@ -128,6 +128,11 @@ func (i story) Stamp() string {
 	return fmt.Sprintf("%d:%02d", minutes, seconds)
 }
 
+// Cover is whether its artwork is tall: a book's cover, or a show's or film's poster.
+func (i story) Cover() bool {
+	return i.Source == "book" || i.Source == "stremio" && !strings.HasPrefix(i.ExternalID, store.StremioEpisode+":")
+}
+
 // Large is whether the item's picture or video is shown large.
 func (i story) Large() bool { return i.Source == "youtube" || i.Media.Kind != "" }
 
@@ -148,10 +153,12 @@ func (i story) Page() string {
 }
 
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
-// came from no feed, so it has its site's.
+// came from no feed, so it has its site's. What Trakt brought opens in Stremio, which took its place.
 func (i story) Kind() string {
 	site := "." + store.Domain(i.URL)
 	switch {
+	case i.Source == "trakt":
+		return "stremio"
 	case i.Source != "link" && (i.Source != "feed" || i.ID != 0):
 		return i.Source
 	case i.Thread() != "":
@@ -178,6 +185,9 @@ func (i story) Headline() string {
 // feed, or from a channel or show whose ID isn't known. It is "" when there is none, as for a Hacker News story that isn't stored.
 func (i story) Origin() string {
 	name, in := i.Section, i.Source
+	if in == "trakt" {
+		in = "stremio"
+	}
 	page := map[string]string{"podcast": i.Show, "reddit": name, "youtube": i.Channel}[in]
 	switch {
 	case page != "":
@@ -194,7 +204,7 @@ func (i story) Origin() string {
 }
 
 // sourceNames are what the source icons are called.
-var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "trakt": "TV & Film", "youtube": "YouTube"}
+var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "stremio": "Stremio", "youtube": "YouTube"}
 
 // choice is a list in an item's menu.
 type choice struct {

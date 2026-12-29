@@ -3,7 +3,7 @@
 ## Scope
 
 A single-user daily reading page: one Go program with server-rendered pages and SQLite. Miniflux
-owns feeds, Redlib the subreddit list, BookOrbit the books, Pocket Casts the shows followed and Trakt what is watched on TV; read them at runtime rather than copying
+owns feeds, Redlib the subreddit list, BookOrbit the books, Pocket Casts the shows followed and Stremio what is watched on TV; read them at runtime rather than copying
 them here.
 
 ## Layout

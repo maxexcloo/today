@@ -1,9 +1,9 @@
 # Today
 
-A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts, BookOrbit, Trakt and any other feed, for one
+A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts, BookOrbit, Stremio and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and Books, Podcasts, TV & Film and YouTube are under Media, so videos,
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and Books, Podcasts, Stremio and YouTube are under Media, so videos,
   episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
@@ -22,7 +22,7 @@ person to host themselves.
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
   like hckrnews', with comments and points before each title, Reddit as cards
-  like Redlib's, Podcasts as a podcast app's list of episodes, and YouTube, TV & Film, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, Podcasts as a podcast app's list of episodes, and YouTube, Stremio, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and zooms its stories and comments from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
@@ -45,8 +45,8 @@ person to host themselves.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
   Your libraries there are under Books in the sidebar, each with a page of its own books.
-- **TV & Film:** new episodes of your shows on [Trakt](https://trakt.tv) by day, with your watchlist in Queue. Each opens
-  in [Stremio](https://www.stremio.com), or on Trakt when its ID at IMDb isn't known.
+- **Stremio:** new episodes of the shows in your [Stremio](https://www.stremio.com) library by day, with what you are
+  watching and the rest of your library in Queue. Each opens in Stremio, and a show in progress at the episode to go on from.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
@@ -81,7 +81,7 @@ person to host themselves.
   watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
   that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
   sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with
-  In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with your
+  In Progress, Unplayed and your playlists there, Stremio with what you are watching or haven't watched yet, and YouTube with your
   playlists under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
@@ -134,7 +134,6 @@ something that signs people in**: the app has no sign-in of its own.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: YouTube sign-in                                                                                     |
 | `OPENAI_BASE_URL`                          | Optional: an OpenAI-compatible API, for ranking and summaries                                                 |
 | `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                                                              |
-| `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`   | Optional: your own [Trakt](https://trakt.tv) app, for new episodes and your watchlist                         |
 | `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                                                                |
 | `PORT`                                     | Defaults to 8080                                                                                              |
 | `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                                                         |
@@ -266,19 +265,30 @@ holds that you haven't archived, so an older one that was never new or in a list
 and for audio or video are ignored, as Today doesn't know either.
 Files you uploaded are left out, as they have no page to open.
 
-### Trakt
+### Stremio
 
-1. In [Trakt's settings](https://trakt.tv/oauth/applications), create an app with `urn:ietf:wg:oauth:2.0:oob` as its
-   redirect address.
-2. Set its ID and secret, then choose **Connect Trakt** on the TV & Film page or in Settings. Open the link there and
-   enter the code.
+It needs no setting up, only signing in: choose **Connect Stremio** on the Stremio page or in Settings, and enter your
+email and password. Today sends the password only to Stremio, never keeps it, and keeps the key it gets for it.
 
-Nothing is sent to Trakt but the sign-in: what you press here stays here. Every 30 minutes, Today reads the episodes of your
-shows that aired in the last two weeks, and the shows and films on your watchlist. An episode shows once it has aired.
-The AI model isn't sent any of it, and it isn't ranked.
+An account that signs in with Apple or Facebook has no password, so give its key instead:
 
-A show or film leaves Queue once it has left your watchlist. An error or an empty answer changes nothing, so the last show
-stays until you add another, and so does the last film. Disconnecting keeps everything already here.
+1. Sign in at https://web.stremio.com, and open the browser's developer console there.
+2. Copy what `JSON.parse(localStorage.getItem("profile")).auth.key` gives, and paste it as the **Auth Key**. It works like a
+   password, so don't share it.
+
+Stremio has no documented API for accounts, so Today uses the one its own apps use, which can change without notice. It only reads:
+what you press here stays here. The AI model isn't sent any of it, and it isn't ranked. Every 30 minutes, Today reads:
+
+- **Continue Watching:** shows and films in progress, in Queue, even those you never added to your library.
+- **Library:** the shows and films you added there and haven't watched, in Queue too. The last watched or added comes first.
+- **New Episodes:** those of your library's shows that came out in the last 30 days, without specials. They come from
+  Stremio's catalogue, Cinemeta, for the 50 shows you watched or changed last that have an ID at IMDb.
+
+A show or film leaves Queue once it is watched there or taken out of the library. An error or an empty answer changes
+nothing. Disconnecting keeps everything already here. Posters and stills come straight to your browser from Stremio's
+`metahub.space`, which passes stills on to TMDB's `image.tmdb.org`.
+
+Stremio took the place of Trakt, whose settings now do nothing. What Trakt brought stays in the database and in Search.
 
 Links open Stremio's web app at `web.stremio.com`.
 
@@ -291,9 +301,9 @@ past the one in front of the app.
 | Address             | Gives                                                                                                                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/briefing` | `generated_at`, `briefing`, `day`, `top` unread items of today and yesterday, best first, `counts` of what is unread, saved and in Queue, and the `status` of each service. `limit` is for `top`: 10, up to 50 |
-| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube`, `podcast` or, once set up, `book` or `trakt`, and `limit` 50, up to 100                                                            |
+| `GET /api/queue`    | `counts` and `items`, without playlists kept apart. `service` is `youtube`, `podcast`, `stremio` or, once set up, `book`, and `limit` 50, up to 100                                                            |
 | `GET /api/saved`    | Karakeep's top `lists` and the `items` saved, or those in the `list` with an ID. `limit` is 50, up to 100                                                                                                      |
-| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `trakt`, `book`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                                 |
+| `GET /api/search`   | The `query` and matching `items` for `q`, best first. `in` is `hn`, `reddit`, `youtube`, `podcast`, `stremio`, `book`, `feed`, `saved` or a list's ID, and `limit` 25, up to 100                               |
 
 ```json
 {
@@ -327,9 +337,9 @@ past the one in front of the app.
     }
   ],
   "counts": {
-    "unread": { "total": 1, "by_source": { "hn": 1, "reddit": 0, "youtube": 0 } },
+    "unread": { "total": 1, "by_source": { "hn": 1, "reddit": 0, "stremio": 0, "youtube": 0 } },
     "saved": 0,
-    "queue": { "total": 0, "youtube": 0, "podcast": 0 }
+    "queue": { "total": 0, "youtube": 0, "podcast": 0, "stremio": 0 }
   },
   "status": [
     {
@@ -343,7 +353,7 @@ past the one in front of the app.
 }
 ```
 
-With BookOrbit, `by_source` and `queue` also count each `book`, and with Trakt what is from `trakt`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's or a video's
+With BookOrbit, `by_source` and `queue` also count each `book`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's or a video's
 seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
 off. `day` is Home Assistant's `weather`, `events` and `reminders` for today as text, and when they were read, as `at`. Each is
 left out when there is none, and so is `day`. The last event or reminder can be `+2 more`, counting the rest. An error is

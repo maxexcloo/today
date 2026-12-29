@@ -158,7 +158,7 @@ type queueService struct {
 var everyQueue = []queueService{
 	{"BookOrbit", integration.BookOrbit, "", true, (*server).reading, nil},
 	{"Pocket Casts", "podcast", "Episodes & Playlists", false, (*server).listening, (*server).podcastPlaces},
-	{"Trakt", integration.Trakt, "", true, (*server).watchlist, nil},
+	{"Stremio", integration.Stremio, "", false, (*server).watchlist, nil},
 	{"YouTube", "youtube", "Playlists", false, (*server).watching, (*server).playlistPlaces},
 }
 

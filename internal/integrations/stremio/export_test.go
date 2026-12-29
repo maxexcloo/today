@@ -1,3 +1,3 @@
-package trakt
+package stremio
 
 var ErrConnect = errConnect

@@ -1,4 +1,4 @@
-// Today gathers Hacker News, Reddit, YouTube, Pocket Casts, Trakt and other feeds into one daily reading page.
+// Today gathers Hacker News, Reddit, YouTube, Pocket Casts, Stremio and other feeds into one daily reading page.
 package main
 
 import (

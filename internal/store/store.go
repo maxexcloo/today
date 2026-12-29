@@ -129,6 +129,14 @@ CREATE TABLE IF NOT EXISTS refusals (
 CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER NOT NULL) STRICT;
+-- What Stremio's items are, episode, movie or series, whether a show or film is in Queue, and the address of the
+-- episode a show goes on from, or "".
+CREATE TABLE IF NOT EXISTS stremio (
+  item_id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  queued INTEGER NOT NULL DEFAULT 0,
+  resume TEXT NOT NULL DEFAULT ''
+) STRICT;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 -- What a service last said of an item, or was last sent and when. The kind is later, like, read or star,
 -- or for an episode archived, played, position, progress, starred or upnext. Progress is whether it is among those
@@ -148,7 +156,7 @@ CREATE TABLE IF NOT EXISTS unsent (
   kind TEXT NOT NULL,
   UNIQUE (item_id, kind)
 ) STRICT;
--- What Trakt's items are, episode, show or movie, and whether a show or film is on the reader's watchlist there.
+-- What Trakt's items were, from before Stremio took its place. Nothing reads or changes these now.
 CREATE TABLE IF NOT EXISTS trakt (item_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0) STRICT;
 -- How long videos are, in seconds, or 0 for those YouTube gave no length of, such as live or deleted ones.
 CREATE TABLE IF NOT EXISTS video_lengths (url TEXT PRIMARY KEY, length INTEGER NOT NULL) STRICT, WITHOUT ROWID;

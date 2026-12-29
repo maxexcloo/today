@@ -28,17 +28,28 @@
           <p>It wasn't approved in time. Try again for a new one.</p>
         {{else if eq .State "refused"}}
           <h2>The Sign-In Was Refused</h2>
-          <p>It was turned down in {{$.Name}}. Try again if you didn't mean that.</p>
+          {{if $.Password}}<p>{{$.Name}} didn't accept that email and password, or that key. Check them and try again.</p>{{else}}<p>It was turned down in {{$.Name}}. Try again if you didn't mean that.</p>{{end}}
         {{else if eq .State "failed"}}
           <h2>{{$.Name}} Didn't Connect</h2>
           <p>It didn't answer as expected. Try again shortly.</p>
         {{else}}
           <h2>Connect {{$.Name}}</h2>
-          <p>You get a code to approve in {{$.Name}}, so Today never sees your password.</p>
+          {{if $.Password}}<p>Your password is sent only to {{$.Name}}, and is never kept. Today keeps the key it gets for it until you disconnect.</p>{{else}}<p>You get a code to approve in {{$.Name}}, so Today never sees your password.</p>{{end}}
         {{end}}
-        <form class="buttons" method="post" action="{{$.ConnectAddress}}"><button class="on">{{if .State}}Try Again{{else}}Connect {{$.Name}}{{end}}</button></form>
+        {{if not $.Password}}<form class="buttons" method="post" action="{{$.ConnectAddress}}"><button class="on">{{if .State}}Try Again{{else}}Connect {{$.Name}}{{end}}</button></form>{{end}}
       {{end}}
     {{end}}
   </section>
+  {{if and .Password (ne .Pairing.State "connected")}}
+    <form class="card preferences" method="post" action="{{.ConnectAddress}}">
+      <label><b>Email</b><span class="field"><input type="email" name="email" autocapitalize="none" autocomplete="username" maxlength="320" spellcheck="false" required /></span></label>
+      <label><b>Password</b><span class="field"><input type="password" name="password" autocomplete="current-password" maxlength="1000" required /></span></label>
+      <div class="buttons"><button class="on">Connect {{.Name}}</button></div>
+    </form>
+    <form class="card preferences" method="post" action="{{.ConnectAddress}}">
+      <label><b>Auth Key</b><small>For an account that signs in with Apple or Facebook, which has no password. Sign in at <a href="https://web.stremio.com" target="_blank" rel="noopener noreferrer">web.stremio.com</a>, open the browser's developer console there, and copy what <code>JSON.parse(localStorage.getItem("profile")).auth.key</code> gives. It works like a password, so don't share it.</small><span class="field"><input type="password" name="authKey" autocomplete="off" maxlength="1000" required /></span></label>
+      <div class="buttons"><button class="on">Connect with Key</button></div>
+    </form>
+  {{end}}
 </main>
 {{template "foot"}}

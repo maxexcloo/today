@@ -101,7 +101,7 @@ func TestFlatDatabaseOpensAsItIs(t *testing.T) {
 	s.Close()
 	// Only the tables made since are added.
 	added := func(line string) bool {
-		return strings.HasPrefix(line, "tablebook_libraries") || strings.HasPrefix(line, "tablebooks") || strings.HasPrefix(line, "tablehn_homepage") || strings.HasPrefix(line, "tabletrakt") || strings.HasPrefix(line, "tablevideo_lengths")
+		return strings.HasPrefix(line, "tablebook_libraries") || strings.HasPrefix(line, "tablebooks") || strings.HasPrefix(line, "tablehn_homepage") || strings.HasPrefix(line, "tablestremio") || strings.HasPrefix(line, "tabletrakt") || strings.HasPrefix(line, "tablevideo_lengths")
 	}
 	if after := slices.DeleteFunc(contents(t, path), added); !slices.Equal(after, before) {
 		t.Errorf("opening it changed %q to %q", before, after)

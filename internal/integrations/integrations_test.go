@@ -17,14 +17,13 @@ func TestOnlyWhatIsSetUpIsConfigured(t *testing.T) {
 	whole, _ := apptest.WithFeeds(t)
 	whole.Config.BookOrbit = config.BookOrbit{Key: "key", PublicURL: "https://books.example", URL: "http://127.0.0.1:1"}
 	whole.Config.HomeAssistant = config.Service{Key: "key", URL: "http://127.0.0.1:1"}
-	whole.Config.Trakt = config.Trakt{ID: "id", Secret: "secret"}
 	whole.SetModel("http://127.0.0.1:1")
 	for name, test := range map[string]struct {
 		app                   *apptest.Test
 		configured, connected []string
 	}{
-		"nothing chosen": {bare, []string{"podcast", "hn", "reddit"}, []string{"hn", "reddit"}},
-		"everything":     {whole, []string{"book", "podcast", "trakt", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}, []string{"book", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}},
+		"nothing chosen": {bare, []string{"podcast", "stremio", "hn", "reddit"}, []string{"hn", "reddit"}},
+		"everything":     {whole, []string{"book", "podcast", "stremio", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}, []string{"book", "youtube", "miniflux", "hn", "reddit", "karakeep", "ai", "homeassistant"}},
 	} {
 		r := test.app.App.Registry
 		var configured, connected []string

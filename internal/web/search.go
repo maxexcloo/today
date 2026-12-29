@@ -61,7 +61,7 @@ func match(i store.Item, words []string) int {
 		origin = "r/" + origin
 	}
 	// Every video is on YouTube and every episode, book and film at one site, and a text post is only on Reddit.
-	if site := store.Domain(i.URL); i.Source != "book" && i.Source != "podcast" && i.Source != "trakt" && i.Source != "youtube" && !(i.Source == "reddit" && site == store.Domain(i.DiscussionURL)) {
+	if site := store.Domain(i.URL); i.Source != "book" && i.Source != "podcast" && (story{i}).Kind() != "stremio" && i.Source != "youtube" && !(i.Source == "reddit" && site == store.Domain(i.DiscussionURL)) {
 		origin += " " + site
 	}
 	origin = fold(origin)
@@ -157,9 +157,11 @@ func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searc
 		return l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
 	}
 	scopes := []searchScope{{label: "Everything", holds: func(store.Item) bool { return true }}}
-	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"TV & Film", "trakt"}, {"Books", "book"}, {"Feeds", "feed"}} {
+	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Stremio", "stremio"}, {"Books", "book"}, {"Feeds", "feed"}} {
 		// Karakeep's other entries came from no feed.
-		scopes = append(scopes, searchScope{label: each[0], name: each[1], holds: func(i store.Item) bool { return i.Source == each[1] && (i.ID != 0 || each[1] != "feed") }})
+		scopes = append(scopes, searchScope{label: each[0], name: each[1], holds: func(i store.Item) bool {
+			return (i.Source == each[1] || each[1] == "stremio" && i.Source == "trakt") && (i.ID != 0 || each[1] != "feed")
+		}})
 	}
 	if s.registry.Has(integration.Karakeep) {
 		scopes = append(scopes, searchScope{label: "Saved", name: "saved", holds: func(i store.Item) bool {

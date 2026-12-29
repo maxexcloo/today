@@ -134,7 +134,7 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 	l.Watch("5", "later")
 	unsent := apptest.Itoa(l.List("Unsent").ID)
-	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/youtube YouTube 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/stremio Stremio 0", "/queue/youtube YouTube 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
 	handler := l.Handler()
 	for path, current := range map[string]string{
 		"/queue":                        "Everything",

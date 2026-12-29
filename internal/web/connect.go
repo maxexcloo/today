@@ -9,7 +9,7 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-// pairPage shows how a sign-in with a code goes, on a page among those of what the service brings.
+// pairPage shows how a sign-in with a code or password goes, on a page among those of what the service brings.
 func (s *server) pairPage(m integration.Meta, pairer integration.Pairer) http.HandlerFunc {
 	back, prompt := view{Source: m.Source}, pairer.Prompt()
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +31,7 @@ func (s *server) pairPage(m integration.Meta, pairer integration.Pairer) http.Ha
 		w.Header().Set("Cache-Control", "no-store")
 		s.render(w, "connect.gohtml", map[string]any{
 			"BackAddress": back.address(), "BackLabel": m.Label, "ConnectAddress": prompt.Address, "ConnectedLine": prompt.Soon,
-			"Look": look, "Name": m.Name, "Pairing": shown, "Places": places, "Title": "Connect " + m.Name + " · Today",
+			"Look": look, "Name": m.Name, "Pairing": shown, "Password": prompt.Password, "Places": places, "Title": "Connect " + m.Name + " · Today",
 		})
 	}
 }
@@ -43,7 +43,7 @@ type connection struct{ Address, Name, Use string }
 // offers only YouTube, as its Queue button is on stories too.
 func (s *server) connect(ctx context.Context, v view) connection {
 	service := v.service()
-	if v.Source == "podcast" || v.Source == "trakt" || v.Source == "youtube" {
+	if v.Source == "podcast" || v.Source == "stremio" || v.Source == "youtube" {
 		service = v.Source
 	}
 	connector, ok := integration.Find[integration.Connector](s.registry, service)

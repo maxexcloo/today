@@ -19,7 +19,7 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
-  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage)`
+  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), '')`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel, show or library. It is
 // "" when that isn't known.
@@ -30,7 +30,7 @@ const itsOrigin = `CASE source WHEN 'book' THEN IFNULL((SELECT library_id FROM b
 // Item is a story, post, video, episode, show, film, book or saved link.
 type Item struct {
 	ID            int64
-	Source        string // book, feed, hn, link, podcast, reddit, trakt or youtube
+	Source        string // book, feed, hn, link, podcast, reddit, stremio or youtube, or trakt from before Stremio took its place
 	ExternalID    string
 	Title         string
 	URL           string
@@ -38,7 +38,7 @@ type Item struct {
 	Section       string // The subreddit, channel, feed, show, authors or a saved link's site.
 	Points        int
 	Comments      int
-	Picture       string    // A Reddit post's picture on Redlib, or a book's cover here.
+	Picture       string    // A Reddit post's picture on Redlib, a book's cover here, or a poster or still from Stremio.
 	At            time.Time // When it reached the front page, was published elsewhere or was saved.
 	Rating        int       // -1, 0 or 1
 	Read          bool
@@ -56,6 +56,7 @@ type Item struct {
 	BookStatus    string // BookOrbit's name for a book's, such as reading, or "".
 	BookProgress  int    // How far the reader is in a book, from 0 to 100.
 	Homepage      bool   // Whether a story was on Hacker News's front page when it was last read.
+	Resume        string // Where a show goes on from in Stremio, or "".
 }
 
 // Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -203,8 +204,8 @@ func (s *Store) Since(ctx context.Context, source string, from time.Time) ([]Ite
 // from leaves only a source's items, and with an origin only those of that subreddit, channel, show or library.
 const from = `source = ?1 AND (?2 = '' OR ` + itsOrigin + ` = ?2 COLLATE NOCASE)`
 
-// Between are a source's items from one time until another, or only those of an origin. Those only on Trakt's
-// watchlist belong to no day, here and below.
+// Between are a source's items from one time until another, or only those of an origin. The shows and films
+// of Stremio's library belong to no day, here and below.
 func (s *Store) Between(ctx context.Context, source, origin string, start, end time.Time) ([]Item, error) {
 	return s.items(ctx, from+` AND at >= ?3 AND at < ?4 AND `+isDated, source, origin, start.Unix(), end.Unix())
 }
@@ -236,7 +237,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
-			&i.BookStatus, &i.BookProgress, &i.Homepage); err != nil {
+			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)
