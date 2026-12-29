@@ -3,6 +3,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/today/internal/config"
@@ -20,6 +22,8 @@ import (
 // Service is the model and what it is asked for.
 type Service struct {
 	briefings, scores *integration.Job
+
+	ranked atomic.Int64 // When stories were last ranked without a failure, in seconds, or 0 to rank any soon.
 
 	client  *http.Client
 	conf    config.OpenAI
@@ -52,6 +56,7 @@ func (s *Service) Start(ctx context.Context) {
 
 // SyncNow asks for both soon. A briefing is still only made when one is due.
 func (s *Service) SyncNow() {
+	s.ranked.Store(0)
 	s.scores.SyncNow()
 	s.briefings.SyncNow()
 }
@@ -77,23 +82,23 @@ func (s *Service) Reports() []integration.Status {
 	return on
 }
 
+// ask gives the model's reply. No error of it holds an answer, as one can quote what was sent.
 func (s *Service) ask(ctx context.Context, prompt string, input any) (string, error) {
-	encoded, err := json.Marshal(input)
-	if err != nil {
-		return "", err
-	}
 	type message struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`
 	}
 	content, err := integration.Request(ctx, s.client, http.MethodPost, s.conf.URL+"/chat/completions", http.Header{"Authorization": {"Bearer " + s.conf.Key}},
-		map[string]any{"model": s.conf.Model, "messages": []message{{"system", prompt}, {"user", string(encoded)}}})
+		map[string]any{"model": s.conf.Model, "messages": []message{{"system", prompt}, {"user", encode(input)}}})
+	if status, ok := errors.AsType[*integration.StatusError](err); ok {
+		return "", &integration.StatusError{Code: status.Code, Message: fmt.Sprintf("the model answered %d %s", status.Code, http.StatusText(status.Code))}
+	}
 	if err != nil {
 		return "", err
 	}
 	var reply struct{ Choices []struct{ Message message } }
 	if err := json.Unmarshal(content, &reply); err != nil {
-		return "", err
+		return "", errors.New("the model's answer isn't in the usual form")
 	}
 	if len(reply.Choices) == 0 || strings.TrimSpace(reply.Choices[0].Message.Content) == "" {
 		return "", errors.New("the model's reply is empty")
@@ -101,22 +106,13 @@ func (s *Service) ask(ctx context.Context, prompt string, input any) (string, er
 	return strings.TrimSpace(reply.Choices[0].Message.Content), nil
 }
 
-// decodeReply reads a reply's JSON, which may be in a code block.
-func decodeReply(reply string, into any) error {
-	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
-	if start < 0 || end < start {
-		return errors.New("the model's reply has no JSON")
-	}
-	if err := json.Unmarshal([]byte(reply[start:end+1]), into); err != nil {
-		return fmt.Errorf("the model's reply: %w", err)
-	}
-	return nil
-}
-
-// size is how many bytes a value takes in a list in the prompt.
-func size(value any) int {
-	encoded, _ := json.Marshal(value) // Only text, numbers, lists and maps are given.
-	return len(encoded) + 1
+// encode is a value as JSON for a prompt, without the longer forms of &, < and > that only a page needs.
+func encode(value any) string {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	encoder.Encode(value) // Only text, numbers, lists and maps are given.
+	return strings.TrimSpace(b.String())
 }
 
 func clip(text string, limit int) string {

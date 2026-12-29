@@ -1,10 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -12,51 +14,98 @@ import (
 type Signal string
 
 const (
-	Disliked   Signal = "disliked"
-	Liked      Signal = "liked"
-	Queued     Signal = "queued" // Kept to watch or hear, or watched or heard.
-	Bookmarked Signal = "bookmarked"
-	Listed     Signal = "listed"
-	Opened     Signal = "opened"
+	Disliked Signal = "disliked"
+	Saved    Signal = "saved" // Bookmarked, in a list, kept to watch or hear, or watched or heard.
+	Liked    Signal = "liked"
+	Opened   Signal = "opened"
+	Passed   Signal = "passed" // Read without being opened.
 )
 
 var signals = map[Signal]string{
-	Disliked:   "rating = -1",
-	Liked:      "rating = 1",
-	Queued:     "watch != ''",
-	Bookmarked: isBookmarked,
-	Listed:     isListed,
-	Opened:     isOpened,
+	Disliked: "rating = -1",
+	Saved:    "watch != '' OR " + isBookmarked + " OR " + isListed,
+	Liked:    "rating = 1",
+	Opened:   isOpened,
+	Passed:   "read = 1 AND id IN (SELECT item_id FROM skipped)",
 }
 
 // isUntouched are the items the reader has done nothing with.
 const isUntouched = `rating = 0 AND watch = '' AND read = 0 AND NOT ` + isBookmarked + ` AND NOT ` + isListed
 
-// Signalled are the items the reader gave a signal, newest first. Books and what is in
-// Stremio aren't ranked, so they are left out.
+// maxWeak is how many of the newest items only opened or passed over are read, as each says little and they are most
+// of what is stored.
+const maxWeak = 2000
+
+// Signalled are the items the reader gave a signal, newest first, with only what ranking needs of each: every one they
+// voted on or saved, and the newest of the rest. Books and what is in Stremio aren't ranked, so they are left out.
 func (s *Store) Signalled(ctx context.Context, signal Signal) ([]Item, error) {
 	where, ok := signals[signal]
 	if !ok {
 		return nil, fmt.Errorf("no signal called %s", signal)
 	}
-	return s.items(ctx, "source NOT IN ('book', 'stremio', 'trakt') AND ("+where+")")
+	limit := -1
+	if signal == Opened || signal == Passed {
+		limit = maxWeak
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, points, comments, at FROM items
+		WHERE source NOT IN ('book', 'stremio', 'trakt') AND (`+where+`) ORDER BY at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var i Item
+		var at int64
+		if err := rows.Scan(&i.ID, &i.Source, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points, &i.Comments, &at); err != nil {
+			return nil, err
+		}
+		i.At = time.Unix(at, 0)
+		items = append(items, i)
+	}
+	return items, rows.Err()
 }
 
-// Unscored are the untouched items from after a time that have no score, newest first. Links the reader
-// saved are no suggestions, and neither are their own books or what they follow in Stremio.
+// isRankable are the untouched items from after a time. Links the reader saved are no suggestions, and neither are
+// their own books or what they follow in Stremio.
+const isRankable = `at > ? AND source NOT IN ('book', 'link', 'stremio', 'trakt') AND ` + isUntouched
+
+// Unscored are the untouched items from after a time that have no score, newest first.
 func (s *Store) Unscored(ctx context.Context, from time.Time) ([]Item, error) {
-	return s.items(ctx, "at > ? AND source NOT IN ('book', 'link', 'stremio', 'trakt') AND "+isUntouched+" AND id NOT IN (SELECT item_id FROM scores)", from.Unix())
+	return s.items(ctx, isRankable+" AND id NOT IN (SELECT item_id FROM scores)", from.Unix())
 }
 
-// SetScore keeps how much the reader will probably like an item, from 0 to 100.
-func (s *Store) SetScore(ctx context.Context, id int64, score int) error {
-	return s.exec(ctx, `INSERT OR REPLACE INTO scores VALUES (?, ?)`, id, score)
+// Votes are how many items the reader said yes to, by liking or saving them, and no.
+type Votes struct{ Yes, No int }
+
+// Outdated are the untouched items from after a time scored when the votes differed by at least a number, the best
+// first. One scored before that was kept counts as scored without any.
+func (s *Store) Outdated(ctx context.Context, from time.Time, now Votes, change int) ([]Item, error) {
+	items, err := s.items(ctx, isRankable+` AND id IN (SELECT scores.item_id FROM scores LEFT JOIN scored USING (item_id)
+		WHERE ABS(? - IFNULL(yes, 0)) + ABS(? - IFNULL(no, 0)) >= ?)`, from.Unix(), now.Yes, now.No, change)
+	slices.SortStableFunc(items, func(x, y Item) int { return cmp.Compare(y.Score, x.Score) })
+	return items, err
+}
+
+// SetScores keeps how much the reader will probably like items, from 0 to 100, and the votes that was judged by.
+func (s *Store) SetScores(ctx context.Context, scores map[int64]int, by Votes) error {
+	return s.together(ctx, func(exec execute) error {
+		for id, score := range scores {
+			if _, err := exec(`INSERT OR REPLACE INTO scores VALUES (?, ?)`, id, score); err != nil {
+				return err
+			}
+			if _, err := exec(`INSERT OR REPLACE INTO scored VALUES (?, ?, ?)`, id, by.Yes, by.No); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Likely are the untouched items from after a time that the reader will probably like, best first and up to
 // a limit from each source, so a busy one can't crowd out the rest.
 func (s *Store) Likely(ctx context.Context, from time.Time, limit int) ([]Item, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, source, section, points, comments, score FROM (
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, url, source, section, points, comments, score FROM (
 			SELECT *, ROW_NUMBER() OVER (PARTITION BY source ORDER BY score DESC, points DESC, id DESC) AS place
 			FROM items JOIN scores ON item_id = id WHERE at > ? AND score > 50 AND `+isUntouched+`)
 		WHERE place <= ? ORDER BY score DESC, place, id DESC`, from.Unix(), limit)
@@ -67,7 +116,7 @@ func (s *Store) Likely(ctx context.Context, from time.Time, limit int) ([]Item, 
 	var items []Item
 	for rows.Next() {
 		var i Item
-		if err := rows.Scan(&i.ID, &i.Title, &i.Source, &i.Section, &i.Points, &i.Comments, &i.Score); err != nil {
+		if err := rows.Scan(&i.ID, &i.Title, &i.URL, &i.Source, &i.Section, &i.Points, &i.Comments, &i.Score); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

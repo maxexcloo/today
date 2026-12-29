@@ -113,7 +113,7 @@ person to host themselves.
 - **Ranking:** an AI model learns from what you like, dislike, open, play, save,
   queue and add to lists or playlists. It judges each story, video and episode by itself, as you may like only some of a
   creator's. Whatever the order, stories you probably won't like sort below the rest of their day or longer period;
-  nothing is hidden, and nothing moves because you read or press something.
+  nothing is hidden, and nothing moves at once because you read or press something.
 - **Daily Briefing:** a few sentences at the top of today's Hacker News and Reddit pages on the new
   stories you will probably like most, from every news source but no videos or podcasts, each linked to its
   story. With Home Assistant, today's weather, events and due reminders come first, with or without an AI model. It folds away.
@@ -154,19 +154,25 @@ subreddit that had no posts among them.
 
 ### AI
 
-Ranking starts once you have acted on five stories. It learns most from likes and dislikes,
-then from stories saved, lists and videos or episodes played or queued, and a little from stories opened; not opening
-one, or marking it as read without opening it, means nothing. It sends the titles, sources and sections of up to 40 stories of each
-kind and of the last two days' new stories, with the titles of up to eight more of each kind from each new story's
-subreddit, channel, feed or show. A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15
-minutes, with every source taking turns. Each story is scored once, and counts as 50 of 100 until then. Summaries send the story's title and
-part of its comments. Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
+Ranking starts once you have acted on five stories. It learns most from dislikes, from stories saved, listed, queued
+or played, and from likes, a little from stories opened, and least from those marked as read without opening them, as many
+are only skimmed past. It sends the titles, sources and sections of new stories, with their points, comment counts and, for Hacker News, site. With them go
+the titles, sources and sections of the newest few of each kind, and of up to 150 more that share words, a site or a section with
+the new ones, from all you voted on or saved and the newest 2,000 each you opened or passed over.
+
+A request holds up to 50 new stories in at most 50 KB, and up to four are made every 15 minutes, with every source taking turns. Fewer than 25 new
+stories wait up to an hour for more. Each counts as 50 of 100 until it is scored, and one a reply leaves out is asked about again. Once you have
+voted on or saved 20 more, or a tenth more when that is higher, the last two days' unread stories are scored again: in the room left in those requests, or in
+one an hour without new stories.
+
+Summaries send the story's title and the comments that are liked and answered most, at any depth, with those they answer.
+Without `OPENAI_BASE_URL`, nothing is sent and all of this is off.
 
 The briefing is one request, made within an hour of each time chosen in Settings: 5 am, 11 am and 5 pm at first. It
-picks from ranked stories, so it stops soon after AI Ranking is turned off. A failed
-one is tried again hourly, keeping the last briefing until then. It sends the titles, sources, sections,
-points, comment counts and scores of up to 12 stories from each news source, and needs five from the
-last day that you haven't touched and will probably like.
+picks from ranked stories, so it stops soon after AI Ranking is turned off. It never tells a story twice, and leaves out a sentence that has a
+number its title doesn't. A failed one is tried again hourly, keeping the last briefing until then. It sends what the last one said, and the titles, sources, sections,
+points, comment counts and scores of up to 12 stories from each news source and three from each subreddit or feed. It needs five from the
+last day that you haven't touched, will probably like and weren't told of, and keeps the last briefing until there are.
 
 ### Karakeep
 
@@ -387,6 +393,14 @@ Install the [shared Mise configuration](https://github.com/maxexcloo/dotfiles#sh
 ```sh
 mise run check
 REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example mise run serve
+```
+
+To see how well stories are ranked, give a copy of the database to the measuring tool. It ranks your newest choices by your earlier
+ones, only reads the copy, and prints only totals. With `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` set, it asks that model too, in about eight
+requests:
+
+```sh
+go run ./cmd/measure copy.db
 ```
 
 ## Licence
