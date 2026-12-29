@@ -23,25 +23,34 @@ func TestVideosShowTheirLength(t *testing.T) {
 		t.Fatal(err)
 	}
 	own, away := `<span class="length">13 Min,</span>`, `<span class="length">1 Hr 2 Min,</span>`
-	for path, want := range map[string][]string{
-		"/youtube": {own}, "/queue": {own, away}, "/queue/youtube": {own, away}, l.ListOf("youtube", "mine").Address(): {away}, "/search?q=elsewhere": {away},
+	ownStamp, awayStamp := `<span class="stamp" aria-label="13 Min">12:34</span>`, `<span class="stamp" aria-label="1 Hr 2 Min">1:02:03</span>`
+	for path, want := range map[string]struct{ meta, stamp []string }{
+		"/youtube":                            {[]string{own}, []string{ownStamp}},
+		"/queue":                              {[]string{own, away}, []string{ownStamp, awayStamp}},
+		"/queue/youtube":                      {[]string{own, away}, []string{ownStamp, awayStamp}},
+		l.ListOf("youtube", "mine").Address(): {[]string{away}, []string{awayStamp}},
+		"/search?q=elsewhere":                 {[]string{away}, []string{awayStamp}},
 	} {
 		for _, view := range []string{"cards", "list", "thumbnails"} {
 			request := httptest.NewRequest(http.MethodGet, path, nil)
-			for _, name := range []string{"view-youtube", "view-other"} {
+			for _, name := range []string{"view-youtube", "view-saved"} {
 				request.AddCookie(&http.Cookie{Name: name, Value: view})
 			}
 			response := httptest.NewRecorder()
 			l.Handler().ServeHTTP(response, request)
 			page := response.Body.String()
 			checkMarkup(t, path+" as "+view, page)
-			for _, each := range want {
+			expected, class := want.meta, `class="length"`
+			if view == "thumbnails" {
+				expected, class = want.stamp, `class="stamp"`
+			}
+			for _, each := range expected {
 				if strings.Count(page, each) != 1 {
 					t.Errorf("%s as %s has no %s", path, view, each)
 				}
 			}
-			if n := strings.Count(page, `class="length"`); n != len(want) {
-				t.Errorf("%s as %s has %d lengths", path, view, n)
+			if n := strings.Count(page, class); n != len(expected) {
+				t.Errorf("%s as %s has %d %s", path, view, n, class)
 			}
 		}
 	}

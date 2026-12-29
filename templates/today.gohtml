@@ -100,6 +100,7 @@
       {{template "icon" .Kind}}
       {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
     </a>
+    {{with .Stamp}}<span class="stamp" aria-label="{{$.Duration}}">{{.}}</span>{{end}}
     {{if .Picks}}
       {{if .Lists}}<div class="quick">{{template "lists" .}}</div>{{end}}
     {{else if .Queues}}
@@ -112,7 +113,10 @@
   <div class="about">
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
     {{if .Extras karakeep}}{{template "dots" .}}{{end}}
-    {{template "meta" .}}
+    <div class="meta">
+      <span class="by">{{template "mark" .Kind}} <b>{{template "from" .}}</b></span>
+      <span>{{if .Points}}{{plural .Points "Point"}}, {{end}}{{with .Reading}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>
+    </div>
     {{if .Known}}{{template "votes" .}}{{end}}
   </div>
   {{if .Extras karakeep}}

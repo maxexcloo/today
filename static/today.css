@@ -1137,6 +1137,10 @@ main > h2:first-child {
 
 /* The votes end the row below the title, without their names. */
 .about > .title {
+  grid-column: 1 / 4;
+}
+
+.about:has(> .dots) > .title {
   grid-column: 1 / 3;
 }
 
@@ -1145,7 +1149,16 @@ main > h2:first-child {
 }
 
 .about > .meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   grid-column: 1;
+}
+
+.about > .meta .by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .about .votes {
@@ -1188,12 +1201,28 @@ main > h2:first-child {
   background: var(--high);
 }
 
+/* A video's or episode's length in the bottom corner of its picture, as YouTube shows it. */
+.stamp {
+  background: #000000cc;
+  border-radius: 4px;
+  bottom: 6px;
+  color: #ffffff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 1px 5px;
+  pointer-events: none;
+  position: absolute;
+  right: 6px;
+}
+
 /* The buttons on a picture are dark on any of them. The icon is the disc, inside a larger target. */
 .quick {
-  bottom: 4px;
   display: flex;
   position: absolute;
   right: 4px;
+  top: 4px;
 }
 
 .quick a,
