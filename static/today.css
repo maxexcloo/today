@@ -99,14 +99,18 @@ main > :is(article, h2, .briefing, .comment, .divide, .grid, .results, .summary,
 body {
   background: var(--page);
   color: var(--text);
+  display: flex;
+  flex-direction: column;
   font:
     15px/1.4 Inter,
     system-ui,
     sans-serif;
   margin: 0 auto;
   max-width: 1188px;
+  min-height: 100vh;
+  min-height: 100dvh;
   overflow-wrap: anywhere;
-  padding: 0 16px 50px;
+  padding: 0 16px 24px;
 }
 
 .full {
@@ -316,14 +320,21 @@ symbol text {
 }
 
 .page {
-  align-items: start;
+  align-items: stretch;
   display: grid;
+  flex: 1;
   gap: 16px;
   grid-template-columns: 240px minmax(0, 1fr);
   padding-top: 6px;
 }
 
+.page > main {
+  display: flex;
+  flex-direction: column;
+}
+
 .side {
+  align-self: start;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -460,11 +471,6 @@ symbol text {
 /* One that all fits would keep the wheel to itself too, so only those that never do have this. */
 .places.long {
   overscroll-behavior: contain;
-}
-
-/* The names line up with their source's. */
-.places a {
-  padding-left: 36px;
 }
 
 /* A closed list still shows the current one, after it. */
@@ -1888,7 +1894,8 @@ footer {
   flex-wrap: wrap;
   gap: 4px 16px;
   justify-content: center;
-  margin-top: 16px;
+  margin-top: auto;
+  padding-top: 16px;
 }
 
 .text,
@@ -1964,7 +1971,7 @@ pre {
   /* As large to a finger at any zoom. */
   body {
     --touch: calc(44px / var(--zoom));
-    padding: 0 6px 50px;
+    padding: 0 6px 24px;
   }
 
   .home {
@@ -1976,7 +1983,12 @@ pre {
   }
 
   .page {
-    display: block;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .page > main {
+    flex: 1;
   }
 
   .side {
@@ -2450,7 +2462,7 @@ pre {
 }
 
 body:has(.player:not([hidden])) {
-  padding-bottom: calc(50px + var(--player));
+  padding-bottom: calc(24px + var(--player));
 }
 
 @media (max-width: 800px) {
