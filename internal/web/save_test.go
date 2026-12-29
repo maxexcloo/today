@@ -473,6 +473,32 @@ func TestSavedThreadShowsItsComments(t *testing.T) {
 	}
 }
 
+func TestThreadCanBeRatedBeforeItIsStored(t *testing.T) {
+	l := apptest.WithPages(t)
+	press := func(path, source, id, value string, want int) {
+		t.Helper()
+		form := url.Values{"source": {source}, "url": {"https://news.ycombinator.com/item?id=" + id}, "value": {value}}
+		if code := l.Post("/item/0/"+path, form); code != want {
+			t.Errorf("%s of %s from %q gave %d", path, id, source, code)
+		}
+	}
+	press("rating", "", "70", "1", http.StatusNotFound)
+	press("rating", "hn", "71", "1", http.StatusNotFound) // A comment.
+	if n := l.Count(`SELECT COUNT(*) FROM items`); n != 2 {
+		t.Errorf("those made %d items", n)
+	}
+	press("rating", "hn", "70", "1", http.StatusSeeOther)
+	press("read", "hn", "70", "", http.StatusSeeOther)
+	if i := l.Item(3); i.Source != "hn" || i.ExternalID != "70" || i.Title != "An old story" || i.At.Unix() != 1200000000 || i.Rating != 1 || !i.Read {
+		t.Errorf("got %+v", i)
+	}
+	press("rating", "hn", "1", "-1", http.StatusSeeOther) // Already here.
+	l.Rated(1, -1)
+	if n := l.Count(`SELECT COUNT(*) FROM items`); n != 3 {
+		t.Errorf("got %d items", n)
+	}
+}
+
 func TestSkippingIsNotOpening(t *testing.T) {
 	l := apptest.New(t)
 	type update struct {
