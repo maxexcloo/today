@@ -205,13 +205,18 @@ type arguments struct {
 // readOnly is what every tool here is.
 var readOnly = annotations{ReadOnly: true, Idempotent: true}
 
-// tools are what can be asked for. Queue has books only once BookOrbit is set up, and the briefing the day once Home
-// Assistant is.
+// tools are what can be asked for. Queue has books only once BookOrbit is set up and a watchlist once Trakt
+// is, and the briefing the day once Home Assistant is.
 func (s *server) tools() []tool {
 	queued := "Get the videos and podcast episodes in Queue, newest first, and how many there are."
 	if s.registry.Has(integration.BookOrbit) {
 		queued = "Get the videos, podcast episodes and books being read or to read in Queue, and how many there are. They are newest first, " +
 			"but for book alone, those being read come before those to read."
+	}
+	scopes := "hn, reddit, youtube, podcast, book, feed, saved"
+	if s.registry.Has(integration.Trakt) {
+		queued += " The shows and films on the reader's Trakt watchlist are there too, as trakt."
+		scopes = "hn, reddit, youtube, podcast, trakt, book, feed, saved"
 	}
 	briefed := "Get the latest daily briefing, the best unread items of today and yesterday, counts of what is unread, saved " +
 		"and in Queue, and how each service's syncs are going. The briefing is null when there is none from the last 24 hours."
@@ -260,7 +265,7 @@ func (s *server) tools() []tool {
 			Description: "Search the titles, sections and sites of everything stored for items holding every word, best first.",
 			InputSchema: takes(usualFound, mostFound, map[string]any{
 				"query": map[string]any{"type": "string", "description": "The words to search for."},
-				"in":    map[string]any{"type": "string", "description": "Where to search: hn, reddit, youtube, podcast, book, feed, saved or a list's ID. Everywhere when left out."},
+				"in":    map[string]any{"type": "string", "description": "Where to search: " + scopes + " or a list's ID. Everywhere when left out."},
 			}, "query"),
 			Annotations: readOnly,
 			usual:       usualFound, most: mostFound,

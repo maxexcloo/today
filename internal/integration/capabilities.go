@@ -29,10 +29,14 @@ type Disconnector interface {
 type Prompt struct {
 	Address string // Where the button posts to.
 	Use     string // What connecting it adds.
+	Soon    string // What its page says once it is connected with a code.
 }
 
-// Pairer is an integration signed in to with a code, on a page that shows how that goes.
-type Pairer interface{ Pairing() Pairing }
+// Pairer is an integration signed in to with a code, on a page at its prompt's address that shows how that goes.
+type Pairer interface {
+	Connector
+	Pairing() Pairing
+}
 
 // Pairing is a sign-in, from asking for a code until it is approved or ends.
 type Pairing struct {

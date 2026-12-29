@@ -142,6 +142,8 @@ CREATE TABLE IF NOT EXISTS unsent (
   kind TEXT NOT NULL,
   UNIQUE (item_id, kind)
 ) STRICT;
+-- What Trakt's items are, episode, show or movie, and whether a show or film is on the reader's watchlist there.
+CREATE TABLE IF NOT EXISTS trakt (item_id INTEGER PRIMARY KEY, kind TEXT NOT NULL, watchlist INTEGER NOT NULL DEFAULT 0) STRICT;
 -- The IDs of the channels that videos are from.
 CREATE TABLE IF NOT EXISTS videos (url TEXT PRIMARY KEY, channel TEXT NOT NULL) STRICT, WITHOUT ROWID;
 -- How often each subreddit's page was opened on a day, such as 2026-01-31, or a channel's or show's, whose

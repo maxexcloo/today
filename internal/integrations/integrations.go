@@ -15,6 +15,7 @@ import (
 	"github.com/maxexcloo/today/internal/integrations/miniflux"
 	"github.com/maxexcloo/today/internal/integrations/pocketcasts"
 	"github.com/maxexcloo/today/internal/integrations/reddit"
+	"github.com/maxexcloo/today/internal/integrations/trakt"
 	"github.com/maxexcloo/today/internal/integrations/youtube"
 	"github.com/maxexcloo/today/internal/store"
 )
@@ -31,6 +32,7 @@ type All struct {
 	Miniflux      *miniflux.Service
 	PocketCasts   *pocketcasts.Service
 	Reddit        *reddit.Service
+	Trakt         *trakt.Service
 	YouTube       *youtube.Service
 }
 
@@ -48,6 +50,7 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 		Miniflux:      miniflux.New(conf.Miniflux, client, st, func() { r.SendNow(integration.Karakeep, integration.YouTube) }),
 		PocketCasts:   pocketcasts.New(st),
 		Reddit:        reddit.New(conf.Redlib, client, st),
+		Trakt:         trakt.New(conf.Trakt, client, st),
 	}
 	var feeds youtube.Feeds // Left nil without Miniflux, as subscriptions then have nowhere to go.
 	if conf.Miniflux.URL != "" {
@@ -58,6 +61,6 @@ func New(conf config.Config, client *http.Client, st *store.Store) *All {
 	st.SendsLikes = conf.Google.ID != ""
 
 	// This is the sidebar's order: from A to Z by section, then by label.
-	r.Add(a.BookOrbit, a.PocketCasts, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI, a.HomeAssistant)
+	r.Add(a.BookOrbit, a.PocketCasts, a.Trakt, a.YouTube, a.Miniflux, a.HackerNews, a.Reddit, a.Karakeep, a.AI, a.HomeAssistant)
 	return a
 }

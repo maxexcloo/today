@@ -156,7 +156,7 @@ func (i story) Origin() string {
 }
 
 // sourceNames are what the source icons are called.
-var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "youtube": "YouTube"}
+var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacker News", "link": "Saved Link", "podcast": "Podcast", "reddit": "Reddit", "trakt": "TV & Film", "youtube": "YouTube"}
 
 // choice is a list in an item's menu.
 type choice struct {

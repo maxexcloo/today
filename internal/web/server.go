@@ -64,7 +64,6 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("/mcp", s.mcp)
 	mux.HandleFunc("GET /podcasts", s.today(view{Source: "podcast"}))
 	mux.HandleFunc("GET /podcasts/{sub}", s.today(view{Source: "podcast"}))
-	mux.HandleFunc("GET /podcasts/connect", s.pairPage)
 	mux.HandleFunc("GET /queue", s.today(view{Source: "queue"}))
 	mux.HandleFunc("GET /queue/playlist", s.today(view{Source: "own"}))
 	mux.HandleFunc("GET /queue/up-next", s.today(view{Source: "upnext"}))
@@ -73,6 +72,9 @@ func (s *server) handler(files fs.FS) http.Handler {
 	}
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", s.discussion)
 	mux.HandleFunc("GET /reddit", s.today(view{Source: "reddit"}))
+	if s.registry.Has(integration.Trakt) {
+		mux.HandleFunc("GET /tv", s.today(view{Source: "trakt"}))
+	}
 	mux.HandleFunc("GET /youtube", s.today(view{Source: "youtube"}))
 	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
 		mux.HandleFunc("GET /r/{sub}"+end, s.today(view{Source: "reddit"}))
@@ -114,6 +116,11 @@ func (s *server) handler(files fs.FS) http.Handler {
 	})
 	if s.registry.Has(integration.YouTube) {
 		mux.HandleFunc("GET /playlist", s.today(view{Source: "list"}))
+	}
+	for _, each := range s.registry.All() {
+		if pairer, ok := integration.Find[integration.Pairer](s.registry, each.Meta().ID); ok {
+			mux.HandleFunc("GET "+pairer.Prompt().Address, s.pairPage(each.Meta(), pairer))
+		}
 	}
 	for _, each := range integration.Each[integration.Router](s.registry) {
 		for pattern, handler := range each.Routes() {

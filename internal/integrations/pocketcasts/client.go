@@ -102,7 +102,8 @@ func (p *Service) Meta() integration.Meta {
 
 // Prompt offers to sign in.
 func (p *Service) Prompt() integration.Prompt {
-	return integration.Prompt{Address: "/podcasts/connect", Use: "Add the shows you follow, Up Next and your playlists."}
+	return integration.Prompt{Address: "/podcasts/connect", Use: "Add the shows you follow, Up Next and your playlists.",
+		Soon: "Your new episodes, Up Next and playlists will be here within a few minutes."}
 }
 
 // Routes are those of the sign-in.

@@ -42,7 +42,8 @@ type Test struct {
 
 	asking     sync.Mutex
 	handler    http.Handler
-	YouTubeAPI string // Where the made-up YouTube is.
+	TraktAPI   string // Where the made-up Trakt is, as the next is for YouTube.
+	YouTubeAPI string
 }
 
 // New is the app with nothing in it and only what needs no setting up.
@@ -74,8 +75,11 @@ func (t *Test) Build() {
 	client := &http.Client{Transport: internet{t}}
 	t.App = integrations.New(t.Config, client, t.Store)
 	t.App.Reddit.Pause = 0
-	// Neither is reached unless a test says where.
-	t.App.PocketCasts.API, t.App.YouTube.API = "http://127.0.0.1:1", "http://127.0.0.1:1"
+	// None is reached unless a test says where.
+	t.App.PocketCasts.API, t.App.Trakt.API, t.App.YouTube.API = "http://127.0.0.1:1", "http://127.0.0.1:1", "http://127.0.0.1:1"
+	if t.TraktAPI != "" {
+		t.App.Trakt.API = t.TraktAPI
+	}
 	if t.YouTubeAPI != "" {
 		t.App.YouTube.API = t.YouTubeAPI
 	}
