@@ -105,7 +105,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 // change asks the server for one thing for several items, and gives how each went, or nothing when it didn't work.
-async function change(sent) {
+async function change(sent, again) {
   const response = await fetch("/edit", {
     body: sent,
     headers: { Accept: "application/json" },
@@ -116,7 +116,8 @@ async function change(sent) {
   } catch {
     // It says so below.
   }
-  alert(response?.status === 400 ? await response.text() : "That didn't save. Try again.");
+  if (response?.status === 400) fail(await response.text());
+  else fail(unsaved, again);
 }
 
 document.addEventListener("submit", async (event) => {
@@ -139,7 +140,7 @@ document.addEventListener("submit", async (event) => {
   submitter.closest("[popover]")?.hidePopover();
   const { signal } = stay;
   changing = true;
-  const answer = await change(sent);
+  const answer = await change(sent, resend(submitter));
   changing = false;
   if (!answer) return;
   kept.clear(); // They may have what was changed, or count it.
@@ -156,17 +157,17 @@ function showRead({ done, left, said }, chosen, signal) {
   if (signal.aborted) return;
   setPicks(new Set([...chosen.keys()].filter((name) => !left.includes(name))), false);
   recount(signal);
-  tell(said, async () => {
+  tell(said, async function unread() {
     const back = undoing;
     const items = done.map((name) => ["item", name]);
-    const answer = await change(new URLSearchParams([["do", "unread"], ...items]));
+    const answer = await change(new URLSearchParams([["do", "unread"], ...items]), unread);
     if (!answer) return;
     for (const name of answer.done) showUnread(chosen.get(name));
     kept.clear();
     if (signal.aborted) return;
     recount(signal);
     offer();
-    if (undoing === back) undo.hidden = true;
+    if (undoing === back) hush();
   });
 }
 

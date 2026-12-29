@@ -39,13 +39,16 @@ func TestRedlibPosts(t *testing.T) {
 	first := store.Item{
 		Source: "reddit", ExternalID: "abc1", Title: "A title & more", URL: "https://example.com/story",
 		DiscussionURL: "https://reddit.example/r/example/comments/abc1/a_title/", Section: "example",
-		Points: 1356, Comments: 418, Picture: "https://reddit.example/thumb/b/one.jpg", At: posts[0].At,
+		Points: 1356, Comments: 418, Picture: "https://reddit.example/thumb/b/one.jpg", At: posts[0].At, Flair: "News",
 	}
 	if posts[0] != first || !first.At.Equal(time.Date(2026, 12, 27, 3, 21, 22, 0, time.UTC)) {
 		t.Errorf("got %+v", posts[0])
 	}
 	if posts[1].URL != posts[1].DiscussionURL || posts[1].Points != 0 || posts[1].Comments != 1 {
 		t.Errorf("got %+v", posts[1])
+	}
+	if posts[4].Flair != "NSFW" || posts[5].Flair != "Spoiler" || posts[1].Flair != "" {
+		t.Errorf("got %q, %q and %q", posts[4].Flair, posts[5].Flair, posts[1].Flair)
 	}
 	var pictures []string
 	var large []store.Media

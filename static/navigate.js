@@ -116,7 +116,7 @@ function toward(link, story) {
 
 // keep holds on to a page of stories as it is about to go, with all that More added.
 function keep() {
-  if (!document.querySelector("#undo")) return;
+  if (!document.querySelector("main[data-stories]")) return;
   const page = partsOf(document);
   const focused = page.main.contains(document.activeElement) && document.activeElement;
   kept.set(here, { ...page, back: anchor(), focused });
@@ -392,7 +392,8 @@ document.addEventListener("submit", async (event) => {
   if (found === undefined) return;
   if (!found?.page) {
     if (!isSettings) {
-      alert(found?.text || "That didn't save. Try again.");
+      if (found?.text) fail(found.text);
+      else fail(unsaved, resend(submitter));
       return;
     }
     // Each of these can be sent twice.

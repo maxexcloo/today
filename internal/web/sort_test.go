@@ -295,7 +295,7 @@ func TestBooksAreSortedAndFiltered(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", path, got, want)
 		}
 	}
-	if page := l.Page("/books?sort=title"); strings.Contains(page, "<h2>") {
+	if page := l.Page("/books?sort=title"); strings.Contains(main(page), "<h2>") {
 		t.Error("titles are on shelves")
 	}
 	if page := l.Page("/books/2?progress=started"); !strings.Contains(page, "Nothing Matches") {

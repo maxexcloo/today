@@ -7,6 +7,48 @@ let stay = new AbortController();
 // The last pages this one took the place of, by their numbers in the history. Going back puts them back as they were.
 const kept = new Map();
 
+const unsaved = "That didn't save.";
+
+// The bar for what was just done or went wrong. What its button does is about this page, so another page hides it.
+const undo = document.querySelector("#undo");
+let undoing, hiding;
+
+function showBar(text, label, act) {
+  undoing = act;
+  undo.querySelector("span").textContent = text;
+  undo.querySelector(".again").textContent = label;
+  undo.querySelector(".again").hidden = !act;
+  undo.hidden = false;
+  clearTimeout(hiding);
+}
+
+// tell says what was done for a while, with Undo if there is a way to.
+function tell(text, back) {
+  showBar(text, "Undo", back);
+  hiding = setTimeout(hush, 10000);
+}
+
+// fail says what went wrong until the reader has seen it, with Retry if trying again could help.
+const fail = (text, again) => showBar(text, "Retry", again);
+
+function hush() {
+  clearTimeout(hiding);
+  undoing = null;
+  undo.hidden = true;
+}
+
+undo.addEventListener("click", ({ target }) => {
+  if (target.closest(".close")) hush();
+  if (!target.closest(".again")) return;
+  const act = undoing;
+  // What was undone or failed again says so itself.
+  if (target.textContent === "Retry") hush();
+  act?.();
+});
+
+// resend is what presses a form's button again, or nothing once its page is gone.
+const resend = (button) => button.isConnected && (() => button.form.requestSubmit(button));
+
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (event.target.matches('[popover] [action$="/lists"]')) {
@@ -22,7 +64,8 @@ document.addEventListener("submit", async (event) => {
   }).catch(() => null);
   if (!response?.ok) {
     // A list may have come to hold it since the page was loaded.
-    alert(response?.status === 409 ? await response.text() : "That didn't save. Try again.");
+    if (response?.status === 409) fail(await response.text());
+    else fail(unsaved, resend(button));
     return;
   }
   const on = button.getAttribute("aria-pressed") !== "true";
@@ -123,7 +166,7 @@ async function loadLists(menu) {
   }
   if (load.signal.aborted) return;
   if (!found) {
-    sayIn(menu, "The lists didn't load. Open this again to retry.");
+    sayIn(menu, "The lists didn't load. Open this again to try again.");
     return;
   }
   const next = new Map([...found.querySelectorAll("button")].map((each) => [each.value, each]));
@@ -160,7 +203,7 @@ async function file(button) {
     method: "POST",
   }).catch(() => null);
   if (!response?.ok) {
-    alert("That didn't save. Try again.");
+    fail(unsaved, button.isConnected && (() => file(button)));
     return;
   }
   loads.get(menu)?.abort(); // It may have been opened again since.
@@ -376,7 +419,7 @@ async function summarise(link, signal) {
     box.replaceChildren(...page.querySelector(".summary").childNodes);
   } catch {
     if (signal.aborted) return;
-    failed.querySelector("a").textContent = "The summary didn't load. Try again";
+    failed.querySelector("a").textContent = "The summary didn't load. Retry";
     box.replaceChildren(...failed.childNodes);
   }
 }

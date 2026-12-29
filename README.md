@@ -8,7 +8,7 @@ person to host themselves.
   - Highlights, with an AI model: a few sentences on the new stories you will probably like most, from every news source but no
     videos or podcasts, each linked to its story.
   - Continue Reading, Continue Listening and Continue Watching, with the books, episodes, shows and films in progress, then the
-    newest of the rest of Queue. Each heading leads to all of them.
+    newest of the rest of Queue. Each is a row of small tiles, whose heading leads to all of them.
 
   Hide Read leaves out the highlights you opened, and what you read in Queue. Hacker News is at `/hn`, where the old addresses
   of its filters at `/` still lead.
@@ -16,6 +16,8 @@ person to host themselves.
 - **News & Media:** the Daily Briefing, Feeds, Hacker News and Reddit are under News, and BookOrbit, Pocket Casts, Stremio and YouTube are under Media, so videos,
   episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
+- **Progress & Time Left:** a line along the bottom of a cover, poster or thumbnail shows how far you are, and its length becomes
+  the time left once it is started, whichever service it is from.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and Top 10, Top 20 and Top 50% filters. Hacker News has [hckrnews](https://hckrnews.com)'s
   others too: Homepage is what is on its front page now, and All is every story that was. Reddit's All is every post.
@@ -50,13 +52,14 @@ person to host themselves.
   at the top changes the view and the size of its cards, pictures and titles from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube, Pocket Casts, Stremio and BookOrbit, each with its part of Queue, for the whole of Queue
   and for the rest.
-  Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
+  Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and in every view a post's flair, and
   play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
   channel, except a live one.
   Thumbnails have a thumbs up and down below the picture, except Stremio's, which isn't ranked, and on it a video's Playlists, or an episode's Play and Queue.
   Whatever else there is, by name, is in the menu beside the title, or below it for a book.
   A list of episodes is like a podcast app's instead of Hacker News's, with each show's artwork, Play, Queue, Star and
   the same menu.
+- **Since Your Last Visit:** on Hacker News by Newest, a line marks where you were up to when you last had it open, on any device.
 - **Top Stories:** on Hacker News, the comments and points of each day's Top 10 are on a solid colour, the rest of its Top 20
   on a tint and the rest of its Top 50% in bold, whichever filter or order is chosen.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
@@ -66,23 +69,24 @@ person to host themselves.
   the entities to show under Home Assistant. One that isn't updating is open already. The order of subscriptions on a new device
   and the playlists to keep apart from Queue are below them. All of these are for every device. The end of each page shows only
   the syncs it is made from.
-- **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts, such as M to mark a story as read. On a phone, swipe a story right to
+- **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts, such as M to mark a story as read, or J and K to go between stories, or between threads on a page of comments. On a phone, swipe a story right to
   save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Select:** on every page of stories, chooses several to change at once. Press each card, or Shift and click for a run, or
   Select All for those shown, up to 200. The bar below offers only what all of them can do: Mark as Read, which can be
   undone, Like, Add to List or Playlist, Move and Remove From This List or Playlist on a list's page, and Remove From Queue or Saved. Removing several
   asks first, and what leaves a list stays in Saved and Karakeep. Each follows the same
   rules as its own button on one story, but Like here saves nothing. Any that didn't change stay selected, with how many. Done or Esc leaves it.
+- **Retry:** when a press isn't saved, or comments don't load, the page says so and Retry tries again.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
-  artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are
+  artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here, with Up Next and the speed, remembered on each device, in the player. Its Queue, Played and Star buttons are
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
   Your libraries there are under BookOrbit in the sidebar, each with a page of those of these books that are in it.
 - **Stremio:** what you are watching, new and upcoming episodes, and the shows and films in your
-  [Stremio](https://www.stremio.com) library. Its page opens with some of each, and each has a page of its own under Stremio
+  [Stremio](https://www.stremio.com) library. Its page opens with some of each, with a show in Upcoming once, by its next episode, and each has a page of its own under Stremio
   in the sidebar, with how many are in it, once there are any. They fold away there, remembered on each device. Each opens
-  in Stremio, and a show in progress at the episode to go on from.
+  in Stremio, and a show in progress at the episode to go on from, which it names.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page

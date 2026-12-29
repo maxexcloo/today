@@ -1,5 +1,5 @@
 {{template "head" .}}
-<main>
+<main data-stories>
   {{template "heading" .}}
   <form class="search field" action="/search" role="search">
     <input type="search" name="q" value="{{.View.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .View.Query}}autofocus{{end}} />
@@ -29,6 +29,5 @@
   {{end}}
   {{with .More}}<a class="more" href="{{.}}">More</a>{{end}}
   {{template "deeds" .Edit}}
-  {{template "undo"}}
 </main>
 {{template "foot"}}

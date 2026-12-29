@@ -206,7 +206,7 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 	address := func(title string) string { return "/lists/" + apptest.Itoa(l.ListOf("karakeep", title).ID) }
 	mine, nested := address("mine"), address("nested")
 	order := regexp.MustCompile(`(?s)<div class="order"`)
-	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-(?:save|karakeep)" /></svg>([^<]*)</span>`)
+	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-(?:save|karakeep)" /></svg><b>([^<]*)</b></span>`)
 	heading := regexp.MustCompile(`<h1 title="[^"]*">([^<]*)</h1>`)
 	for _, test := range []struct{ path, sort, current, summary, heading string }{
 		{"/saved", "", "All", "All", ""},

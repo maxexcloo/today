@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS kept (
 CREATE TABLE IF NOT EXISTS follows (service TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, PRIMARY KEY (service, id)) STRICT, WITHOUT ROWID;
 -- What Karakeep's lists held when a reading of them began, until one gets through every list.
 CREATE TABLE IF NOT EXISTS filed (list_id INTEGER NOT NULL, url TEXT NOT NULL, PRIMARY KEY (list_id, url)) STRICT, WITHOUT ROWID;
+-- A Reddit post's flair, and whether it is marked NSFW or a spoiler, in words.
+CREATE TABLE IF NOT EXISTS flairs (item_id INTEGER PRIMARY KEY, text TEXT NOT NULL) STRICT;
 -- The IDs there of the stories on Hacker News's front page when it was last read.
 CREATE TABLE IF NOT EXISTS hn_homepage (external_id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
 -- The numbers of saved Hacker News threads that aren't stories here, by their IDs there, with 0 for both until they are
@@ -154,6 +156,8 @@ CREATE TABLE IF NOT EXISTS stremio (
 -- What else Stremio last said of them: whether a show or film is in the library, and whether it or an episode was
 -- watched there.
 CREATE TABLE IF NOT EXISTS stremio_library (item_id INTEGER PRIMARY KEY, kept INTEGER NOT NULL, watched INTEGER NOT NULL) STRICT;
+-- How far the reader is in a film, or in the episode a show goes on from, and how long that is, in seconds.
+CREATE TABLE IF NOT EXISTS stremio_progress (item_id INTEGER PRIMARY KEY, position INTEGER NOT NULL, length INTEGER NOT NULL) STRICT;
 -- Episodes and films of its library that aren't out yet, by the ID each is stored under once it is an item, with that
 -- of its show, or the film's own. They are apart so that nothing counts, ranks or queues one before then.
 CREATE TABLE IF NOT EXISTS stremio_upcoming (

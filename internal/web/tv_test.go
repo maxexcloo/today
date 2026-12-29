@@ -48,7 +48,11 @@ func TestTVPage(t *testing.T) {
 		{"/tv/films", "Films", []string{"A Film", "A Coming Film", "An Old Film"}},
 	} {
 		parts := strings.Split(rows, "<h2>")
-		if row := parts[n+1]; !strings.HasPrefix(row, `<a href="`+group.path+`">`+group.label+`<`) || !slices.Equal(pageTitles(row), group.titles) {
+		opening := group.titles
+		if group.label == "Upcoming" {
+			opening = []string{"S01E01 · Soon", "A Coming Film"} // Each show once, by what is next.
+		}
+		if row := parts[n+1]; !strings.HasPrefix(row, `<a href="`+group.path+`">`+group.label+`<`) || !slices.Equal(pageTitles(row), opening) {
 			t.Errorf("%s: got %q in %s", group.label, pageTitles(row), row)
 		}
 		own := l.Page(group.path)
@@ -89,7 +93,7 @@ func TestTVPage(t *testing.T) {
 		"/tv/new-episodes": {time.Now().Format("Monday, 2 January"), time.Now().AddDate(0, 0, -7).Format("Monday, 2 January")},
 		"/tv/upcoming":     {film.Format("Monday, 2 January 2006")},
 	} {
-		if page := l.Page(path); strings.Contains(page, "<h2>") || strings.Count(page, `<div class="grid`) != 1 {
+		if page := l.Page(path); strings.Contains(main(page), "<h2>") || strings.Count(page, `<div class="grid`) != 1 {
 			t.Errorf("%s: got %s", path, page)
 		}
 		request := httptest.NewRequest(http.MethodGet, path, nil)

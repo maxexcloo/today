@@ -117,36 +117,60 @@ func (i story) Sound() string {
 	return link.String()
 }
 
+// begun is whether how far the reader is in a book is worth showing.
+func (i story) begun() bool {
+	return !slices.Contains([]string{store.WantToRead, "completed", "finished", "read"}, i.BookStatus)
+}
+
 // Reading is a book's status and how far the reader is in it, such as Reading · 42%, or "" when neither says much.
 func (i story) Reading() string {
 	var parts []string
-	begun := false // Whether how far they are is worth showing.
 	switch i.BookStatus {
 	case "", "unread":
-		begun = true
 	case store.WantToRead:
 		parts = append(parts, "Want to Read")
 	case "completed", "finished", "read":
 		parts = append(parts, "Finished")
 	default:
-		begun = true
 		var words []string
 		for _, word := range strings.FieldsFunc(i.BookStatus, func(r rune) bool { return r == '_' || r == ' ' }) {
 			words = append(words, capital(word))
 		}
 		parts = append(parts, strings.Join(words, " "))
 	}
-	if begun && i.BookProgress > 0 {
+	if i.begun() && i.BookProgress > 0 {
 		parts = append(parts, strconv.Itoa(i.BookProgress)+"%")
 	}
 	return strings.Join(parts, " · ")
 }
 
-// Duration is an episode's or a video's length in hours and minutes, or "" when it isn't known.
-func (i story) Duration() string {
-	minutes := (i.Length + 30) / 60
+// Progress is how far the reader is in what they started and haven't finished, from 1 to 100, or 0 for the rest.
+func (i story) Progress() int {
 	switch {
-	case i.Length <= 0:
+	case i.Source == "book" && i.begun():
+		return min(i.BookProgress, 100)
+	case i.Source == "book" || i.Length <= 0 || i.Position <= 0 || i.Source == "podcast" && i.Watch == "watched":
+		return 0
+	}
+	return max(1, min(100*i.Position/i.Length, 100))
+}
+
+// Left is how long is left of an episode or a film once it is started, or "".
+func (i story) Left() string {
+	if i.Source == "book" || i.Progress() == 0 {
+		return ""
+	}
+	return spell(max(1, i.Length-i.Position)) + " Left"
+}
+
+// Duration is how long is left of what is started, or else an episode's or a video's length, or "" when it isn't known.
+func (i story) Duration() string { return cmp.Or(i.Left(), spell(i.Length)) }
+
+// spell is a time given in seconds, in hours and minutes, or "" when there is none.
+func spell(seconds int) string {
+	minutes := (seconds + 30) / 60
+	switch {
+	case seconds <= 0:
 		return ""
 	case minutes < 60:
 		return strconv.Itoa(max(1, minutes)) + " Min"
@@ -156,8 +180,12 @@ func (i story) Duration() string {
 	return fmt.Sprintf("%d Hr %d Min", minutes/60, minutes%60)
 }
 
-// Stamp is a video's or episode's length as a clock (such as 12:34 or 1:02:03), or "" when it isn't known.
+// Stamp is how long is left of what is started, or else a video's or episode's length as a clock (such as 12:34 or
+// 1:02:03), or "" when it isn't known.
 func (i story) Stamp() string {
+	if left := i.Left(); left != "" {
+		return left
+	}
 	if i.Length <= 0 {
 		return ""
 	}
@@ -225,11 +253,36 @@ func (i story) Headline() string {
 	return i.Title
 }
 
+// Place is where the item is from, as it is named: its subreddit, channel, feed, show, authors or site. A show in
+// progress has the episode it goes on from, such as S01E04, and other titles in Stremio say what they are.
+func (i story) Place() string {
+	switch {
+	case i.Source == "reddit":
+		return "r/" + i.Section
+	case i.Source != "stremio" || i.Section != store.StremioWatching:
+		return i.Section
+	case strings.HasPrefix(i.ExternalID, store.StremioMovie+":"):
+		return "Film"
+	}
+	parts := strings.Split(i.Resume, ":")
+	if n := len(parts); n > 2 {
+		season, one := strconv.Atoi(parts[n-2])
+		episode, other := strconv.Atoi(parts[n-1])
+		if one == nil && other == nil {
+			return fmt.Sprintf("S%02dE%02d", season, episode)
+		}
+	}
+	return "Show"
+}
+
 // Origin is the page of the item's subreddit, channel or show, or a search here for more from its site or
 // feed, or from a channel or show whose ID isn't known. It is "" when there is none, as for a Hacker News story that isn't stored.
 func (i story) Origin() string {
 	name, in := i.Section, i.Source
-	if in == "trakt" {
+	if in == "stremio" || in == "trakt" {
+		if !strings.HasPrefix(i.ExternalID, store.StremioEpisode+":") {
+			return "" // Its section only says what it is.
+		}
 		in = "stremio"
 	}
 	page := map[string]string{"podcast": i.Show, "reddit": name, "youtube": i.Channel}[in]

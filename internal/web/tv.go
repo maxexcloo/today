@@ -64,6 +64,14 @@ func (s *server) tv(ctx context.Context, v view, tiles bool) (groups []group, he
 			return nil, false, false, err
 		}
 		held = held || len(items) > 0
+		if v.Sub == "" && g.name == store.StremioUpcoming { // Each show once, with its next episode.
+			next := map[string]bool{}
+			items = slices.DeleteFunc(items, func(i store.Item) bool {
+				again := next[i.Show]
+				next[i.Show] = true
+				return again
+			})
+		}
 		if items, err = s.progressed(ctx, v, items); err != nil {
 			return nil, false, false, err
 		}

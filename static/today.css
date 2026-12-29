@@ -41,26 +41,31 @@
 /* Each is for text on any background here, and to fill behind white. */
 .red {
   --accent: light-dark(#b02435, #ec6b7b);
+  --bar: #ec6b7b;
   --fill: light-dark(#b02435, #c13a4b);
 }
 
 .orange {
   --accent: light-dark(#9c3e00, #ff8a3d);
+  --bar: #ff8a3d;
   --fill: #b34700;
 }
 
 .green {
   --accent: light-dark(#1a6432, #4fbf73);
+  --bar: #4fbf73;
   --fill: light-dark(#1a6e35, #23803f);
 }
 
 .blue {
   --accent: light-dark(#1d54a8, #6ea8f5);
+  --bar: #6ea8f5;
   --fill: light-dark(#1d5cb8, #2f6fd0);
 }
 
 .purple {
   --accent: light-dark(#6f35a5, #b98cf0);
+  --bar: #b98cf0;
   --fill: light-dark(#7a3fb5, #8a50c8);
 }
 
@@ -404,8 +409,25 @@ symbol text {
   flex: none;
 }
 
-.side > summary {
+.side > summary b {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side > summary > span {
+  min-width: 0;
+}
+
+/* It opens downwards. */
+.side > summary > svg {
+  color: var(--muted);
+  rotate: 90deg;
+}
+
+.side[open] > summary > svg {
+  rotate: 270deg;
 }
 
 .side span {
@@ -564,6 +586,21 @@ h2,
   margin: 14px 0 8px;
 }
 
+/* What follows it was there on the last visit. */
+.older {
+  align-items: center;
+  color: var(--accent);
+  display: flex;
+  font-weight: 600;
+  gap: 10px;
+}
+
+.older::after {
+  border-top: 1px solid;
+  content: "";
+  flex: 1;
+}
+
 h2 {
   font-size: 14px;
   font-weight: 600;
@@ -610,14 +647,11 @@ main > .unseen + h2 {
   border-radius: 5px;
 }
 
-.choices {
-  display: flex;
-  overflow: hidden;
-}
-
 /* Many wrap, so that none are out of sight. */
 .choices {
+  display: flex;
   flex-wrap: wrap;
+  overflow: hidden;
 }
 
 /* Beside the sidebar the choices are always there, and phones have them behind a button. */
@@ -672,7 +706,7 @@ main > .unseen + h2 {
   font-size: 13px;
 }
 
-.choices a,
+.choices > :is(a, button),
 .manage > button {
   align-content: center;
   color: var(--muted);
@@ -698,7 +732,7 @@ main > .unseen + h2 {
   width: 16px;
 }
 
-.choices a:hover {
+.choices > :is(a, button):hover {
   background: var(--raised);
   color: var(--text);
   text-decoration: none;
@@ -712,8 +746,8 @@ main > .unseen + h2 {
   text-decoration: none;
 }
 
-.choices [aria-current],
-.choices [aria-current]:hover {
+.choices > :is([aria-current], [aria-pressed="true"]),
+.choices > :is([aria-current], [aria-pressed="true"]):hover {
   box-shadow: inset 0 -2px var(--accent);
   color: var(--accent);
   font-weight: 600;
@@ -882,6 +916,18 @@ main > .unseen + h2 {
   margin-right: 2px;
   vertical-align: -3px;
   width: 15px;
+}
+
+/* A post's flair, which can be long. */
+.meta .badge,
+.line .badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 6px;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 /* A finger needs more than the words to press beside a title. */
@@ -1291,6 +1337,26 @@ main > .unseen + h2 {
   grid-auto-columns: calc(130px * var(--zoom));
 }
 
+/* The Daily Briefing's rows are as low as they can be, so that one with little in it leaves no gap. */
+.grid.strip:has(> .small) {
+  grid-auto-columns: min(280px * var(--zoom), 82vw);
+}
+
+.small {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.small .still {
+  height: calc(72px * var(--zoom));
+}
+
+.small .about {
+  margin: 0;
+}
+
 /* The shape keeps the picture's space, and the source's icon shows if there is none or it can't load. */
 .still {
   aspect-ratio: 16 / 9;
@@ -1338,6 +1404,7 @@ main > .unseen + h2 {
   grid-template-columns: repeat(auto-fill, minmax(calc(130px * var(--zoom)), 1fr));
 }
 
+.cover .still,
 .covers .still {
   aspect-ratio: 2 / 3;
   border-radius: 6px;
@@ -1496,6 +1563,35 @@ main > .unseen + h2 {
   pointer-events: none;
   position: absolute;
   right: 6px;
+  white-space: nowrap;
+}
+
+/* How far the reader is, in the same place on every picture. */
+progress {
+  appearance: none;
+  background: #000000a6;
+  border: 0;
+  display: block;
+  height: 4px;
+  inset: auto 0 0;
+  position: absolute;
+  width: 100%;
+}
+
+progress::-webkit-progress-bar {
+  background: none;
+}
+
+progress::-webkit-progress-value {
+  background: var(--bar);
+}
+
+progress::-moz-progress-bar {
+  background: var(--bar);
+}
+
+.thumb:has(progress) .stamp {
+  bottom: 10px;
 }
 
 /* The buttons on a picture are dark on any of them. The icon is the disc, inside a larger target. */
@@ -1526,6 +1622,13 @@ main > .unseen + h2 {
 
 .quick .play svg {
   fill: currentColor;
+}
+
+/* A small one has only Play, in its middle. */
+.small .quick {
+  inset: 0;
+  place-content: center;
+  place-items: center;
 }
 
 .quick :hover > svg {
@@ -1645,6 +1748,7 @@ main > .unseen + h2 {
   grid-row: 1 / 3;
   height: calc(60px * var(--zoom));
   overflow: hidden;
+  position: relative;
   width: calc(96px * var(--zoom));
 }
 
@@ -2716,9 +2820,51 @@ pre {
     --row: 44px;
   }
 
+  /* The source's button starts the row of what the page can be narrowed by, which leaves it room. */
+  .page:has(> main > :is(.tools:first-child, .unseen + .tools)) {
+    --beside: clamp(100px, 45vw, 200px);
+    position: relative;
+
+    /* One more button still fits. */
+    &:has(.manage > button:only-of-type) {
+      --beside: clamp(100px, 33vw, 200px);
+    }
+
+    > .side {
+      left: 0;
+      position: absolute;
+      top: 6px;
+      width: var(--beside);
+
+      > summary,
+      > summary > span {
+        gap: 4px;
+      }
+
+      > summary {
+        padding-left: 6px;
+        padding-right: 6px;
+      }
+    }
+
+    .tools {
+      gap: 6px;
+    }
+
+    .tools::before {
+      content: "";
+      height: var(--control);
+      width: var(--beside);
+    }
+
+    .tools h1 {
+      order: 1;
+    }
+  }
+
   /* As wide as what it says, or on two lines where the buttons beside it leave less. */
   .choose {
-    flex: 1 1 100px;
+    flex: 1 0 104px;
     max-width: max-content;
   }
 
@@ -2728,6 +2874,20 @@ pre {
     max-height: calc(100dvh - 72px);
     overflow: auto;
     padding: 10px;
+  }
+
+  /* Each opens beside its button, as wide as the page, on whichever side has more room. */
+  @supports (position-area: bottom span-all) {
+    .popup:not(.player-queue) {
+      margin: 4px auto;
+      max-height: calc(100% - 12px);
+      overflow: auto;
+      justify-self: center;
+      position-area: bottom span-all;
+      position-try-fallbacks: flip-block;
+      position-try-order: most-height;
+      width: calc(100vw - 12px);
+    }
   }
 
   .bar > .choices + .label {
@@ -2834,6 +2994,12 @@ pre {
 
   .grid.strip.covers {
     grid-auto-columns: calc(105px * var(--zoom));
+  }
+
+  .covers .stamp {
+    font-size: 11px;
+    padding: 1px 4px;
+    right: 4px;
   }
 
   /* All three fit below the smallest cover. */
@@ -3139,16 +3305,17 @@ pre {
   box-shadow: 0 6px 24px #00000055;
   color: var(--page);
   display: flex;
-  gap: 16px;
   left: 50%;
-  padding: 0 16px;
+  max-width: calc(100% - 12px);
+  padding-left: 16px;
   position: fixed;
   translate: -50%;
-  white-space: nowrap;
+  width: max-content;
   z-index: 2;
 }
 
-.undo[hidden] {
+.undo[hidden],
+.undo [hidden] {
   display: none;
 }
 
@@ -3156,11 +3323,26 @@ pre {
   outline-color: currentColor;
 }
 
+.undo span {
+  padding: 8px 0;
+}
+
 .undo button {
+  flex: none;
   font-weight: 600;
   min-height: 44px;
   min-width: 44px;
+}
+
+.undo .again {
+  margin-left: 6px;
+  padding: 0 10px;
   text-decoration: underline;
+}
+
+.undo .close {
+  display: grid;
+  place-items: center;
 }
 
 /* Select, at the end of the bar, and what it turns on: a box on each card, and the bar for those chosen. */
@@ -3290,14 +3472,14 @@ main:has(#selecting:checked) {
     border-color: var(--fill);
     content: "✓" / "";
   }
-
-  .undo {
-    bottom: calc(76px + var(--player, 4px));
-  }
 }
 
 body:has(#selecting:checked) {
   padding-bottom: calc(88px + var(--player, 0px));
+
+  .undo {
+    bottom: calc(76px + var(--player, 4px));
+  }
 }
 
 .edit {
@@ -3450,6 +3632,20 @@ body:has(#selecting:checked) {
 .toggle[title="Play"] svg + svg,
 .toggle[title="Pause"] svg:first-child {
   display: none;
+}
+
+/* They fill the row. The player's other buttons are round. */
+.player .speeds button {
+  border-radius: 0;
+  display: block;
+  flex: 1;
+  height: auto;
+  padding: 0;
+  width: auto;
+}
+
+.player .speeds {
+  margin: 6px 6px 8px;
 }
 
 /* Up Next, above the player at its end. */
@@ -3743,14 +3939,19 @@ body:has(.player:not([hidden])) {
   }
 }
 
-/* What can be done has a row of its own, which scrolls sideways. */
+/* What can be done has rows of its own, so that all of it shows. */
 @media (max-width: 800px) {
   .select {
     font-size: 13px;
   }
 
-  .hn .bar ~ .select {
+  .hn .bar ~ .select,
+  .manage:has(> button:nth-of-type(2)) + .select {
     margin-left: auto;
+  }
+
+  .manage:has(> button:nth-of-type(2)) {
+    margin-left: 0;
   }
 
   .edit {
@@ -3773,12 +3974,9 @@ body:has(.player:not([hidden])) {
 
   .deeds {
     flex-basis: 100%;
-    flex-wrap: nowrap;
     justify-content: flex-start;
     margin-left: -8px;
     order: 1;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
   /* The boxes leave no room for these, and a press there only selects. */
@@ -3790,12 +3988,12 @@ body:has(.player:not([hidden])) {
     white-space: nowrap;
   }
 
-  main:has(#selecting:checked) .undo {
-    bottom: calc(124px + var(--player, 0px));
-  }
-
   body:has(#selecting:checked) {
     padding-bottom: calc(24px + var(--player, 0px));
+
+    .undo {
+      bottom: calc(164px + var(--player, 0px));
+    }
   }
 }
 

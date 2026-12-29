@@ -1,7 +1,7 @@
 {{template "head" .}}
 {{$hn := .View.Stories}}{{$ledger := and $hn (eq .Look.View "list")}}
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
-<main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
+<main data-stories {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
   {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
   {{if or .Bar .Creates .Edit .List}}
     <div class="tools">
@@ -47,6 +47,7 @@
   {{range $group := .Groups}}
     {{with .Heading}}<h2>{{if $ledger}}<span class="lead">{{if karakeep}}<i></i>{{end}}<span class="numbers"><span>{{template "icon" "comments"}}</span><span>{{template "icon" "points"}}</span></span></span>{{end}}{{if $group.URL}}<a href="{{$group.URL}}">{{.}}{{template "icon" "chevron"}}</a>{{else}}{{.}}{{end}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
+    {{if .Older}}<p class="divide older">Before Your Last Visit</p>{{end}}
     {{if eq $.Look.View "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.View "episodes"}}{{template "episode" .}}{{else if $ledger}}{{template "ledger" .}}{{else if eq $.Look.View "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
     <section class="card empty {{if .Connect.Name}}connect{{end}}">
@@ -61,7 +62,6 @@
   <footer>{{template "statuses" .}}</footer>
   {{end}}
   {{template "deeds" .Edit}}
-  {{template "undo"}}
 </main>
 {{template "foot"}}
 
@@ -75,7 +75,7 @@
     {{template "meta" .}}
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
   </div>
-  {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork{{if eq .Source "book"}} cover{{end}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" /></a>{{else}}{{with .Picture}}<a class="picture" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
+  {{if .Large}}{{template "media" .}}{{else if .Artwork}}<a class="picture artwork{{if eq .Source "book"}} cover{{end}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{.Artwork}}" alt="" loading="lazy" />{{template "progress" .}}</a>{{else}}{{with .Picture}}<a class="picture" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="{{local .}}" alt="" loading="lazy" /></a>{{end}}{{end}}
   <div class="actions">{{if .Known}}{{template "votes" .}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
 </article>
@@ -88,7 +88,7 @@
   {{if and .Known (ne .Kind "stremio")}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
-    <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
+    <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}{{template "flair" .}}</small>
     <div class="details"><span>{{if .Points}}{{plural .Points "Point"}} {{end}}{{with or .Duration .Reading}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</span>{{if .Known}}{{template "actions" .}}{{template "move" .}}{{else}}{{template "hit" .}}{{end}}</div>
   </div>
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
@@ -113,17 +113,48 @@
 
 {{define "tiles"}}<div class="grid{{if .Square}} square{{else if .Covers}} covers{{end}}{{if .Row}} strip{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
 
+{{/* A tile's or an episode's picture. */}}
+{{define "still"}}
+<a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+  {{template "icon" .Kind}}
+  {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
+  {{template "progress" .}}
+</a>
+{{end}}
+
+{{/* The Daily Briefing's tile, with a small picture beside its words. Its menu has every button by name. */}}
+{{define "small"}}
+{{$menu := or (ne .Kind "stremio") (.Extras karakeep)}}
+<article {{template "name" .}} class="tile small {{if .Cover}}cover{{else if eq .Source "podcast"}}square{{end}} {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+  <div class="thumb">
+    {{template "still" .}}
+    {{if .Sound}}<div class="quick">{{template "play" .}}</div>{{end}}
+  </div>
+  <div class="about">
+    <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
+    {{if $menu}}{{template "dots" .}}{{end}}
+    <div class="meta">
+      <span class="by">{{template "mark" .Kind}} <b>{{template "from" .}}</b></span>
+      <span class="by">{{if eq .Source "book"}}{{.Reading}}{{else if .Duration}}{{.Duration}}{{else}}{{template "time" .}}{{end}}</span>
+    </div>
+  </div>
+  {{if $menu}}
+    <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
+      {{template "play" .}}{{template "watch" .}}{{template "votes" .}}{{template "save" .}}{{template "lists" .}}{{template "comments" .}}
+    </div>
+  {{end}}
+  {{template "menu" .}}
+</article>
+{{end}}
+
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
    hold them. The menu has all but the votes by name, without a video's Playlists. */}}
 {{define "tile"}}
 <article {{template "name" .}} class="tile {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   {{template "pick" .}}
   <div class="thumb">
-    <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-      {{template "icon" .Kind}}
-      {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
-    </a>
-    {{with .Stamp}}<span class="stamp" aria-label="{{$.Duration}}">{{.}}</span>{{end}}
+    {{template "still" .}}
+    {{with .Stamp}}<span class="stamp" {{if not $.Left}}aria-label="{{$.Duration}}"{{end}}>{{.}}</span>{{end}}
     {{if .Picks}}
       {{if .Lists}}<div class="quick">{{template "lists" .}}</div>{{end}}
     {{else if .Queues}}
@@ -158,7 +189,7 @@
 {{define "episode"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="episode {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   {{template "pick" .}}
-  <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{template "icon" .Kind}}{{with .Artwork}}<img class="artwork" src="{{.}}" alt="" {{template "lazy" $}}/>{{end}}</a>
+  {{template "still" .}}
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>
     <div class="meta">{{if .Section}}<b>{{template "from" .}}</b> {{end}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}</div>
