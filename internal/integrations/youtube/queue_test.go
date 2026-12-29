@@ -287,7 +287,7 @@ func TestPlaylistsKeptApartFromQueue(t *testing.T) {
 		expect("/queue", want...)
 		expect("/queue/youtube", want...)
 		side := apptest.Sidebar.FindString(l.Page("/queue"))
-		for _, count := range []string{"Everything</span> <small>", "YouTube</span> <small>"} {
+		for _, count := range []string{"All</span> <small>", "YouTube</span> <small>"} {
 			if !strings.Contains(side, count+strconv.Itoa(len(want))+"<") {
 				t.Errorf("no %s%d in %s", count, len(want), side)
 			}

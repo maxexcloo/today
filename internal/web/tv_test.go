@@ -122,7 +122,7 @@ func TestQueueHasTheWatchlist(t *testing.T) {
 			services = append(services, link[3]+" "+link[4])
 		}
 	}
-	if want := []string{"Everything 3", "Pocket Casts 0", "Stremio 2", "YouTube 1"}; !slices.Equal(services, want) {
+	if want := []string{"All 3", "Pocket Casts 0", "Stremio 2", "YouTube 1"}; !slices.Equal(services, want) {
 		t.Errorf("got %q, want %q", services, want)
 	}
 	l.Do(`UPDATE stremio SET queued = 0`)

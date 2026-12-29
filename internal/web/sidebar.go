@@ -19,7 +19,7 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Podcasts' its shows, Books' its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
+// channels, Pocket Casts' its shows, BookOrbit's its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -139,7 +139,7 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 	if err != nil {
 		return nil, nil, err
 	}
-	everything := place{option: option{"Everything", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
+	everything := place{option: option{"All", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
 	everything.Kind, everything.Fold, everything.Folded = "Lists", "saved", folded(r, "saved")
 	everything.Places = listPlaces(lists, "karakeep", v)
 	return []sideSection{{Label: "Saved", Places: []place{everything}}}, saved, nil
@@ -195,7 +195,7 @@ func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) (secti
 		return option{queueLabel(service), view{Source: "queue", Queued: service, Sort: v.Sort}.address(), v.Source == "queue" && v.Queued == service}
 	}
 	everything := place{option: at(""), Source: "queue"}
-	everything.Label = "Everything"
+	everything.Label = "All"
 	var services []place
 	for _, q := range s.queueServices() {
 		items, err := q.items(s, r.Context())

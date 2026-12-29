@@ -20,7 +20,7 @@ type view struct {
 	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
 	Sub    string      // The only subreddit, or ID of the only channel, show or library, shown, or "" for all.
-	Top    string      // "" for everything, 10, 20, half, or homepage on Hacker News
+	Top    string      // "" for all, 10, 20, half, or homepage on Hacker News
 	Unread bool
 }
 
@@ -89,7 +89,7 @@ func (v view) tops() []string {
 	case "hn": // In the order hckrnews.com has them.
 		return []string{"Top 10", "10", "Top 20", "20", "Top 50%", "half", "Homepage", "homepage", "All", ""}
 	case "reddit":
-		return []string{"Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"}
+		return []string{"All", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"}
 	}
 	return nil
 }
@@ -195,7 +195,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "BookOrbit", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Pocket Casts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {

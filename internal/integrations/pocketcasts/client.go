@@ -96,7 +96,7 @@ func New(client *http.Client, st *store.Store) *Service {
 
 // Meta describes it. It needs no setting up, only connecting.
 func (p *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.PocketCasts, Name: "Pocket Casts", Section: "Media", Source: "podcast", Label: "Podcasts", Follows: "Shows", Configured: true, Connectable: true}
+	return integration.Meta{ID: integration.PocketCasts, Name: "Pocket Casts", Section: "Media", Source: "podcast", Label: "Pocket Casts", Follows: "Shows", Configured: true, Connectable: true}
 }
 
 // Prompt offers to sign in.

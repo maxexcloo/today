@@ -130,7 +130,7 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/queue/podcast":                   "Pocket Casts Queue · Today",
 		"/queue/in-progress":               "In Progress · Today",
 		"/queue/unplayed":                  "Unplayed · Today",
-		"/podcasts":                        "Podcasts · Today",
+		"/podcasts":                        "Pocket Casts · Today",
 		"/queue/playlist":                  "Today Playlist · Today",
 		"/lists/90/delete":                 "Delete Unsent · Today",
 		"/lists/90/rename":                 "Rename Unsent · Today",

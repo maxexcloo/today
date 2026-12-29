@@ -25,7 +25,7 @@ func TestBooksPage(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	for _, want := range []string{
-		"<title>Books · Today</title>", `<body class="thumbnails`, "<h2>Reading</h2>", "<h2>Want to Read</h2>", "<h2>Recently Added</h2>",
+		"<title>BookOrbit · Today</title>", `<body class="thumbnails`, "<h2>Reading</h2>", "<h2>Want to Read</h2>", "<h2>Recently Added</h2>",
 		"<span>Reading · 42%</span>", "<span>Want to Read</span>", "<span>Finished</span>", `<div class="grid covers">`, `<main class="alone">`, `class="artwork" src="/bookorbit/cover/11?v=a&#43;b"`, `href="https://books.example/book/11"`,
 		`href="/search?in=book&amp;q=Ann&#43;Author%2C&#43;Ben&#43;Writer"`,
 	} {
@@ -85,7 +85,7 @@ func TestQueueHasBooks(t *testing.T) {
 			services = append(services, link[3]+" "+link[4]+" "+link[2])
 		}
 	}
-	if want := []string{"Everything 3 ", `BookOrbit 2 aria-current="page"`, "Pocket Casts 0 ", "Stremio 0 ", "YouTube 1 "}; !slices.Equal(services, want) {
+	if want := []string{"All 3 ", `BookOrbit 2 aria-current="page"`, "Pocket Casts 0 ", "Stremio 0 ", "YouTube 1 "}; !slices.Equal(services, want) {
 		t.Errorf("got %q, want %q", services, want)
 	}
 	l.Do(`DELETE FROM items WHERE source = 'book'`)
@@ -191,9 +191,9 @@ func TestLibrariesHavePages(t *testing.T) {
 		path, title     string
 		titles, sidebar []string
 	}{
-		{"/books", "Books", []string{"A Tale", "A Plan", "A Novelty"}, []string{"/books Books 3 " + current, "/books/1 Fiction 2 ", "/books/2 Non-Fiction 1 "}},
-		{"/books/1", "Fiction", []string{"A Tale", "A Novelty"}, []string{"/books Books 3 ", "/books/1 Fiction 2 " + current, "/books/2 Non-Fiction 1 "}},
-		{"/books/2", "Non-Fiction", []string{"A Plan"}, []string{"/books Books 3 ", "/books/2 Non-Fiction 1 " + current, "/books/1 Fiction 2 "}},
+		{"/books", "BookOrbit", []string{"A Tale", "A Plan", "A Novelty"}, []string{"/books BookOrbit 3 " + current, "/books/1 Fiction 2 ", "/books/2 Non-Fiction 1 "}},
+		{"/books/1", "Fiction", []string{"A Tale", "A Novelty"}, []string{"/books BookOrbit 3 ", "/books/1 Fiction 2 " + current, "/books/2 Non-Fiction 1 "}},
+		{"/books/2", "Non-Fiction", []string{"A Plan"}, []string{"/books BookOrbit 3 ", "/books/2 Non-Fiction 1 " + current, "/books/1 Fiction 2 "}},
 	} {
 		page := l.Page(test.path)
 		if got := pageTitles(page); !slices.Equal(got, test.titles) {
@@ -216,7 +216,7 @@ func TestLibrariesHavePages(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	l.Do(`DELETE FROM visits`)
-	if got, want := sidebar("/books"), []string{"/books Books 2 " + current, "/books/1 Fiction 1 ", "/books/2 Non-Fiction 1 "}; !slices.Equal(got, want) {
+	if got, want := sidebar("/books"), []string{"/books BookOrbit 2 " + current, "/books/1 Fiction 1 ", "/books/2 Non-Fiction 1 "}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 

@@ -134,10 +134,10 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 	l.Watch("5", "later")
 	unsent := apptest.Itoa(l.List("Unsent").ID)
-	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/stremio Stremio 0", "/queue/youtube YouTube 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	want := []string{"/queue All 2", "/queue/podcast Pocket Casts 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/stremio Stremio 0", "/queue/youtube YouTube 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
 	handler := l.Handler()
 	for path, current := range map[string]string{
-		"/queue":                        "Everything",
+		"/queue":                        "All",
 		"/queue/youtube":                "YouTube",
 		"/queue/playlist":               "", // Its page is still there, without a place.
 		"/playlist?list=mine":           "mine",
@@ -171,7 +171,7 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 				t.Errorf("%s: isn't %s", path, state)
 			}
 			// A folded playlist still shows when it is the current one.
-			if under := current != "" && current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small") != under {
+			if under := current != "" && current != "All" && current != "YouTube"; strings.Contains(after, ">"+current+" <small") != under {
 				t.Errorf("%s: got %s after the list", path, after)
 			}
 			if strings.Contains(page, `aria-label="Playlists"><a`) {
@@ -209,8 +209,8 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 	summary := regexp.MustCompile(`<summary><span><svg aria-hidden="true"><use href="#icon-save" /></svg>([^<]*)</span>`)
 	heading := regexp.MustCompile(`<h1 title="[^"]*">([^<]*)</h1>`)
 	for _, test := range []struct{ path, sort, current, summary, heading string }{
-		{"/saved", "", "Everything", "Everything", ""},
-		{"/saved", "?sort=old", "Everything", "Everything", ""},
+		{"/saved", "", "All", "All", ""},
+		{"/saved", "?sort=old", "All", "All", ""},
 		{mine, "", "mine", "mine", "mine"},
 		{mine, "?sort=title", "mine", "mine", "mine"},
 		{mine + "/rename", "", "mine", "mine", ""},
@@ -218,7 +218,7 @@ func TestSavedListsItsListsInItsSidebar(t *testing.T) {
 		{nested, "", "", "Saved", "mine / nested"},
 		{nested + "/rename", "", "", "Saved", ""},
 	} {
-		want := []string{"/saved" + test.sort + " Everything 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
+		want := []string{"/saved" + test.sort + " All 3", mine + test.sort + " mine 2", address("shared") + test.sort + " shared 0", address("smart") + test.sort + " smart 0"}
 		page := l.Page(test.path + test.sort)
 		side := apptest.Sidebar.FindString(page)
 		var got []string

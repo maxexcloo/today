@@ -3,18 +3,18 @@
 A daily reading page for Hacker News, Reddit, YouTube, Pocket Casts, BookOrbit, Stremio and any other feed, for one
 person to host themselves.
 
-- **News & Media:** Hacker News, Feeds and Reddit are under News, and Books, Podcasts, Stremio and YouTube are under Media, so videos,
+- **News & Media:** Hacker News, Feeds and Reddit are under News, and BookOrbit, Pocket Casts, Stremio and YouTube are under Media, so videos,
   episodes and books don't mix with stories. The sidebar lists one or the other, and both on Search and Settings, each from
   A to Z.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and Top 10, Top 20 and Top 50% filters. Hacker News has [hckrnews](https://hckrnews.com)'s
-  others too: Homepage is what is on its front page now, and All is every story that was. Reddit has Everything.
+  others too: Homepage is what is on its front page now, and All is every story that was. Reddit's All is every post.
 - **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
   Without JavaScript, or when that fails, More does it.
 - **No Reloading:** links, filters, search, the View menu and Settings change the page in place, so an episode plays on.
   They are ordinary links and forms, and work as those without JavaScript.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
-- **For You:** with an AI model, Hacker News, YouTube, Podcasts, Feeds and Reddit open with what you will probably like
+- **For You:** with an AI model, Hacker News, YouTube, Pocket Casts, Feeds and Reddit open with what you will probably like
   first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
   keep the order the page has without a model: Newest, Balanced on Reddit and Most Points in a subreddit. Those are
   there to choose too. Reddit's longer periods keep them, as few of those posts were scored while new.
@@ -22,7 +22,7 @@ person to host themselves.
   second-best and so on, so small subreddits aren't buried. Most Points and Newest are there too.
 - **Cards, List or Thumbnails:** each source opens as its own site does: Hacker News as a list
   like hckrnews', with Save, then comments and points as one link to the thread before each title, Reddit as cards
-  like Redlib's, Podcasts as a podcast app's list of episodes, and YouTube, Stremio, Books, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
+  like Redlib's, Pocket Casts as a podcast app's list of episodes, and YouTube, Stremio, BookOrbit, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and the size of its cards, pictures and titles from 75 to 150%, both remembered on each device for
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
@@ -46,13 +46,13 @@ person to host themselves.
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
-  Your libraries there are under Books in the sidebar, each with a page of its own books.
+  Your libraries there are under BookOrbit in the sidebar, each with a page of its own books.
 - **Stremio:** new episodes of the shows in your [Stremio](https://www.stremio.com) library by day, with what you are
   watching and the rest of your library in Queue. Each opens in Stremio, and a show in progress at the episode to go on from.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
-  too, and they are listed under YouTube and Podcasts in the same way. More there skips the
+  too, and they are listed under YouTube and Pocket Casts in the same way. More there skips the
   days without anything.
 - **Most Liked or A–Z:** the top of the sidebar changes the order of subreddits, channels and shows, remembered on
   each device. Most Liked goes by the last 90 days: a like counts most, then saving, adding to a list or playlist, queueing
@@ -72,7 +72,7 @@ person to host themselves.
   dislike it. Pressing Like on a Hacker News, Reddit or feed story, or a saved link, saves it too, and taking the like back
   leaves it saved. Turning Saved off leaves the like, and deletes the link from Karakeep, but it stays on
   while one of your lists holds the link: take it out of those in Karakeep first. Unstarring
-  an entry in Miniflux deletes only a bookmark Today added. The sidebar there has Everything, then
+  an entry in Miniflux deletes only a bookmark Today added. The sidebar there has All, then
   your lists, which fold away, remembered on each device. Sort Saved, or any Karakeep list, by newest or oldest added,
   or by title.
   An episode has Star instead of Save, which stars it in Pocket Casts and never adds it to Karakeep. Starred
@@ -85,13 +85,13 @@ person to host themselves.
   added on YouTube, until you take the like back or dislike it. Take videos out there, or on YouTube once
   watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
   that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
-  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with
+  sidebar there has All, then BookOrbit with the books you are reading and want to read, Pocket Casts with
   In Progress, Unplayed and your playlists there, Stremio with what you are watching or haven't watched yet, and YouTube with your
-  playlists under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
+  playlists under it. All shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
 - **Music:** playlists called Music are kept apart from the rest of Queue. They stay in its sidebar, but a video or
-  episode only in them is left out of Everything and its service's page and count. It still shows there if it is also
+  episode only in them is left out of All and its service's page and count. It still shows there if it is also
   queued or in another playlist. Settings has the names of the playlists to keep apart, if any. Videos in a YouTube
   playlist called Music open in YouTube Music.
 - **Lists:** every video can go in your YouTube playlists, from Playlists. Save only saves a story: Add Link on
@@ -232,7 +232,7 @@ Miniflux, which is read every five minutes.
 
 ### Pocket Casts
 
-Choose **Connect Pocket Casts** on the Podcasts page, then open the link there and enter the code within 30 minutes.
+Choose **Connect Pocket Casts** on the Pocket Casts page, then open the link there and enter the code within 30 minutes.
 Today never sees your password, and keeps only what it needs to stay signed in. There is nothing to set up. Pocket
 Casts has no public API for this, so Today uses the one its own apps use, which could change or stop working at any
 time. When that happens, everything already here stays.
