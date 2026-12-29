@@ -23,6 +23,7 @@ person to host themselves.
   Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play.
+  Thumbnails have Queue and an episode's Play on the picture, and every button by name in the menu beside the title.
 - **Width, Theme & Colour:** the same menu makes every page a fixed width or as wide as the window, light, dark or as
   the device is, and red, orange, green, blue or purple. These are remembered on each device too.
 - **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect

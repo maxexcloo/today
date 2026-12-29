@@ -446,6 +446,22 @@ symbol text {
   font-size: 14px;
 }
 
+/* A long list scrolls in a box of its own, so that the sources after it stay near. */
+.source details .places {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 5px;
+  margin: 2px 0 6px;
+  max-height: min(260px, 30vh);
+  max-height: min(260px, 30dvh);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+/* One that all fits would keep the wheel to itself too, so only those that never do have this. */
+.places.long {
+  overscroll-behavior: contain;
+}
+
 /* The names line up with their source's. */
 .places a {
   padding-left: 36px;
@@ -1004,8 +1020,8 @@ main > h2:first-child {
 
 .grid {
   display: grid;
-  gap: 24px 16px;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 20px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
 }
 
 .tools + .grid {
@@ -1016,7 +1032,11 @@ main > h2:first-child {
   min-width: 0;
 }
 
-/* The shape keeps the picture's space, and the source's icon shows until it loads or if it can't. */
+.thumb {
+  position: relative;
+}
+
+/* The shape keeps the picture's space, and the source's icon shows if there is none or it can't load. */
 .still {
   aspect-ratio: 16 / 9;
   background: var(--raised);
@@ -1025,6 +1045,10 @@ main > h2:first-child {
   display: block;
   overflow: hidden;
   position: relative;
+}
+
+.still:has(> img) > svg {
+  display: none;
 }
 
 .still img,
@@ -1044,6 +1068,15 @@ main > h2:first-child {
   object-fit: contain;
 }
 
+/* With only shows, their pictures fill the shape. */
+.square .still {
+  aspect-ratio: 1 / 1;
+}
+
+.square .artwork {
+  object-fit: cover;
+}
+
 .still svg {
   height: 36px;
   margin: auto;
@@ -1057,8 +1090,85 @@ main > h2:first-child {
   font-weight: 600;
   -webkit-line-clamp: 2;
   line-height: 1.3;
-  margin: 9px 0 3px;
   overflow: hidden;
+}
+
+/* The menu's button is beside the title, with its dots lined up with the picture's edge. */
+.about {
+  align-items: start;
+  display: grid;
+  gap: 3px 4px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 9px;
+}
+
+.dots {
+  border-radius: 99px;
+  display: grid;
+  height: 28px;
+  margin: -4px -4px -8px 0;
+  place-items: center;
+  width: 28px;
+}
+
+.dots svg {
+  stroke-width: 3.5;
+}
+
+.dots:hover,
+.tile:has(.options:popover-open) .dots {
+  background: var(--high);
+}
+
+/* The buttons on a picture are dark on any of them. The icon is the disc, inside a larger target. */
+.quick {
+  bottom: 4px;
+  display: flex;
+  position: absolute;
+  right: 4px;
+}
+
+.quick a,
+.quick button {
+  color: #ffffff;
+  display: grid;
+  height: 40px;
+  outline-offset: -2px;
+  place-items: center;
+  width: 40px;
+}
+
+.quick svg {
+  background: #000000c7;
+  border-radius: 99px;
+  height: 34px;
+  padding: 8px;
+  width: 34px;
+}
+
+.quick .play svg {
+  fill: currentColor;
+}
+
+.quick :hover > svg {
+  background: #000000;
+}
+
+.quick [aria-pressed="true"] svg {
+  --cut: var(--fill);
+  background: var(--fill);
+}
+
+.quick span {
+  clip-path: inset(50%);
+  position: absolute;
+}
+
+/* With a mouse they wait for it, but for what is on. A finger can't point first. */
+@media (hover: hover) and (pointer: fine) {
+  .tile:not(:hover, :has(:focus-visible)) .quick :is(a, [aria-pressed="false"]) {
+    opacity: 0;
+  }
 }
 
 .tile.read .title {
@@ -1248,33 +1358,6 @@ main > h2:first-child {
   background: none;
   cursor: default;
   text-decoration: none;
-}
-
-/* One row of icons, which draw together where there are many. */
-.tile .actions {
-  flex-wrap: nowrap;
-}
-
-.tile .actions form {
-  display: contents;
-}
-
-.tile .actions span {
-  clip-path: inset(50%);
-  position: absolute;
-}
-
-.tile .actions a,
-.tile .actions button {
-  flex: 0 1 30px;
-  justify-content: center;
-  min-width: 0;
-  padding: 4px 0;
-}
-
-.tile .actions .comments {
-  flex: none;
-  padding: 4px 7px;
 }
 
 /* With less room the icons stand alone, with their names left to screen readers and tooltips. */
@@ -1498,6 +1581,26 @@ main > h2:first-child {
   padding-left: 10px;
 }
 
+/* A thumbnail's menu has icons instead of ticks, which fill in. */
+.options {
+  width: min(210px, 100vw - 24px);
+}
+
+.options :is(a, button) {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  padding-left: 10px;
+}
+
+.options [aria-pressed="true"] svg {
+  color: var(--accent);
+}
+
+.options [aria-pressed="true"]::before {
+  content: none;
+}
+
 .menu button:disabled {
   color: var(--muted);
   cursor: default;
@@ -1529,6 +1632,7 @@ main > h2:first-child {
         flip-block flip-inline;
     }
 
+    .options,
     .popup {
       position-area: bottom span-left;
     }
@@ -1845,22 +1949,16 @@ pre {
     padding: 0;
   }
 
-  .tile .actions {
-    margin-right: -6px;
+  .dots,
+  .quick a,
+  .quick button {
+    height: var(--touch);
+    width: var(--touch);
   }
 
-  .tile .actions a,
-  .tile .actions button {
-    flex-basis: var(--touch);
-  }
-
-  /* Two fit across a phone, with room for their buttons on a second row. */
-  .zoom-75 .grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-  }
-
-  .zoom-75 .tile .actions {
-    flex-wrap: wrap;
+  /* Its middle is the title's first line, and its end within the page's edge. */
+  .dots {
+    margin: calc((20px - var(--touch)) / 2) -4px calc((20px - var(--touch)) / 2) 0;
   }
 
   .actions .comments {
@@ -1917,6 +2015,11 @@ pre {
   .menu a,
   .menu button {
     min-height: 44px;
+  }
+
+  /* Lists open over the menu that leads to them. */
+  .options ~ .menu::backdrop {
+    background: #00000066;
   }
 
   .managed a,

@@ -26,6 +26,9 @@ type view struct {
 
 const pageSize = 100
 
+// eagerTiles is how many thumbnails load at once, which fills the first screen.
+const eagerTiles = 12
+
 // service is the one whose lists the page is among, or "". Queue's page of every service can add to
 // YouTube's.
 func (v view) service() string {
@@ -298,6 +301,7 @@ func (v view) shelves(books []store.Item) []group {
 // page is the groups holding pageSize cards from first on, and whether any follow.
 func page(groups []group, first int) (shown []group, further bool) {
 	left, day := pageSize, ""
+	eager := eagerTiles
 	for _, g := range groups {
 		skip := min(first, len(g.Cards))
 		first -= skip
@@ -309,6 +313,10 @@ func page(groups []group, first int) (shown []group, further bool) {
 			continue
 		}
 		left -= len(g.Cards)
+		for n := range min(eager, len(g.Cards)) {
+			g.Cards[n].Eager = true
+			eager--
+		}
 		if g.day != day {
 			g.Heading, day = g.day, g.day
 		}
@@ -330,4 +338,9 @@ type group struct {
 	Heading, day string
 	Unlikely     bool
 	Cards        []card
+}
+
+// Square is whether every thumbnail is a show's square picture, rather than some being wide.
+func (g group) Square() bool {
+	return !slices.ContainsFunc(g.Cards, func(c card) bool { return c.Source != "podcast" })
 }

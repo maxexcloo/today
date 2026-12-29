@@ -452,7 +452,7 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 	l.Sync(false)
 	l.Watch("2", "later")
 	page := l.Page("/queue")
-	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 4 || strings.Contains(page, `>Move<`) {
+	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 5 || strings.Contains(page, `>Move<`) {
 		t.Errorf("got %s", page)
 	}
 	l.Page("/saved")
