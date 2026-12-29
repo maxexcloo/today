@@ -31,7 +31,7 @@ person to host themselves.
 - **Shortcuts & Swipes:** press `?` for the keyboard shortcuts. On a phone, swipe a story right to
   save it, or left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
-  artwork and how long each episode is. An episode opens in Pocket Casts. Its Queue, Played and Like buttons are
+  artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Like buttons are
   your Up Next, what you have played and your stars there.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
@@ -210,6 +210,13 @@ press here is sent straight away:
   episode marked in Pocket Casts without being listened to can take six hours to show, or longer if it is over two
   weeks old and not in Queue.
 - **Like** stars the episode. A dislike stays here.
+
+Play opens a small player at the bottom of the page, starting where you left off in Pocket Casts. It sends your place
+there every 30 seconds, and when you pause, close it or leave the page, and at the end marks the episode as played, which
+takes it out of Queue. It carries on when you open another page in the same tab, or waits for Play where the browser
+won't start sound by itself. The audio comes straight from each show's own host to your browser, and only from `https`
+addresses: an episode without one has no Play. Speed, chapters, downloads and playing the next episode are left to
+Pocket Casts.
 
 An episode taken out of Up Next elsewhere leaves Queue here too, but emptying Up Next altogether doesn't empty Queue,
 as an empty answer could also be a mistake: each episode leaves once it is played, or you press Queue off.

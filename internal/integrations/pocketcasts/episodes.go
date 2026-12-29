@@ -147,7 +147,7 @@ func (p *Service) take(ctx context.Context, episodes []episode) (map[string]int6
 func (p *Service) keep(ctx context.Context, e episode, show string, looked bool) error {
 	return p.store.KeepEpisode(ctx, store.Episode{
 		ID: e.UUID, Title: e.Title, Show: e.show(), ShowTitle: show, At: e.at(), Length: e.Duration.Value, Audio: e.URL,
-		Position: e.PlayedUpTo.Value, Placed: e.PlayedUpTo.Known, Asked: looked,
+		Position: e.PlayedUpTo.Value, Placed: e.PlayedUpTo.Known, Grace: integration.Settles, Asked: looked,
 	})
 }
 

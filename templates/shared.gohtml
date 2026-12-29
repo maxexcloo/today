@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/today.css" />
   <script src="/static/today.js" defer></script>
   <script src="/static/skim.js" defer></script>
+  <script src="/static/player.js" type="module"></script>
 </head>
 <body class="{{with .Look}}{{.Chosen.view}} zoom-{{.Chosen.zoom}} {{.Chosen.width}} {{.Chosen.theme}} {{.Accent}}{{end}}">
 {{template "icons"}}
@@ -81,8 +82,27 @@
 {{end}}
 
 {{define "foot"}}</div>
+{{template "player"}}
 </body>
 </html>{{end}}
+
+{{/* The script opens it for an episode, and again on the next page. */}}
+{{define "player"}}
+<section id="player" class="player" aria-label="Player" hidden>
+  <audio preload="metadata"></audio>
+  <div class="controls">
+    <button type="button" data-skip="-15" aria-label="Back 15 Seconds" title="Back 15 Seconds">{{template "icon" "back"}}</button>
+    <button type="button" class="toggle" aria-label="Play" title="Play">{{template "icon" "play"}}{{template "icon" "pause"}}</button>
+    <button type="button" data-skip="30" aria-label="Forward 30 Seconds" title="Forward 30 Seconds">{{template "icon" "forward"}}</button>
+  </div>
+  <div class="playing"><a target="_blank" rel="noopener noreferrer"></a><small></small></div>
+  <div class="seek"><output>0:00</output><input type="range" min="0" max="0" value="0" step="1" aria-label="Position" /><span>0:00</span></div>
+  <button type="button" class="close" aria-label="Close Player" title="Close Player">{{template "icon" "close"}}</button>
+</section>
+{{end}}
+
+{{/* Without the script, it opens in Pocket Casts as the title does. */}}
+{{define "play"}}{{with .Sound}}<a class="play" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" title="Play" data-audio="{{.}}" data-episode="{{$.ID}}" data-length="{{$.Length}}" data-position="{{$.Position}}" data-show="{{$.Section}}" data-title="{{$.Headline}}">{{template "icon" "play"}}<span>Play</span></a>{{end}}{{end}}
 
 {{define "place"}}<a href="{{.URL}}" {{with .Path}}title="{{.}}"{{end}} {{if .Current}}aria-current="page"{{end}}>{{if .Source}}<span>{{template "icon" .Source}}{{.Label}}</span>{{else}}{{.Label}}{{end}} <small>{{.Count}}</small></a>{{end}}
 

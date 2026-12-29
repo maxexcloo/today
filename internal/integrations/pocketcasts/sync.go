@@ -290,8 +290,8 @@ func (p *Service) readStarred(ctx context.Context) error {
 	return err
 }
 
-// readHistory takes in which of the episodes held here were played, among those last listened to. Being
-// there doesn't mean that one was, and leaving it doesn't mean anything.
+// readHistory takes in how far the reader is in the episodes held here, and which were played, among those last
+// listened to. Being there doesn't mean that one was, and leaving it doesn't mean anything.
 func (p *Service) readHistory(ctx context.Context) error {
 	var answer struct{ Episodes []json.RawMessage }
 	if err := p.call(ctx, "/user/history", integration.Object{}, &answer); err != nil {
@@ -305,13 +305,20 @@ func (p *Service) readHistory(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for _, e := range episodes {
+		if _, held := ids[e.UUID]; held {
+			if err := p.keep(ctx, e, e.PodcastTitle, false); err != nil {
+				return err
+			}
+		}
+	}
 	return p.hearEpisodes(ctx, ids, episodes)
 }
 
 // sendEpisodes sends the presses one episode at a time. None is added to Up Next unless what it holds
 // was just read.
 func (p *Service) sendEpisodes(ctx context.Context, known bool) error {
-	presses, err := p.store.Presses(ctx, "played", "starred", "upnext")
+	presses, err := p.store.Presses(ctx, "played", "position", "starred", "upnext")
 	if err != nil {
 		return err
 	}
@@ -359,6 +366,15 @@ func (p *Service) sendEpisodes(ctx context.Context, known bool) error {
 
 func (p *Service) sendEpisode(ctx context.Context, press store.Press, i store.Item) error {
 	switch press.Kind {
+	case "position":
+		if i.Show == "" {
+			return errUnsendable
+		}
+		length := int64(i.Length)
+		if int64(press.Value) >= length && i.Watch != "watched" {
+			length = 0 // With its ads, the audio can be longer than its show says.
+		}
+		return p.updateEpisode(ctx, i, i.Show, int64(press.Value), length, i.Watch == "watched")
 	case "starred":
 		if i.Show == "" {
 			return errUnsendable
@@ -373,11 +389,11 @@ func (p *Service) sendEpisode(ctx context.Context, press store.Press, i store.It
 	if err != nil {
 		return err
 	}
-	audio, position, err := p.store.Playback(ctx, i.ID)
+	audio, position, ours, err := p.store.Playback(ctx, i.ID, integration.Settles)
 	if err != nil {
 		return err
 	}
-	if !found {
+	if !found || ours { // Its answer can still have the position from before.
 		e.PlayedUpTo = loose{true, position}
 	}
 	e = e.with(episode{
@@ -401,15 +417,20 @@ func (p *Service) sendEpisode(ctx context.Context, press store.Press, i store.It
 	if e.PlayingStatus.Known && (e.PlayingStatus.Value == statusPlayed) == (press.Value == 1) {
 		return nil // It is so there already.
 	}
+	return p.updateEpisode(ctx, i, e.show(), e.PlayedUpTo.Value, e.Duration.Value, press.Value == 1)
+}
+
+// updateEpisode sends how far the reader is in an episode, and whether they played it.
+func (p *Service) updateEpisode(ctx context.Context, i store.Item, show string, position, length int64, played bool) error {
 	status := statusUnplayed
-	if press.Value == 1 {
+	if played {
 		status = statusPlayed
-	} else if at := e.PlayedUpTo.Value; at > 0 && (e.Duration.Value == 0 || at < e.Duration.Value) {
+	} else if position > 0 && (length == 0 || position < length) {
 		status = statusInProgress
 	}
-	update := integration.Object{"podcast": e.show(), "position": e.PlayedUpTo.Value, "status": status, "uuid": i.ExternalID}
-	if e.Duration.Value > 0 {
-		update["duration"] = e.Duration.Value
+	update := integration.Object{"podcast": show, "position": position, "status": status, "uuid": i.ExternalID}
+	if length > 0 {
+		update["duration"] = length
 	}
 	return p.call(ctx, "/sync/update_episode", update, nil)
 }

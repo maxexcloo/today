@@ -293,6 +293,15 @@ svg {
   stroke: var(--cut, currentColor);
 }
 
+/* The seconds inside the arrows that skip. */
+symbol text {
+  fill: currentColor;
+  font-size: 8.5px;
+  font-weight: 700;
+  stroke: none;
+  text-anchor: middle;
+}
+
 @media (pointer: coarse), (max-width: 800px) {
   /* Narrower where they wouldn't all fit. */
   header {
@@ -352,8 +361,8 @@ svg {
 /* The list scrolls by itself when it is taller than the window, less the header and what is around it. */
 .side nav {
   --around: 82px;
-  max-height: calc(100vh - var(--around));
-  max-height: calc(100dvh - var(--around));
+  max-height: calc(100vh - var(--around) - var(--player, 0px));
+  max-height: calc(100dvh - var(--around) - var(--player, 0px));
   overflow: auto;
   overscroll-behavior: contain;
   padding: 8px;
@@ -2004,7 +2013,7 @@ pre {
   align-items: center;
   background: var(--text);
   border-radius: 5px;
-  bottom: 16px;
+  bottom: calc(16px + var(--player, 0px));
   box-shadow: 0 6px 24px #00000055;
   color: var(--page);
   display: flex;
@@ -2030,6 +2039,148 @@ pre {
   min-height: 44px;
   min-width: 44px;
   text-decoration: underline;
+}
+
+/* The podcast player, over the end of every page while it is open. */
+.player {
+  --side: max(16px, (100% - 1156px) / 2);
+  align-items: center;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  bottom: 0;
+  box-shadow: 0 -4px 16px #00000033;
+  display: grid;
+  gap: 0 16px;
+  grid-template-areas: "controls playing seek close";
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr) auto;
+  left: 0;
+  padding: 6px var(--side) calc(6px + env(safe-area-inset-bottom));
+  position: fixed;
+  right: 0;
+  z-index: 2;
+}
+
+.full .player {
+  --side: 16px;
+}
+
+.player[hidden] {
+  display: none;
+}
+
+.controls {
+  display: flex;
+  grid-area: controls;
+  margin-left: -10px;
+}
+
+.player button {
+  border-radius: 99px;
+  color: var(--muted);
+  display: grid;
+  height: 44px;
+  place-items: center;
+  width: 44px;
+}
+
+.player button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.player button svg {
+  height: 24px;
+  width: 24px;
+}
+
+.player .toggle,
+.player .toggle:hover {
+  background: var(--fill);
+  color: #ffffff;
+  margin: 0 4px;
+}
+
+.player .toggle svg {
+  fill: currentColor;
+  height: 20px;
+  width: 20px;
+}
+
+.toggle[title="Play"] svg + svg,
+.toggle[title="Pause"] svg:first-child {
+  display: none;
+}
+
+.player .close {
+  grid-area: close;
+  margin-right: -10px;
+}
+
+.playing {
+  grid-area: playing;
+  line-height: 1.3;
+}
+
+.playing a,
+.playing small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playing a {
+  font-size: 14px;
+  font-weight: 600;
+  outline-offset: -2px;
+}
+
+.seek {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 10px;
+  grid-area: seek;
+}
+
+.seek input {
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex: 1;
+  height: 32px;
+  margin: 0;
+  min-width: 0;
+}
+
+/* What is at the end of the page, or of the sidebar, stays above the player. */
+:root:has(.player:not([hidden])) {
+  --player: 58px;
+  scroll-padding-bottom: var(--player);
+}
+
+body:has(.player:not([hidden])) {
+  padding-bottom: calc(50px + var(--player));
+}
+
+@media (max-width: 800px) {
+  :root:has(.player:not([hidden])) {
+    --player: 92px;
+  }
+
+  .player {
+    --side: 12px;
+    gap: 0 10px;
+    grid-template-areas:
+      "controls playing close"
+      "seek seek seek";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .full .player {
+    --side: 12px;
+  }
 }
 
 .shortcuts {

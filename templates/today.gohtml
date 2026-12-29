@@ -103,7 +103,7 @@
 </article>
 {{end}}
 
-{{define "actions"}}{{template "comments" .}}{{template "save" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
+{{define "actions"}}{{template "play" .}}{{template "comments" .}}{{template "save" .}}{{template "watch" .}}{{template "lists" .}}{{end}}
 
 {{define "move"}}{{if .Moves}}<button type="button" popovertarget="move-{{template "key" .}}" title="Move">{{template "icon" "move"}}<span>Move</span></button>{{end}}{{end}}
 

@@ -81,6 +81,8 @@ func (s *server) handler(files fs.FS) http.Handler {
 		mux.HandleFunc("GET /r/{sub}/new"+end, s.today(view{Source: "reddit", Sort: "new"}))
 		mux.HandleFunc("GET /r/{sub}/top"+end, s.today(view{Source: "reddit", Sort: "top"}))
 	}
+	mux.HandleFunc("GET /item/{id}/position", answer(s.position))
+	mux.HandleFunc("POST /item/{id}/position", s.setPosition)
 	mux.HandleFunc("POST /item/{id}/rating", s.rate)
 	mux.HandleFunc("POST /item/{id}/read", s.mark(s.store.Read))
 	mux.HandleFunc("POST /item/{id}/skip", s.mark(s.store.Skip))
@@ -129,7 +131,8 @@ func (s *server) handler(files fs.FS) http.Handler {
 	}
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com https://static.pocketcasts.com")
+		// Each show's audio is on a host of its own.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; frame-src https://www.youtube-nocookie.com; img-src 'self' https://i.ytimg.com https://static.pocketcasts.com; media-src 'self' https:")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
