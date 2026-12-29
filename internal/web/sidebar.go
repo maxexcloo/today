@@ -187,23 +187,22 @@ func (s *server) listening(ctx context.Context) ([]store.Item, error) {
 	return s.store.Listening(ctx, s.registry.Connected(ctx, integration.PocketCasts))
 }
 
-// queue is what is kept in one service, in its own order, or in every one for "", the newest first, and its
-// heading.
-func (s *server) queue(ctx context.Context, only string) (items []store.Item, heading string, err error) {
+// queue is what is kept in one service, in its own order, or in every one for "", the newest first.
+func (s *server) queue(ctx context.Context, only string) (items []store.Item, err error) {
 	for _, q := range s.queueServices() {
 		if only != "" && q.Name != only {
 			continue
 		}
 		kept, err := q.items(s, ctx)
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		items = append(items, kept...)
 	}
 	if only == "" {
 		store.Newest(items)
 	}
-	return items, queueLabel(only), nil
+	return items, nil
 }
 
 // queuePlaces is Queue's sidebar: everything, then each service with its own places under it.
