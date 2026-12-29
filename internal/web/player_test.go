@@ -17,7 +17,7 @@ func TestPlayOnEpisodes(t *testing.T) {
 	l.Watch("3", "later")
 	const play = `<a class="play" href="https://pca.st/episode/`
 	want := play + apptest.UUID(1) + `" target="_blank" rel="noopener noreferrer" title="Play" data-audio="https://audio.example/1.mp3" data-episode="3" data-length="3720" data-position="754" data-show="A Show" data-title="Episode 1">`
-	for _, path := range []string{"/podcasts", "/podcasts?view=cards", "/podcasts?view=list", "/podcasts/" + apptest.UUID(100), "/queue", "/queue/up-next", "/search?q=episode"} {
+	for _, path := range []string{"/podcasts", "/podcasts?view=cards", "/podcasts?view=list", "/podcasts/" + apptest.UUID(100), "/queue", "/queue/up-next", "/queue/in-progress", "/queue/unplayed", "/search?q=episode"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		if address, view, chosen := strings.Cut(path, "?view="); chosen {
 			request = httptest.NewRequest(http.MethodGet, address, nil)

@@ -21,7 +21,7 @@ type episode struct {
 	Podcast, PodcastUUID, PodcastTitle  string
 	Published, Title, URL               string
 	Duration, PlayedUpTo, PlayingStatus loose
-	Starred                             *bool
+	IsDeleted, Starred                  *bool // Deleted is what it calls archived.
 }
 
 // show is the ID of the episode's show, or "".
@@ -52,6 +52,9 @@ func (e episode) with(other episode) episode {
 		if !each.to.Known {
 			*each.to = *each.from
 		}
+	}
+	if e.IsDeleted == nil {
+		e.IsDeleted = other.IsDeleted
 	}
 	if e.Starred == nil {
 		e.Starred = other.Starred
@@ -156,10 +159,10 @@ func (p *Service) items(ctx context.Context, episodes []episode) (map[string]int
 	return p.store.EpisodeItems(ctx, uuidsOf(episodes))
 }
 
-// hearEpisodes takes in which episodes were played and starred, where the answer says so. One in progress
-// isn't played.
+// hearEpisodes takes in which episodes were played, starred and archived, where the answer says so. One in
+// progress isn't played, and one that is played or not started isn't in progress.
 func (p *Service) hearEpisodes(ctx context.Context, ids map[string]int64, episodes []episode) error {
-	played, starred := map[int64]int{}, map[int64]int{}
+	archived, played, progress, starred := map[int64]int{}, map[int64]int{}, map[int64]int{}, map[int64]int{}
 	for _, e := range episodes {
 		id, ok := ids[e.UUID]
 		if !ok {
@@ -170,19 +173,31 @@ func (p *Service) hearEpisodes(ctx context.Context, ids map[string]int64, episod
 			if s == statusPlayed {
 				played[id] = 1
 			}
+			if s != statusInProgress {
+				progress[id] = 0
+			}
 		}
-		if e.Starred != nil {
-			starred[id] = 0
-			if *e.Starred {
-				starred[id] = 1
+		for _, each := range []struct {
+			said   *bool
+			values map[int64]int
+		}{{e.IsDeleted, archived}, {e.Starred, starred}} {
+			if each.said != nil {
+				each.values[id] = 0
+				if *each.said {
+					each.values[id] = 1
+				}
 			}
 		}
 	}
-	_, err := p.store.Hear(ctx, "played", integration.Settles, played)
-	if err == nil {
-		_, err = p.store.Hear(ctx, "starred", integration.Settles, starred)
+	for _, each := range []struct {
+		kind   string
+		values map[int64]int
+	}{{"archived", archived}, {"played", played}, {"progress", progress}, {"starred", starred}} {
+		if _, err := p.store.Hear(ctx, each.kind, integration.Settles, each.values); err != nil {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // askEpisodes takes in the states of the episodes whose turn it is, as an episode can also be marked as

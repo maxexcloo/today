@@ -24,8 +24,8 @@ type PocketCasts struct {
 	Asked    []string // Every path asked for.
 	Changes  []string // What was sent to change something.
 
-	Fresh, Played, Starred, UpNext []string
-	Playlists, Shows               []integration.Object
+	Fresh, Played, Started, Starred, UpNext []string
+	Playlists, Shows                        []integration.Object
 
 	Access, Refresh int    // Which token is the current one.
 	Pairing         string // The error while a sign-in waits, or "" once it is approved.
@@ -109,6 +109,8 @@ func (c *PocketCasts) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		say(integration.Object{"episodes": c.list(c.Fresh), "total": len(c.Fresh)})
 	case "/user/history":
 		say(integration.Object{"episodes": c.list(c.Played)})
+	case "/user/in_progress":
+		say(integration.Object{"episodes": c.list(c.Started), "total": len(c.Started)})
 	case "/user/starred":
 		say(integration.Object{"episodes": c.list(c.Starred)})
 	case "/up_next/list":
@@ -149,7 +151,7 @@ func WithPodcasts(t *testing.T) Podcasts {
 		c.Episodes[UUID(n)] = integration.Object{
 			"uuid": UUID(n), "title": fmt.Sprintf("Episode %d", n), "podcastUuid": UUID(100), "podcastTitle": "A Show",
 			"published": time.Now().Add(-time.Duration(n) * time.Minute).UTC().Format(time.RFC3339), "url": fmt.Sprintf("https://audio.example/%d.mp3", n),
-			"duration": 60 * 62, "playedUpTo": 0, "playingStatus": 1, "starred": false,
+			"duration": 60 * 62, "playedUpTo": 0, "playingStatus": 1, "starred": false, "isDeleted": false,
 		}
 	}
 	server := httptest.NewServer(c)

@@ -11,6 +11,15 @@ import (
 // inQueue are the videos in the Today playlist as the reader last left it, without those on their way to a playlist.
 const inQueue = `watch = 'later' AND source != 'podcast' AND url NOT IN (SELECT url FROM moves WHERE list_id = 0)`
 
+const (
+	// isUnfinished are the episodes neither played nor, as far as Pocket Casts has said, archived there.
+	isUnfinished = isPodcast + ` AND watch != 'watched' AND id NOT IN (SELECT item_id FROM synced WHERE kind = 'archived' AND value = 1)`
+	isStarted    = `id IN (SELECT item_id FROM synced WHERE kind = 'progress' AND value = 1)` // There.
+
+	inProgress = `(` + isUnfinished + ` AND (` + isStarted + ` OR id IN (SELECT item_id FROM episodes WHERE position > 0)))`
+	isUnplayed = `(` + isUnfinished + ` AND (watch = 'later' OR ` + isStarted + ` OR id IN (SELECT item_id FROM episodes WHERE fresh = 1)))`
+)
+
 // Newest sorts videos by when they were published.
 func Newest(items []Item) {
 	slices.SortStableFunc(items, func(x, y Item) int { return y.At.Compare(x.At) })
@@ -50,6 +59,13 @@ func (s *Store) OwnQueue(ctx context.Context) ([]Item, error) {
 func (s *Store) UpNext(ctx context.Context) ([]Item, error) {
 	return s.items(ctx, `source = 'podcast' AND watch = 'later'`)
 }
+
+// InProgress are the episodes started here or in Pocket Casts and not finished, the newest first.
+func (s *Store) InProgress(ctx context.Context) ([]Item, error) { return s.items(ctx, inProgress) }
+
+// Unplayed are the new episodes, those in progress in Pocket Casts and those in Up Next that aren't played, the
+// newest first.
+func (s *Store) Unplayed(ctx context.Context) ([]Item, error) { return s.items(ctx, isUnplayed) }
 
 // keptApart are the IDs of a service's playlists whose names are to be kept apart from the rest of Queue, as
 // JSON.
@@ -104,17 +120,18 @@ func (s *Store) Watching(ctx context.Context, connected bool) ([]Item, error) {
 	return items, err
 }
 
-// Listening is every episode in Queue, each once and the newest first: those in Up Next and, when Pocket
-// Casts is connected, in the playlists that aren't kept apart.
+// Listening is every episode in Queue, each once and the newest first: those in Up Next, in progress and
+// unplayed and, when Pocket Casts is connected, in the playlists that aren't kept apart.
 func (s *Store) Listening(ctx context.Context, connected bool) ([]Item, error) {
+	const own = `watch = 'later' OR ` + inProgress + ` OR ` + isUnplayed
 	if !connected {
-		return s.UpNext(ctx)
+		return s.items(ctx, isPodcast+` AND (`+own+`)`)
 	}
 	apart, err := s.keptApart(ctx, "podcast")
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.items(ctx, isPodcast+` AND (watch = 'later' OR url IN `+inPlaylists+`)`, "podcast", apart)
+	items, err := s.items(ctx, isPodcast+` AND (`+own+` OR url IN `+inPlaylists+`)`, "podcast", apart)
 	if err != nil {
 		return nil, err
 	}

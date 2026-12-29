@@ -89,6 +89,8 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 		"/podcasts":                    "Pocket Casts",
 		"/podcasts/" + apptest.UUID(1): "Pocket Casts",
 		"/queue/up-next":               "Pocket Casts",
+		"/queue/in-progress":           "Pocket Casts",
+		"/queue/unplayed":              "Pocket Casts",
 		"/queue/podcast":               "Pocket Casts",
 		"/lists/92":                    "Pocket Casts",
 		"/books":                       "BookOrbit",

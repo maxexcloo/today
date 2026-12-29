@@ -153,8 +153,9 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 		groups = append(groups, group{Cards: cards(v.arrange(items), 1)})
-	} else if v.Source == "upnext" {
-		items, err := s.store.UpNext(r.Context())
+	} else if v.Source == "inprogress" || v.Source == "unplayed" || v.Source == "upnext" {
+		read := map[string]func(context.Context) ([]store.Item, error){"inprogress": s.store.InProgress, "unplayed": s.store.Unplayed, "upnext": s.store.UpNext}
+		items, err := read[v.Source](r.Context())
 		if err != nil {
 			fail(w, err)
 			return
@@ -327,7 +328,11 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case v.Source == "saved":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
 	case v.inQueue() && v.service() == "podcast" && connect:
-		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
+		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next, In Progress, Unplayed and your playlists."}
+	case v.Source == "inprogress":
+		return empty{Title: "Nothing in Progress", Line: "Episodes you start here or in Pocket Casts show here until you finish them."}
+	case v.Source == "unplayed":
+		return empty{Title: "Nothing Unplayed", Line: "New episodes of the shows you follow in Pocket Casts show here until you play or archive them."}
 	case v.inQueue() && v.service() == "podcast":
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on an episode to add it to Up Next until you play it."}
 	case v.Queued == "book":

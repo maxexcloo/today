@@ -208,12 +208,12 @@ func TestMCPQueueKeepsPlaylistsApart(t *testing.T) {
 		}
 		expectCounts(t, got.Counts, want)
 	}
-	both := apiCounts{Total: 2, YouTube: 1, Podcast: 1}
-	expect(`{}`, both, "Episode 1", "talk")
+	both := apiCounts{Total: 3, YouTube: 1, Podcast: 2} // The second episode is only unplayed.
+	expect(`{}`, both, "Episode 1", "Episode 2", "talk")
 	expect(`{"service":"youtube"}`, both, "talk")
-	expect(`{"service":"podcast"}`, both, "Episode 1")
+	expect(`{"service":"podcast"}`, both, "Episode 1", "Episode 2")
 	change(t, l.Test, func(p *store.Preferences) { p.KeptApart = []string{} })
-	expect(`{}`, apiCounts{Total: 3, YouTube: 2, Podcast: 1}, "Episode 1", "song", "talk")
+	expect(`{}`, apiCounts{Total: 4, YouTube: 2, Podcast: 2}, "Episode 1", "Episode 2", "song", "talk")
 }
 
 func TestMCPRefuses(t *testing.T) {

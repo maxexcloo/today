@@ -230,7 +230,7 @@ func TestEpisodesWithWrongFields(t *testing.T) {
 		t.Errorf("got %+v, %v", items, err)
 	}
 	for _, answer := range []string{`{}`, `[]`, `null`, `{"episodes":null}`, `{"episodes":{}}`, `<html>`, ``} {
-		for _, path := range []string{"/user/new_releases", "/up_next/list", "/user/starred", "/user/history"} {
+		for _, path := range []string{"/user/new_releases", "/user/in_progress", "/up_next/list", "/user/starred", "/user/history"} {
 			if answer == `{"episodes":{}}` && path == "/up_next/list" {
 				continue // Up Next is empty.
 			}
@@ -546,7 +546,7 @@ func TestPodcastPlaylists(t *testing.T) {
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
 		places = append(places, link[3]+" "+link[4])
 	}
-	if want := []string{"Everything 4", "Pocket Casts 3", "Up Next 2", "Mine 2", "YouTube 1", "Today 1"}; !slices.Equal(places, want) {
+	if want := []string{"Everything 4", "Pocket Casts 3", "Up Next 2", "In Progress 0", "Unplayed 2", "Mine 2", "YouTube 1", "Today 1"}; !slices.Equal(places, want) {
 		t.Errorf("got %q", places)
 	}
 
@@ -599,8 +599,8 @@ func TestPodcastPlaylistsKeptApartFromQueue(t *testing.T) {
 			t.Errorf("got %q, want %q", places, want)
 		}
 	}
-	// Episode 1 is in Up Next too, and 2 in another playlist.
-	expect("Everything 2", "Pocket Casts 2", "Up Next 1", "Mine 1", "MUSIC 3", "YouTube 0", "Today 0")
+	// Episode 1 is in Up Next too, and 2 in another playlist and new.
+	expect("Everything 2", "Pocket Casts 2", "Up Next 1", "In Progress 0", "Unplayed 2", "Mine 1", "MUSIC 3", "YouTube 0", "Today 0")
 	for path, shown := range map[string]bool{"/queue": false, "/queue/podcast": false, l.List("MUSIC").Address(): true} {
 		page := l.Page(path)
 		if !strings.Contains(page, `title="Episode 1"`) || !strings.Contains(page, `title="Episode 2"`) || strings.Contains(page, `title="Episode 3"`) != shown {
@@ -636,7 +636,7 @@ func TestPodcastPlaylistsAreNotChanged(t *testing.T) {
 func TestPodcastsNotConnected(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
-	for _, path := range []string{"/podcasts", "/queue/podcast", "/queue/up-next"} {
+	for _, path := range []string{"/podcasts", "/queue/podcast", "/queue/up-next", "/queue/in-progress", "/queue/unplayed"} {
 		if page := l.Page(path); !strings.Contains(page, "Connect Pocket Casts") || strings.Contains(page, "Connect YouTube") {
 			t.Errorf("%s: got %s", path, page)
 		}
@@ -931,4 +931,173 @@ func TestRefusedPositionIsNotSentAgain(t *testing.T) {
 		t.Errorf("asked for %q", l.Casts.Asked[asked:])
 	}
 	placed(l, 50)
+}
+
+// queued checks which episodes, by their numbers and newest first, each of Pocket Casts' places in Queue has, that
+// the sidebar counts them so, and that its own page has them all once.
+func queued(l apptest.Podcasts, upNext, inProgress, unplayed, all string) {
+	l.Helper()
+	counts := map[string]string{}
+	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue")), -1) {
+		counts[link[3]] = link[4]
+	}
+	for _, each := range []struct{ path, label, want string }{{"/queue/up-next", "Up Next", upNext}, {"/queue/in-progress", "In Progress", inProgress}, {"/queue/unplayed", "Unplayed", unplayed}, {"/queue/podcast", "Pocket Casts", all}} {
+		got := ""
+		for _, title := range episodeTitle.FindAllStringSubmatch(l.Page(each.path), -1) {
+			got += title[1]
+		}
+		if got != each.want || counts[each.label] != fmt.Sprint(len(each.want)) {
+			l.Errorf("%s has %q and counts %s, want %q", each.label, got, counts[each.label], each.want)
+		}
+	}
+}
+
+var episodeTitle = regexp.MustCompile(`<a class="title"[^>]*title="Episode (\d)"`)
+
+// start has an episode among those in progress there.
+func start(l apptest.Podcasts, n int) {
+	l.Casts.Set(n, "playingStatus", pocketcasts.StatusInProgress)
+	l.Casts.Started = append(l.Casts.Started, apptest.UUID(n))
+}
+
+func TestInProgressAndUnplayed(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(3)}
+	start(l, 2)
+	start(l, 4)
+	l.Again(false)
+	l.Changed()
+	queued(l, "3", "24", "1234", "1234")
+
+	// Played there, by the list it is on or by its own state once it has left.
+	l.Casts.Started = []string{apptest.UUID(2)}
+	l.Casts.Set(4, "playingStatus", pocketcasts.StatusPlayed)
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusPlayed)
+	l.Again(false)
+	l.IsWatch(3, "watched")
+	queued(l, "3", "2", "23", "23")
+
+	// The last one leaves by its own state too, as the empty list says nothing.
+	l.Casts.Started = nil
+	l.Casts.Fresh = []string{apptest.UUID(1)}
+	l.Casts.Set(2, "playingStatus", pocketcasts.StatusUnplayed)
+	l.Again(false)
+	queued(l, "3", "", "3", "3")
+	l.Changed()
+}
+
+func TestArchivedEpisodesAreLeftOut(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(3)}
+	start(l, 2)
+	start(l, 4)
+	l.Casts.Set(4, "isDeleted", true)
+	l.Again(false)
+	queued(l, "3", "2", "123", "123")
+
+	// Its place in the lists doesn't matter, nor does an answer that doesn't say.
+	l.Casts.Set(1, "isDeleted", true)
+	l.Casts.Set(2, "isDeleted", true)
+	l.Again(false)
+	queued(l, "3", "", "3", "3")
+	for n := range 4 {
+		l.Casts.Set(n+1, "isDeleted", nil)
+	}
+	l.Do(`UPDATE episodes SET asked = 0`)
+	l.Again(false)
+	queued(l, "3", "", "3", "3")
+	if page := l.Page("/podcasts"); !strings.Contains(page, "Episode 1") || !strings.Contains(page, "Episode 2") {
+		t.Errorf("got %s", page)
+	}
+
+	// Taking it out of the archive there brings it back.
+	l.Casts.Set(2, "isDeleted", false)
+	l.Again(false)
+	queued(l, "3", "2", "23", "23")
+
+	// Only its own state says so once it is on no list.
+	l.Casts.Started, l.Casts.Fresh = []string{apptest.UUID(4)}, []string{apptest.UUID(1)}
+	l.Casts.Set(2, "isDeleted", true)
+	l.Again(false)
+	queued(l, "3", "", "3", "3")
+	l.IsWatch(4, "")
+
+	// Up Next and what was listened to say so as well.
+	l.Casts.Played = []string{apptest.UUID(2)}
+	l.Casts.Set(2, "isDeleted", false)
+	l.Casts.Set(2, "playedUpTo", 60)
+	row := fmt.Sprintf(`"uuid":"%s","title":"Episode 3","podcast":"%s"`, apptest.UUID(3), apptest.UUID(100))
+	l.Casts.Say("/up_next/list", `{"serverModified":5000,"episodes":[{`+row+`}],"episodeSync":[{"uuid":"`+apptest.UUID(3)+`","isDeleted":true}]}`, 0)
+	l.Casts.Say("/user/episode", "", http.StatusNotFound)
+	l.Again(false)
+	queued(l, "3", "2", "", "23")
+}
+
+func TestInProgressKeepsWhatAWrongAnswerLeavesOut(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Fresh = nil
+	start(l, 1)
+	start(l, 2)
+	l.Again(false)
+	queued(l, "", "12", "12", "12")
+	one := `{"uuid":"` + apptest.UUID(2) + `","playingStatus":2}`
+	for _, each := range []struct {
+		answer string
+		code   int
+	}{{"", http.StatusBadGateway}, {`{}`, 0}, {`{"episodes":null}`, 0}, {`{"episodes":[]}`, 0}, {`{"episodes":[],"total":0}`, 0}, {`{"episodes":[7,` + one + `]}`, 0}, {`{"episodes":[` + one + `],"total":2}`, 0}} {
+		l.Casts.Say("/user/in_progress", each.answer, each.code)
+		l.App.PocketCasts.Reset()
+		l.App.PocketCasts.Sync(t.Context())
+		queued(l, "", "12", "12", "12")
+	}
+	l.Casts.Say("/user/in_progress", `{"episodes":[`+one+`],"total":1}`, 0)
+	l.Again(false)
+	queued(l, "", "2", "2", "2")
+}
+
+func TestPlayingAnEpisodeHereTakesItOutOfQueue(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.UpNext = []string{apptest.UUID(1)}
+	start(l, 1)
+	l.Again(false)
+	queued(l, "1", "1", "12", "12")
+	l.Watch("3", "watched")
+	queued(l, "", "", "2", "2")
+
+	// Nor does it come back while Pocket Casts still says how it was.
+	l.Again(false)
+	queued(l, "", "", "2", "2")
+}
+
+func TestStartingAnEpisodeHerePutsItInProgress(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	queued(l, "", "", "12", "12")
+	place(l, "130", "")
+	queued(l, "", "1", "12", "12")
+	l.Again(false)
+	queued(l, "", "1", "12", "12")
+	place(l, "3719", "1")
+	queued(l, "", "", "2", "2")
+
+	// What is in Queue without a sign-in is the same, but for playlists.
+	l.Do(`DELETE FROM settings WHERE name = '` + apptest.PodcastToken + `'`)
+	place(l, "130", "")
+	l.Watch("4", "later")
+	queued(l, "2", "", "2", "2")
+}
+
+func TestUnfinishedEpisodesAreAskedAboutHoweverOld(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Fresh = nil
+	start(l, 1)
+	start(l, 2)
+	l.Again(false)
+	l.Do(`UPDATE items SET at = 1000 WHERE source = 'podcast'`)
+	l.Do(`UPDATE episodes SET asked = 1000`)
+	l.Casts.Say("/user/in_progress", `{"episodes":[]}`, 0)
+	l.Casts.Set(1, "playingStatus", pocketcasts.StatusPlayed)
+	l.Casts.Set(2, "isDeleted", true)
+	l.Send(false)
+	queued(l, "", "", "", "")
 }

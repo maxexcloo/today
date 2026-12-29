@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -78,6 +79,12 @@ func TestFlatDatabaseOpensAsItIs(t *testing.T) {
 	}
 	if i, err := s.Item(t.Context(), 3); err != nil || i.Length != 3720 || i.Show == "" {
 		t.Errorf("got %+v, %v", i, err)
+	}
+	// An episode kept before In Progress and Unplayed were there is in both.
+	for name, read := range map[string]func(context.Context) ([]store.Item, error){"in progress": s.InProgress, "unplayed": s.Unplayed} {
+		if items, err := read(t.Context()); err != nil || len(items) != 1 || items[0].ID != 3 {
+			t.Errorf("%s: got %+v, %v", name, items, err)
+		}
 	}
 	if follows, err := s.Follows(t.Context(), "youtube"); err != nil || len(follows) != 1 || follows[0].Title != "A Channel" {
 		t.Errorf("got %+v, %v", follows, err)
