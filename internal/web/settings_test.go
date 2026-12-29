@@ -17,14 +17,14 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-var serviceCard = regexp.MustCompile(`(?s)<section class="card service" aria-label="([^"]*)">(.*?)</section>`)
+var serviceCard = regexp.MustCompile(`(?s)<details class="card service" data-service="[a-z]+" (?:open)?>.*?<h3><svg aria-hidden="true"><use href="#icon-[a-z]+" /></svg>([^<]*)</h3>.*?</details>`)
 
 // serviceCards are the integrations on Settings by name, and their names in order.
 func serviceCards(page string) (names []string, cards map[string]string) {
 	cards = map[string]string{}
 	for _, found := range serviceCard.FindAllStringSubmatch(page, -1) {
 		names = append(names, found[1])
-		cards[found[1]] = found[2]
+		cards[found[1]] = found[0]
 	}
 	return names, cards
 }
@@ -161,31 +161,35 @@ func TestSettingsDisconnect(t *testing.T) {
 func TestSettingsPreferences(t *testing.T) {
 	l := apptest.New(t)
 	form := func(hours string) url.Values {
-		return url.Values{"briefing": {"1"}, "hours": {hours}, "follows": {"title"}, "apart": {"Music\r\nRock, Slow\r\n"}}
+		return url.Values{"id": {"ai"}, "briefing": {"1"}, "hours": {hours}}
 	}
+	general := func(apart string) url.Values { return url.Values{"follows": {"title"}, "apart": {apart}} }
 	expect := func(want store.Preferences) {
 		t.Helper()
 		if got, err := l.Store.Preferences(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, %v, want %+v", got, err, want)
 		}
 	}
-	// Without a model the form lacks its preferences, which then stay as they were.
+	// Without a model its preferences have no form, and stay as they were.
 	if page := l.Page("/settings"); strings.Contains(page, `name="ranking"`) || strings.Contains(page, `name="hours"`) || !strings.Contains(page, `name="apart"`) {
 		t.Error("a model's preferences are offered without one")
 	}
-	if code, to, _ := postTo(l, "/settings/preferences", form("1")); code != http.StatusSeeOther || to != "/settings?saved=1" {
+	if code, to, _ := postTo(l, "/settings/preferences", general("Music\r\nRock, Slow\r\n")); code != http.StatusSeeOther || to != "/settings?saved=1" {
 		t.Errorf("got %d to %q", code, to)
+	}
+	if code, _, _ := postTo(l, "/settings/preferences", form("1")); code != http.StatusNotFound {
+		t.Errorf("got %d", code)
 	}
 	expect(store.Preferences{Ranking: true, Briefing: true, BriefingHours: []int{5, 11, 17}, FollowsOrder: "title", KeptApart: []string{"Music", "Rock, Slow"}})
 
 	l.SetModel("http://127.0.0.1:1")
-	if code, _, _ := postTo(l, "/settings/preferences", form("20, 6 6")); code != http.StatusSeeOther {
-		t.Errorf("got %d", code)
+	if code, to, _ := postTo(l, "/settings/preferences", form("20, 6 6")); code != http.StatusSeeOther || to != "/settings?saved=ai" {
+		t.Errorf("got %d to %q", code, to)
 	}
 	saved := store.Preferences{Briefing: true, BriefingHours: []int{6, 20}, FollowsOrder: "title", KeptApart: []string{"Music", "Rock, Slow"}}
 	expect(saved)
-	page := l.Page("/settings?saved=1")
-	for _, want := range []string{"Preferences Saved", `value="6, 20"`, `name="briefing" value="1" checked`, `name="ranking" value="1"  />`, `value="title" selected`, "Music\nRock, Slow</textarea>"} {
+	page := l.Page("/settings?saved=ai")
+	for _, want := range []string{"AI Preferences Saved", `value="6, 20"`, `name="briefing" value="1" checked`, `name="ranking" value="1"  />`, `value="title" selected`, "Music\nRock, Slow</textarea>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
 		}
@@ -197,14 +201,12 @@ func TestSettingsPreferences(t *testing.T) {
 			t.Errorf("%q: got %d", hours, code)
 		}
 	}
-	if code, _, _ := postTo(l, "/settings/preferences", url.Values{"hours": {"5"}, "follows": {"other"}}); code != http.StatusBadRequest {
+	if code, _, _ := postTo(l, "/settings/preferences", url.Values{"follows": {"other"}}); code != http.StatusBadRequest {
 		t.Errorf("got %d", code)
 	}
 	expect(saved)
 
-	cleared := form("20, 6")
-	cleared.Set("apart", " \r\n")
-	if code, _, _ := postTo(l, "/settings/preferences", cleared); code != http.StatusSeeOther {
+	if code, _, _ := postTo(l, "/settings/preferences", general(" \r\n")); code != http.StatusSeeOther {
 		t.Errorf("got %d", code)
 	}
 	saved.KeptApart = []string{}
@@ -215,6 +217,55 @@ func TestSettingsPreferences(t *testing.T) {
 	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/settings/preferences?theme=dark", nil))
 	if to := response.Header().Get("Location"); response.Code != http.StatusSeeOther || to != "/settings?theme=dark" {
 		t.Errorf("got %d to %q", response.Code, to)
+	}
+}
+
+// Each service is folded unless it needs attention, was just changed or its form was refused, and has its own form.
+func TestSettingsFolds(t *testing.T) {
+	l, _ := apptest.WithHome(t)
+	l.SetModel("http://127.0.0.1:1")
+	open := func(page string) string {
+		t.Helper()
+		var open []string
+		names, cards := serviceCards(page)
+		for _, name := range names {
+			head, _, _ := strings.Cut(cards[name], ">")
+			if strings.HasSuffix(head, " open") {
+				open = append(open, name)
+			}
+			_, body, _ := strings.Cut(cards[name], "</summary>")
+			for owner, field := range map[string]string{"AI": `name="hours"`, "Home Assistant": `name="weather"`} {
+				if strings.Contains(body, field) != (name == owner) {
+					t.Errorf("%s has %s: %t", name, field, name != owner)
+				}
+			}
+			if strings.Contains(body, `name="follows"`) || strings.Contains(body, `name="apart"`) {
+				t.Errorf("%s has what is about no one service", name)
+			}
+		}
+		if len(names) != 10 {
+			t.Errorf("got %q", names)
+		}
+		return strings.Join(open, ", ")
+	}
+	for path, want := range map[string]string{"/settings": "", "/settings?saved=1": "", "/settings?saved=ai": "AI", "/settings?synced=all": "", "/settings?synced=hn": "Hacker News", "/settings?disconnected=youtube": "YouTube"} {
+		if got := open(l.Page(path)); got != want {
+			t.Errorf("%s opens %q, want %q", path, got, want)
+		}
+	}
+	for id, want := range map[string]string{"ai": "AI", "homeassistant": "Home Assistant"} {
+		if _, _, page := postTo(l, "/settings/preferences", url.Values{"id": {id}, "hours": {"24"}, "weather": {"wrong"}}); open(page) != want {
+			t.Errorf("refusing %s's form opens %q", id, open(page))
+		}
+	}
+	l.App.HackerNews.Note(time.Hour, errors.New("a made-up failure"))
+	if got := open(l.Page("/settings")); got != "Hacker News" {
+		t.Errorf("a failure opens %q", got)
+	}
+	for path, want := range map[string]bool{"/settings": false, "/settings?saved=ai": false, "/settings?synced=all": true, "/settings?synced=hn": true} {
+		if got := strings.Contains(l.Page(path), "data-syncing"); got != want {
+			t.Errorf("%s is read again: %t", path, got)
+		}
 	}
 }
 

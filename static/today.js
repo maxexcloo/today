@@ -318,6 +318,27 @@ async function watchSignIn(box, signal) {
   }
 }
 
+// Settings reads its services again a few times after a sync was asked for, to show how it went. What is folded, typed or
+// pressed there stays as it is.
+async function watchSyncs(signal) {
+  for (const seconds of [2, 3, 5, 10, 20]) {
+    await new Promise((done) => setTimeout(done, seconds * 1000));
+    if (signal.aborted) return;
+    const text = await fetch("/settings", { signal })
+      .then((response) => (response.ok ? response.text() : ""))
+      .catch(() => "");
+    if (signal.aborted) return;
+    const page = new DOMParser().parseFromString(text, "text/html");
+    for (const part of ["summary", ".status"])
+      for (const next of page.querySelectorAll(`[data-service] > ${part}`)) {
+        const { service } = next.parentElement.dataset;
+        document
+          .querySelector(`[data-service="${service}"] > ${part}`)
+          ?.replaceChildren(...document.importNode(next, true).childNodes);
+      }
+  }
+}
+
 // Browsers only let a page copy at a secure address, so the button shows only there.
 function offerCopy(copy) {
   if (!navigator.clipboard) return;
@@ -362,6 +383,7 @@ function begin() {
   if (unsummarised) summarise(unsummarised, signal);
   if (signIn) watchSignIn(signIn, signal);
   if (copy) offerCopy(copy);
+  if (document.querySelector("[data-syncing]")) watchSyncs(signal);
   // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
   for (const filter of document.querySelectorAll(
     ".tools .choices :not(:first-child)[aria-current]",

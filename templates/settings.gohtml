@@ -1,23 +1,25 @@
 {{template "head" .}}
 <main class="settings">
   <h1>Settings</h1>
-  {{with .Notice}}<p class="notice" role="status">{{.}}</p>{{end}}
+  {{with .Notice}}<p class="notice" role="status" {{if $.Syncing}}data-syncing{{end}}>{{.}}</p>{{end}}
   {{with .Failed}}<p class="notice error" role="alert">{{.}}</p>{{end}}
   <div class="heading">
     <h2>Integrations</h2>
     <form class="buttons" method="post" action="/settings/sync"><button>Sync All</button></form>
   </div>
   {{range .Services}}{{$name := .Name}}
-    <section class="card service" aria-label="{{.Name}}">
-      <div>
-        <h3>{{with .Source}}{{template "icon" .}}{{end}}{{.Name}} <span class="badge {{if and .Connected .Failed}}error{{else if .Connected}}active{{end}}">{{.State}}</span></h3>
-        {{if .Configured}}
-          <p>{{if .Updated.IsZero}}Not Yet Synced{{else}}Updated <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Updated.Local.Format "2 January, 3:04 pm"}}">{{ago .Updated}}</time>{{end}}{{with .Upcoming}}, Next Sync at {{.}}{{end}}</p>
-          {{if .Failed}}<p class="error">Not Updating: {{.LastError}}</p>{{end}}
-          {{with .Connect.Use}}<p>{{.}}</p>{{end}}
-        {{else}}
-          <p>To use it, set {{range $n, $name := .Env}}{{if $n}}, {{end}}<code>{{$name}}</code>{{end}} and restart Today.</p>
-        {{end}}
+    <details class="card service" data-service="{{.ID}}" {{if .Open}}open{{end}}>
+      <summary>
+        {{template "icon" "chevron"}}
+        <h3>{{template "icon" .Icon}}{{.Name}}</h3>
+        <span class="badge {{if and .Connected .Failed}}error{{else if .Connected}}active{{end}}">{{.State}}</span>
+        {{if .Configured}}<small>{{if .Updated.IsZero}}Not Yet Synced{{else}}Updated <time datetime="{{.Updated.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Updated.Local.Format "2 January, 3:04 pm"}}">{{ago .Updated}}</time>{{end}}</small>{{end}}
+      </summary>
+      <div class="status">
+        {{with .Upcoming}}<p>Next Sync at {{.}}</p>{{end}}
+        {{if and .Configured .Failed}}<p class="error">Not Updating: {{.LastError}}</p>{{end}}
+        {{with .Connect.Use}}<p>{{.}}</p>{{end}}
+        {{if not .Configured}}<p>To use it, set {{range $n, $name := .Env}}{{if $n}}, {{end}}<code>{{$name}}</code>{{end}} and restart Today.</p>{{end}}
       </div>
       {{if or .Connected .Connect.Address}}
         <div class="buttons">
@@ -35,23 +37,12 @@
           {{end}}
         </div>
       {{end}}
-    </section>
+      {{if .Configured}}{{if eq .ID "ai"}}{{template "ai" $.Preferences}}{{else if eq .ID "homeassistant"}}{{template "homeassistant" $.Preferences}}{{end}}{{end}}
+    </details>
   {{end}}
   <h2 id="preferences">Preferences</h2>
   {{with .Preferences}}
     <form class="card preferences" method="post" action="/settings/preferences">
-      {{if $.AI}}
-        <label class="check"><input type="checkbox" name="ranking" value="1" {{if .Ranking}}checked{{end}} /><span><b>AI Ranking</b><small>Scores new stories by what you like, and offers For You.</small></span></label>
-        <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Heads Hacker News and Reddit with a few of the day's best. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
-        <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
-      {{end}}
-      {{if $.Home}}
-        <label><b>Weather Entity</b><small>From Home Assistant, such as weather.home. It heads the Daily Briefing with the events and reminders below, with or without AI.</small><span class="field"><input name="weather" value="{{.WeatherEntity}}" autocapitalize="none" autocomplete="off" maxlength="255" spellcheck="false" /></span></label>
-        <label><b>Calendar Entities</b><small>One on each line, such as calendar.personal. Today's events and public holidays are shown.</small><span class="field"><textarea name="calendars" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
-{{.Calendars}}</textarea></span></label>
-        <label><b>Reminder Lists</b><small>One on each line, such as todo.reminders. Only what is due today or overdue is shown.</small><span class="field"><textarea name="todos" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
-{{.Todos}}</textarea></span></label>
-      {{end}}
       <label><b>Default Subscription Sort</b><small>The sidebar's order on a device where you haven't chosen one.</small><span class="field"><select name="follows"><option value="liked" {{if eq .FollowsOrder "liked"}}selected{{end}}>Most Liked</option><option value="title" {{if eq .FollowsOrder "title"}}selected{{end}}>A–Z</option></select></span></label>
       <label><b>Playlists Kept Apart from Queue</b><small>One name on each line, such as Music. They stay in Queue's sidebar, but what is only in them stays out of the rest of Queue.</small><span class="field"><textarea name="apart" rows="3" maxlength="5000" autocomplete="off">
 {{.Apart}}</textarea></span></label>
@@ -60,3 +51,25 @@
   {{end}}
 </main>
 {{template "foot"}}
+
+{{define "ai"}}
+<form class="preferences" method="post" action="/settings/preferences">
+  <input type="hidden" name="id" value="ai" />
+  <label class="check"><input type="checkbox" name="ranking" value="1" {{if .Ranking}}checked{{end}} /><span><b>AI Ranking</b><small>Scores new stories by what you like, and offers For You.</small></span></label>
+  <label class="check"><input type="checkbox" name="briefing" value="1" {{if .Briefing}}checked{{end}} /><span><b>Daily Briefing</b><small>Heads Hacker News and Reddit with a few of the day's best. It picks from ranked stories, so it needs AI Ranking.</small></span></label>
+  <label><b>Briefing Hours</b><small>From 0 to 23, with commas between them.</small><span class="field"><input name="hours" value="{{.Hours}}" inputmode="text" autocomplete="off" maxlength="100" required /></span></label>
+  <div class="buttons"><button class="on">Save Preferences</button></div>
+</form>
+{{end}}
+
+{{define "homeassistant"}}
+<form class="preferences" method="post" action="/settings/preferences">
+  <input type="hidden" name="id" value="homeassistant" />
+  <label><b>Weather Entity</b><small>From Home Assistant, such as weather.home. It heads the Daily Briefing with the events and reminders below, with or without AI.</small><span class="field"><input name="weather" value="{{.WeatherEntity}}" autocapitalize="none" autocomplete="off" maxlength="255" spellcheck="false" /></span></label>
+  <label><b>Calendar Entities</b><small>One on each line, such as calendar.personal. Today's events and public holidays are shown.</small><span class="field"><textarea name="calendars" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
+{{.Calendars}}</textarea></span></label>
+  <label><b>Reminder Lists</b><small>One on each line, such as todo.reminders. Only what is due today or overdue is shown.</small><span class="field"><textarea name="todos" rows="3" maxlength="5000" autocapitalize="none" autocomplete="off" spellcheck="false">
+{{.Todos}}</textarea></span></label>
+  <div class="buttons"><button class="on">Save Preferences</button></div>
+</form>
+{{end}}
