@@ -20,7 +20,7 @@ func TestBriefing(t *testing.T) {
 	l := apptest.New(t)
 	for n := range 30 {
 		source := map[bool]string{true: "feed", false: "hn"}[n == 0]
-		if err := l.Store.Save(t.Context(), store.Item{Source: source, ExternalID: fmt.Sprint(n), Title: "A story", URL: "https://example.com/story", At: time.Now()}); err != nil {
+		if err := l.Store.Save(t.Context(), store.Item{Source: source, ExternalID: fmt.Sprint(n), Title: fmt.Sprintf("Lantern%d harbour%d festival%d", n, n, n), URL: fmt.Sprint("https://example.com/", n), At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestBriefing(t *testing.T) {
 	if err := l.Exec(t.Context(), `UPDATE scores SET score = 80; UPDATE items SET read = 1 WHERE id = 30`); err != nil {
 		t.Fatal(err)
 	}
-	reply = "```json\n" + `{"points":[{"id":29,"text":"Two <b>bold</b>\nlines."},{"id":99,"text":"Not sent."},{"id":29,"text":"Again."},{"id":30,"text":"Already read."},{"id":1,"text":"A feed's."},{"id":28,"text":" "}]}` + "\n```"
+	reply = "```json\n" + `{"points":[{"id":1,"text":"Two <b>bold</b>\nharbour28."},{"id":99,"text":"Not sent."},{"id":1,"text":"Harbour28 again."},{"id":2,"text":"The festival0 opens."},{"id":5,"text":" "},{"id":3,"text":"Nothing the title says."},{"id":4,"text":"Harbour25 draws 900."}]}` + "\n```"
 	for range 2 {
 		if err := l.App.AI.UpdateBriefing(t.Context()); err != nil {
 			t.Fatal(err)
@@ -68,15 +68,15 @@ func TestBriefing(t *testing.T) {
 	if strings.Contains(sent, "A video") || strings.Contains(sent, "An episode") {
 		t.Error("sent a video or an episode")
 	}
-	var input struct{ Stories []ai.Candidate }
-	if err := json.Unmarshal([]byte(sent), &input); err != nil || calls != 1 || len(input.Stories) != ai.BriefingStories+1 {
+	var input struct{ Stories map[string][][]any }
+	if err := json.Unmarshal([]byte(sent), &input); err != nil || calls != 1 || len(input.Stories["hn"]) != ai.BriefingStories || len(input.Stories["feed"]) != 1 {
 		t.Errorf("sent %d stories in %d calls, %v", len(input.Stories), calls, err)
 	}
 	made, err := l.App.AI.Briefing(t.Context())
-	if err != nil || !slices.Equal(made.Points, []integration.Point{{ID: 29, Text: "Two <b>bold</b> lines."}, {ID: 1, Text: "A feed's."}}) {
+	if err != nil || !slices.Equal(made.Points, []integration.Point{{ID: 29, Text: "Two <b>bold</b> harbour28."}, {ID: 1, Text: "The festival0 opens."}}) {
 		t.Errorf("got %+v, %v", made, err)
 	}
-	if page := get("/"); !strings.Contains(page, "Two &lt;b&gt;bold&lt;/b&gt; lines.") || !strings.Contains(page, `<a class="title" href="/item?id=28" target="_blank"`) {
+	if page := get("/"); !strings.Contains(page, "Two &lt;b&gt;bold&lt;/b&gt; harbour28.") || !strings.Contains(page, `<a class="title" href="/item?id=28" target="_blank"`) {
 		t.Error("the page lacks the briefing or its link")
 	}
 	for path, want := range map[string]bool{
@@ -115,7 +115,7 @@ func TestBriefingIsDueThreeTimesADay(t *testing.T) {
 func TestBriefingFollowsThePreferences(t *testing.T) {
 	l := apptest.New(t)
 	for n := range 6 {
-		if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: fmt.Sprint(n), Title: "A story", URL: "https://example.com/story", At: time.Now()}); err != nil {
+		if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: fmt.Sprint(n), Title: fmt.Sprintf("Lantern%d harbour%d festival%d", n, n, n), URL: fmt.Sprint("https://example.com/", n), At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,7 +123,7 @@ func TestBriefingFollowsThePreferences(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": `{"points":[{"id":1,"text":"A sentence."}]}`}}}})
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": `{"points":[{"id":1,"text":"A harbour5 sentence."}]}`}}}})
 	}))
 	defer server.Close()
 	l.SetModel(server.URL)
@@ -161,7 +161,108 @@ func TestBriefingFollowsThePreferences(t *testing.T) {
 			t.Errorf("%s: the briefing is shown", test.name)
 		}
 	}
-	if !strings.Contains(l.Page("/"), "A sentence.") {
+	if !strings.Contains(l.Page("/"), "A harbour5 sentence.") {
 		t.Error("the new briefing isn't shown")
+	}
+}
+
+func TestBriefingNeverRepeatsItself(t *testing.T) {
+	l, m := testModel(t)
+	subjects := strings.Fields("astrolabe battery compiler dovecote elevator ferryman glacier harmonica icebreaker jigsaw kaleidoscope lighthouse")
+	story := func(source, section, id, title string) store.Item {
+		return store.Item{Source: source, Section: section, ExternalID: id, Title: title, URL: "https://example.com/" + id, At: time.Now()}
+	}
+	var items []store.Item
+	for n, subject := range subjects {
+		items = append(items, story("hn", "", fmt.Sprint(n), "The "+subject+" question "+fmt.Sprint(n)))
+	}
+	for n := range 8 { // One busy subreddit.
+		items = append(items, story("reddit", "busy", fmt.Sprint("busy", n), fmt.Sprintf("Quarry%d mortar%d", n, n)))
+	}
+	if err := l.Store.Save(t.Context(), items...); err != nil {
+		t.Fatal(err)
+	}
+	l.Do(`INSERT INTO scores SELECT id, 90 - id FROM items`)
+	type input struct {
+		Told    []string
+		Stories map[string][][]any
+	}
+	var sent input
+	m.reply = func(asked string) string {
+		sent = input{}
+		json.Unmarshal([]byte(asked), &sent)
+		var points []integration.Point
+		for _, row := range sent.Stories["hn"][:min(5, len(sent.Stories["hn"]))] {
+			points = append(points, integration.Point{ID: int64(row[0].(float64)), Text: row[1].(string) + " returns."})
+		}
+		reply, _ := json.Marshal(map[string]any{"points": points})
+		return string(reply)
+	}
+	told := map[int64]bool{}
+	brief := func(calls, points int) {
+		t.Helper()
+		b, err := l.App.AI.Briefing(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.At = b.At.Add(-25 * time.Hour)
+		old, _ := json.Marshal(b)
+		if err := l.Store.SetSetting(t.Context(), "briefing", string(old)); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.App.AI.UpdateBriefing(t.Context()); err != nil || len(m.inputs) != calls {
+			t.Fatalf("got %d calls, %v", len(m.inputs), err)
+		}
+		b, err = l.App.AI.Briefing(t.Context())
+		if err != nil || len(b.Points) != points {
+			t.Fatalf("got %+v, %v", b, err)
+		}
+		if time.Since(b.At) > time.Hour {
+			return // It is still the last one.
+		}
+		for _, p := range b.Points {
+			if told[p.ID] {
+				t.Errorf("told %q again", p.Text)
+			}
+			told[p.ID] = true
+		}
+	}
+	brief(1, 5)
+	if len(sent.Told) != 0 || len(sent.Stories["reddit/busy"]) != 3 {
+		t.Errorf("sent %+v", sent)
+	}
+	// The same news, from elsewhere and by another name.
+	again := story("feed", "News", "again", "Something else")
+	again.URL = items[0].URL
+	if err := l.Store.Save(t.Context(), again, story("feed", "News", "alike", "Now the battery question 1 is back")); err != nil {
+		t.Fatal(err)
+	}
+	l.Do(`INSERT INTO scores SELECT id, 95 FROM items WHERE source = 'feed'`)
+	brief(2, 5)
+	if len(sent.Told) != 5 || len(sent.Stories["feed/news"]) != 0 {
+		t.Errorf("sent %+v", sent)
+	}
+	brief(3, 2)
+	// Too few are left to ask about, which keeps the last one.
+	brief(3, 2)
+}
+
+func TestBriefingKeepsToTheTitle(t *testing.T) {
+	for _, each := range []struct {
+		text, title string
+		want        bool
+	}{
+		{"A lamp follows the tides.", "Lamps that follow the tide", true},
+		{"The lamp costs 1,200 dollars.", "A lamp for $1200", true},
+		{"The lamp costs 20 dollars.", "A lamp for $1200", false},
+		{"Ferries were cancelled.", "A lamp for $1200", false},
+		{"A tie.", "To be", true},
+	} {
+		if got := ai.Grounded(each.text, each.title); got != each.want {
+			t.Errorf("%q for %q: got %v", each.text, each.title, got)
+		}
+	}
+	if !ai.Alike("Orbit telescope finds comet", "A comet is found by the Orbit telescope") || ai.Alike("The lamp and the tide", "The lamp and the kettle") {
+		t.Error("told the wrong titles apart")
 	}
 }

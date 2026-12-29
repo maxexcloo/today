@@ -45,14 +45,7 @@ type Redlib struct{ URL, PublicURL string }
 // Load reads the settings with getenv, such as os.Getenv. Its error names every setting that is missing,
 // including those an optional service needs once it is chosen, but never a value.
 func Load(getenv func(string) string) (Config, error) {
-	var failed []error
-	required := func(name string) string {
-		value := getenv(name)
-		if value == "" {
-			failed = append(failed, fmt.Errorf("%s is required", name))
-		}
-		return strings.TrimRight(value, "/")
-	}
+	required, failed := requiring(getenv)
 	c := Config{
 		DataDir:  required("DATA_DIR"),
 		Port:     cmp.Or(getenv("PORT"), "8080"),
@@ -71,9 +64,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if getenv("MINIFLUX_URL") != "" {
 		c.Miniflux = Service{Key: required("MINIFLUX_API_KEY"), URL: required("MINIFLUX_URL")}
 	}
-	if getenv("OPENAI_BASE_URL") != "" {
-		c.OpenAI = OpenAI{Key: required("OPENAI_API_KEY"), Model: required("OPENAI_MODEL"), URL: required("OPENAI_BASE_URL")}
-	}
+	c.OpenAI = openAI(getenv, required)
 	if getenv("GOOGLE_CLIENT_ID") != "" {
 		c.Google = Google{ID: required("GOOGLE_CLIENT_ID"), Secret: required("GOOGLE_CLIENT_SECRET")}
 		c.PublicURL = required("PUBLIC_URL")
@@ -81,8 +72,33 @@ func Load(getenv func(string) string) (Config, error) {
 	// The time package would use UTC without a word.
 	if zone := strings.TrimPrefix(c.TimeZone, ":"); !filepath.IsAbs(zone) {
 		if _, err := time.LoadLocation(zone); err != nil {
-			failed = append(failed, errors.New("TZ is not a time zone's name, such as Australia/Sydney"))
+			*failed = append(*failed, errors.New("TZ is not a time zone's name, such as Australia/Sydney"))
 		}
 	}
-	return c, errors.Join(failed...)
+	return c, errors.Join(*failed...)
+}
+
+// LoadOpenAI reads only the settings of a model, which can all be missing.
+func LoadOpenAI(getenv func(string) string) (OpenAI, error) {
+	required, failed := requiring(getenv)
+	return openAI(getenv, required), errors.Join(*failed...)
+}
+
+func openAI(getenv, required func(string) string) OpenAI {
+	if getenv("OPENAI_BASE_URL") == "" {
+		return OpenAI{}
+	}
+	return OpenAI{Key: required("OPENAI_API_KEY"), Model: required("OPENAI_MODEL"), URL: required("OPENAI_BASE_URL")}
+}
+
+// requiring reads settings, and notes those that are missing.
+func requiring(getenv func(string) string) (required func(string) string, failed *[]error) {
+	failed = new([]error)
+	return func(name string) string {
+		value := getenv(name)
+		if value == "" {
+			*failed = append(*failed, fmt.Errorf("%s is required", name))
+		}
+		return strings.TrimRight(value, "/")
+	}, failed
 }

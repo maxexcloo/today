@@ -136,6 +136,7 @@ type Assistant interface {
 type Briefing struct {
 	At     time.Time
 	Points []Point
+	Told   []int64 // The items of this and earlier ones, the newest first, which the next leaves out.
 }
 
 // Point is a sentence about an item.

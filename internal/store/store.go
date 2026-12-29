@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
 	"strconv"
 
 	_ "modernc.org/sqlite"
@@ -126,6 +127,8 @@ CREATE TABLE IF NOT EXISTS refusals (
   at INTEGER NOT NULL,
   PRIMARY KEY (list_id, url)
 ) STRICT;
+-- How many items the reader had said yes and no to when each score was made.
+CREATE TABLE IF NOT EXISTS scored (item_id INTEGER PRIMARY KEY, yes INTEGER NOT NULL, no INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS scores (item_id INTEGER PRIMARY KEY, score INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER NOT NULL) STRICT;
@@ -184,6 +187,23 @@ func Open(path string) (*Store, error) {
 	}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+// OpenCopy opens a copy of a database without ever changing it, not even to add what it lacks.
+func OpenCopy(path string) (*Store, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	query := url.Values{"_pragma": {"query_only(1)"}, "mode": {"ro"}}
+	// One with no log beside it can be read without making any file there.
+	if log, err := os.Stat(path + "-wal"); err != nil || log.Size() == 0 {
+		query.Set("immutable", "1")
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?"+query.Encode())
+	if err != nil {
 		return nil, err
 	}
 	return &Store{db: db}, nil
