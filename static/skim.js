@@ -346,7 +346,9 @@ let swipe;
 
 document.addEventListener("pointerdown", (event) => {
   if (swipe || !event.isPrimary || event.pointerType !== "touch") return;
-  const article = event.target.closest(".card[id], .episode[id], .line[id], .tile[id]");
+  const article = event.target.closest(
+    ".card[id], .episode[id], .line[id], :not(.strip) > .tile[id]",
+  );
   if (!article || event.target.closest("video, iframe, .youtube, .menu")) return;
   if (event.clientX < edge || event.clientX > innerWidth - edge) return;
   const save = article.querySelector('[action$="/save"] [aria-pressed="false"]');

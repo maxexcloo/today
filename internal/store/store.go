@@ -141,6 +141,20 @@ CREATE TABLE IF NOT EXISTS stremio (
   queued INTEGER NOT NULL DEFAULT 0,
   resume TEXT NOT NULL DEFAULT ''
 ) STRICT;
+-- What else Stremio last said of them: whether a show or film is in the library, and whether it or an episode was
+-- watched there.
+CREATE TABLE IF NOT EXISTS stremio_library (item_id INTEGER PRIMARY KEY, kept INTEGER NOT NULL, watched INTEGER NOT NULL) STRICT;
+-- Episodes and films of its library that aren't out yet, by the ID each is stored under once it is an item, with that
+-- of its show, or the film's own. They are apart so that nothing counts, ranks or queues one before then.
+CREATE TABLE IF NOT EXISTS stremio_upcoming (
+  id TEXT PRIMARY KEY,
+  kept_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  section TEXT NOT NULL,
+  picture TEXT NOT NULL,
+  at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 -- What a service last said of an item, or was last sent and when. The kind is later, like, read or star,
 -- or for an episode archived, played, position, progress, starred or upnext. Progress is whether it is among those

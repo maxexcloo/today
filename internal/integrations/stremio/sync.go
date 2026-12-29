@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	atOnce     = 4 // Shows asked for together.
-	maxShows   = 50
-	showsEvery = 3 * time.Hour // Each show's episodes, as few have a new one each day.
-	newFor     = 30 * 24 * time.Hour
+	atOnce     = 4              // Shows and films asked for together.
+	most       = 50             // Of each.
+	filmsEvery = 24 * time.Hour // Each film's date, until it is out.
+	showsEvery = 3 * time.Hour  // Each show's episodes, as few have a new one each day.
 	stremioWeb = "https://web.stremio.com/#/detail/"
 )
 
@@ -63,12 +63,15 @@ type kept struct {
 	Removed, Temp bool
 	Changed       moment `json:"_mtime"`
 	ChangedToo    moment `json:"mtime"`
-	State         struct {
-		LastWatched                  moment
-		TimeOffset, Duration         whole
-		TimesWatched, FlaggedWatched whole
-		VideoID                      string `json:"video_id"`
-	}
+	State         *state // Missing only from a record that isn't whole.
+}
+
+type state struct {
+	LastWatched                  moment
+	TimeOffset, Duration         whole
+	TimesWatched, FlaggedWatched whole
+	VideoID                      string `json:"video_id"`
+	Watched                      string // Which of a show's episodes were, for watchedAmong.
 }
 
 // changed is when it last did there.
@@ -93,9 +96,18 @@ func (k kept) watching() bool {
 	return (!k.Removed || k.Temp) && k.State.TimeOffset > 0 && (k.State.Duration == 0 || k.State.TimeOffset < k.State.Duration)
 }
 
+// inLibrary is whether the reader added it there.
+func (k kept) inLibrary() bool { return !k.Removed && !k.Temp }
+
+// watched is whether it was, and isn't in progress again. Stremio marks a show once any episode was, and has one with
+// another to go on to in progress.
+func (k kept) watched() bool {
+	return !k.watching() && (k.State.TimesWatched > 0 || k.State.FlaggedWatched > 0)
+}
+
 // waiting is whether it was added to the library and not watched yet.
 func (k kept) waiting() bool {
-	return !k.Removed && !k.Temp && k.State.TimesWatched == 0 && k.State.FlaggedWatched == 0
+	return k.inLibrary() && k.State.TimesWatched == 0 && k.State.FlaggedWatched == 0
 }
 
 // pictureHosts are Stremio's own and TMDB's, which some of its add-ons use. Pages may load pictures from these.
@@ -120,7 +132,8 @@ func address(kind string, ids ...string) string {
 
 // title is what is stored of it.
 func (k kept) title() store.Title {
-	t := store.Title{ID: k.ID, Kind: store.StremioSeries, Name: strings.TrimSpace(k.Name), Section: "Show", Picture: picture(k.Poster), At: k.State.LastWatched.Time, Queued: k.watching() || k.waiting()}
+	t := store.Title{ID: k.ID, Kind: store.StremioSeries, Name: strings.TrimSpace(k.Name), Section: "Show", Picture: picture(k.Poster), At: k.State.LastWatched.Time,
+		Queued: k.watching() || k.waiting(), Kept: k.inLibrary(), Watched: k.watched()}
 	if k.Type == "movie" {
 		t.Kind, t.Section = store.StremioMovie, "Film"
 	}
@@ -132,8 +145,11 @@ func (k kept) title() store.Title {
 		t.Picture = "https://images.metahub.space/poster/small/" + k.ID + "/img"
 	}
 	t.URL = address(t.Kind, k.ID)
+	if t.Watched {
+		t.Section = "Watched"
+	}
 	if k.watching() {
-		t.Section = "Watching"
+		t.Section = store.StremioWatching
 		if next := k.State.VideoID; t.Kind == store.StremioSeries && next != "" && next != k.ID {
 			t.Resume = address(t.Kind, k.ID, next)
 		}
@@ -141,8 +157,25 @@ func (k kept) title() store.Title {
 	return t
 }
 
-// Sync reads the library, and then the new episodes of its shows. Only an answer with every title in it takes one
-// that is missing out of Queue.
+// answer is what Cinemeta said of a show or film.
+type answer struct {
+	at       time.Time
+	out      bool     // Whether it is a film that came out, which needn't be asked for again.
+	videos   []string // The IDs of all of a show's, in Stremio's order, or none when some couldn't be read.
+	episodes []store.Title
+	ahead    store.Upcoming
+}
+
+// due is whether to ask again.
+func (a answer) due(k kept) bool {
+	if k.Type == "movie" {
+		return !a.out && time.Since(a.at) >= filmsEvery
+	}
+	return time.Since(a.at) >= showsEvery
+}
+
+// Sync reads the library, and then the new and upcoming episodes of its shows and the dates of its films. Only an
+// answer with every title in it takes one that is missing out of the library and Queue.
 func (s *Service) Sync(ctx context.Context) error {
 	rows, err := s.read(ctx)
 	if err != nil {
@@ -155,15 +188,15 @@ func (s *Service) Sync(ctx context.Context) error {
 		}
 		return err
 	}
-	if s.episodesRead == nil || s.Everything() {
-		s.episodesRead = map[string]time.Time{}
+	if s.answers == nil || s.Everything() {
+		s.answers = map[string]answer{}
 	}
 	var titles []store.Title
-	var shows []kept
+	var films, shows []kept
 	readable := 0
 	for _, row := range rows {
 		var k kept
-		if json.Unmarshal(row, &k) != nil || k.ID == "" || k.Type == "" {
+		if json.Unmarshal(row, &k) != nil || k.ID == "" || k.Type == "" || k.State == nil {
 			continue
 		}
 		readable++
@@ -171,31 +204,65 @@ func (s *Service) Sync(ctx context.Context) error {
 			continue
 		}
 		titles = append(titles, k.title())
-		if k.Type == "series" && !k.Removed && imdbID.MatchString(k.ID) {
+		if !imdbID.MatchString(k.ID) {
+			continue
+		}
+		if k.Type == "movie" && k.waiting() && !k.watching() {
+			films = append(films, k)
+		} else if k.Type == "series" && !k.Removed {
 			shows = append(shows, k)
 		}
 	}
-	if readable == 0 && len(rows) > 0 {
+	if readable == 0 {
 		return fmt.Errorf("datastoreGet: none of the %d titles could be read", len(rows))
 	}
 	if err := s.store.SaveLibrary(ctx, titles, readable == len(rows)); err != nil {
 		return err
 	}
-	slices.SortStableFunc(shows, func(x, y kept) int { return y.recent().Compare(x.recent()) })
-	return s.readEpisodes(ctx, shows[:min(len(shows), maxShows)])
+	if err := s.store.ReleaseEpisodes(ctx); err != nil {
+		return err
+	}
+	failed := s.ask(ctx, slices.Concat(lately(shows), lately(films)))
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return cmp.Or(s.markWatched(ctx, shows), failed)
 }
 
-// readEpisodes stores the new episodes of the shows that are due. One that Cinemeta can't give is left for next time, and the reader
-// is told. It not having a show is no failure, unless it has none of several.
-func (s *Service) readEpisodes(ctx context.Context, shows []kept) error {
-	all := len(shows)
-	shows = slices.DeleteFunc(shows, func(k kept) bool { return time.Since(s.episodesRead[k.ID]) < showsEvery })
-	found, failures := make([][]store.Title, len(shows)), make([]error, len(shows))
+// lately are the last watched or changed, as many as are asked for.
+func lately(titles []kept) []kept {
+	slices.SortStableFunc(titles, func(x, y kept) int { return y.recent().Compare(x.recent()) })
+	return titles[:min(len(titles), most)]
+}
+
+// markWatched keeps which episodes were watched, for the shows whose own order is known. It can change each time
+// the library is read, without asking for the show again.
+func (s *Service) markWatched(ctx context.Context, shows []kept) error {
+	var known, watched []string
+	for _, k := range shows {
+		videos := s.answers[k.ID].videos
+		if among, ok := watchedAmong(k.State.Watched, videos); ok {
+			known, watched = append(known, videos...), append(watched, among...)
+		}
+	}
+	return s.store.SetWatched(ctx, known, watched)
+}
+
+// ask stores what Cinemeta says of the shows and films that are due. One that it can't give is left for next time, and
+// the reader is told. It not having one is no failure, unless it has none of several.
+func (s *Service) ask(ctx context.Context, titles []kept) error {
+	all := len(titles)
+	titles = slices.DeleteFunc(titles, func(k kept) bool { return !s.answers[k.ID].due(k) })
+	found, failures := make([]answer, len(titles)), make([]error, len(titles))
 	var group errgroup.Group
 	group.SetLimit(atOnce)
-	for n, show := range shows {
+	for n, title := range titles {
 		group.Go(func() error {
-			found[n], failures[n] = s.episodes(ctx, show)
+			if title.Type == "movie" {
+				found[n], failures[n] = s.film(ctx, title)
+			} else {
+				found[n], failures[n] = s.episodes(ctx, title)
+			}
 			return nil
 		})
 	}
@@ -203,63 +270,133 @@ func (s *Service) readEpisodes(ctx context.Context, shows []kept) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err := s.store.SaveEpisodes(ctx, slices.Concat(found...)); err != nil {
+	var ahead []store.Upcoming
+	var episodes []store.Title
+	for n, a := range found {
+		if failures[n] == nil {
+			ahead, episodes = append(ahead, a.ahead), append(episodes, a.episodes...)
+		}
+	}
+	if err := cmp.Or(s.store.SaveUpcoming(ctx, ahead), s.store.SaveEpisodes(ctx, episodes)); err != nil {
 		return err
 	}
 	unknown := func(err error) bool { return integration.IsStatus(err, http.StatusNotFound) }
-	none := all > 1 && len(shows) == all && !slices.ContainsFunc(failures, func(err error) bool { return !unknown(err) })
+	none := all > 1 && len(titles) == all && !slices.ContainsFunc(failures, func(err error) bool { return !unknown(err) })
 	failed := 0
 	for n, err := range failures {
+		id := titles[n].ID
 		if err != nil {
-			log.Printf("Stremio: %s: %v", shows[n].ID, err)
+			log.Printf("Stremio: %s: %v", id, err)
 		}
-		if err == nil || unknown(err) && !none {
-			s.episodesRead[shows[n].ID] = time.Now()
-		} else {
+		if err != nil && (!unknown(err) || none) {
 			failed++
+			continue
 		}
+		if err != nil {
+			found[n].videos = s.answers[id].videos
+		}
+		s.answers[id] = answer{at: time.Now(), out: found[n].out, videos: found[n].videos}
 	}
 	if failed > 0 {
-		return fmt.Errorf("Cinemeta didn't give the episodes of %d of %d shows", failed, len(shows))
+		return fmt.Errorf("Cinemeta didn't give %d of %d shows and films", failed, len(titles))
 	}
 	return nil
 }
 
-// episodes are a show's that came out lately. Specials are left out.
-func (s *Service) episodes(ctx context.Context, show kept) ([]store.Title, error) {
-	content, err := integration.Request(ctx, s.open, http.MethodGet, s.Cinemeta+"/meta/series/"+show.ID+".json", http.Header{"Accept": {"application/json"}, "User-Agent": {"today"}}, nil)
+// meta reads a show or film in Cinemeta.
+func (s *Service) meta(ctx context.Context, k kept, into any) error {
+	content, err := integration.Request(ctx, s.open, http.MethodGet, s.Cinemeta+"/meta/"+k.Type+"/"+k.ID+".json", http.Header{"Accept": {"application/json"}, "User-Agent": {"today"}}, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var answer struct {
-		Meta struct {
-			Name   string
-			Videos []json.RawMessage
+	var answer struct{ Meta json.RawMessage }
+	if json.Unmarshal(content, &answer) != nil || len(answer.Meta) == 0 || json.Unmarshal(answer.Meta, into) != nil {
+		return errors.New("nothing about it in the answer")
+	}
+	return nil
+}
+
+// film is when a film comes out, which can be missing. Cinemeta gives the day it does in cinemas, as midnight in UTC.
+func (s *Service) film(ctx context.Context, k kept) (answer, error) {
+	var found struct {
+		ID       string
+		Released moment
+	}
+	if err := s.meta(ctx, k, &found); err != nil {
+		return answer{}, err
+	}
+	if found.ID == "" {
+		return answer{}, errors.New("no film in the answer")
+	}
+	t := k.title()
+	a := answer{ahead: store.Upcoming{Of: t}}
+	if found.Released.IsZero() {
+		return a, nil
+	}
+	year, month, day := found.Released.UTC().Date()
+	t.At = time.Date(year, month, day, 0, 0, 0, 0, time.Local)
+	a.out, a.ahead.Whole = !t.At.After(time.Now()), true
+	if !a.out {
+		a.ahead.Titles = []store.Title{t}
+	}
+	return a, nil
+}
+
+// video is an episode as Cinemeta gives it.
+type video struct {
+	ID                      string
+	Season, Episode, Number whole
+	Name, Title, Thumbnail  string
+	Released                moment
+}
+
+// episodes are a show's that came out lately, and those with a date ahead. Specials are left out.
+func (s *Service) episodes(ctx context.Context, show kept) (answer, error) {
+	var found struct {
+		Name   string
+		Videos []json.RawMessage
+	}
+	if err := s.meta(ctx, show, &found); err != nil {
+		return answer{}, err
+	}
+	if found.Videos == nil {
+		return answer{}, errors.New("no episodes in the answer")
+	}
+	var videos []video
+	for _, row := range found.Videos {
+		var v video
+		if json.Unmarshal(row, &v) == nil && v.ID != "" {
+			videos = append(videos, v)
 		}
 	}
-	if json.Unmarshal(content, &answer) != nil || answer.Meta.Videos == nil {
-		return nil, errors.New("no episodes in the answer")
-	}
+	// Stremio numbers what was watched in this order.
+	slices.SortStableFunc(videos, func(x, y video) int {
+		return cmp.Or(cmp.Compare(x.Season, y.Season), cmp.Compare(x.Episode, y.Episode), x.Released.Compare(y.Released.Time))
+	})
+	of := show.title()
+	a := answer{ahead: store.Upcoming{Of: of, Whole: len(videos) > 0 && len(videos) == len(found.Videos)}}
 	now := time.Now()
-	var episodes []store.Title
-	for _, row := range answer.Meta.Videos {
-		var v struct {
-			ID                      string
-			Season, Episode, Number whole
-			Name, Title, Thumbnail  string
-			Released                moment
+	for _, v := range videos {
+		if a.ahead.Whole {
+			a.videos = append(a.videos, v.ID)
 		}
-		if json.Unmarshal(row, &v) != nil || v.ID == "" || v.Season == 0 || v.Released.After(now) || v.Released.Before(now.Add(-newFor)) {
+		if v.Season == 0 || v.Released.Before(now.Add(-store.EpisodesNewFor)) {
 			continue
 		}
 		name := fmt.Sprintf("S%02dE%02d", v.Season, cmp.Or(v.Episode, v.Number))
 		if title := strings.TrimSpace(cmp.Or(v.Title, v.Name)); title != "" {
 			name += " · " + title
 		}
-		episodes = append(episodes, store.Title{
+		t := store.Title{
 			ID: v.ID, Kind: store.StremioEpisode, Name: name, URL: address(store.StremioSeries, show.ID, v.ID),
-			Section: strings.TrimSpace(cmp.Or(show.Name, answer.Meta.Name)), Picture: picture(v.Thumbnail), At: v.Released.Time,
-		})
+			Section: strings.TrimSpace(cmp.Or(show.Name, found.Name)), Picture: picture(v.Thumbnail), At: v.Released.Time,
+		}
+		if v.Released.After(now) {
+			t.Picture = of.Picture // Few have a still of their own yet.
+			a.ahead.Titles = append(a.ahead.Titles, t)
+		} else {
+			a.episodes = append(a.episodes, t)
+		}
 	}
-	return episodes, nil
+	return a, nil
 }

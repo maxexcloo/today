@@ -19,8 +19,8 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Pocket Casts' its shows, BookOrbit's its libraries, a service's in Queue its playlists, and Karakeep's in
-// Saved its lists.
+// channels, Pocket Casts' its shows, BookOrbit's its libraries, Stremio's its groups, a service's in Queue its
+// playlists, and Karakeep's in Saved its lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -79,6 +79,11 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 		if m.Follows != "" {
 			p.Kind, p.Fold, p.Folded = m.Follows, m.Source, folded(r, m.Source)
 			if p.Places, err = s.followed(r.Context(), v, m.Source, tallies, affinity); err != nil {
+				return nil, err
+			}
+		} else if m.Source == "stremio" {
+			p.Kind, p.Fold, p.Folded = "Groups", m.Source, folded(r, m.Source)
+			if p.Places, err = s.tvPlaces(r.Context(), v); err != nil {
 				return nil, err
 			}
 		}

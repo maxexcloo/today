@@ -2,6 +2,8 @@ package stremio_test
 
 import (
 	"bytes"
+	"compress/zlib"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -190,6 +192,8 @@ func TestSync(t *testing.T) {
 		"episode:tt100:1:2": {"S01E02 · Second", "A Show", "https://web.stremio.com/#/detail/series/tt100/tt100:1:2", "https://episodes.metahub.space/tt100/1/2/w780.jpg"},
 		"episode:tt400:1:3": {"S01E03", "Midway", "https://web.stremio.com/#/detail/series/tt400/tt400:1:3", "https://episodes.metahub.space/tt400/1/3/w780.jpg"},
 		"episode:tt400:1:4": {"S01E04 · Its Title", "Midway", "https://web.stremio.com/#/detail/series/tt400/tt400:1:4"},
+		"series:tt100":      {"A Show", "Watched", "https://web.stremio.com/#/detail/series/tt100", "https://images.metahub.space/poster/small/tt100/img"},
+		"movie:tt404":       {"Watched", "Watched", "https://web.stremio.com/#/detail/movie/tt404", "https://images.metahub.space/poster/small/tt404/img"},
 		"series:tt200":      {"A Series", "Show", "https://web.stremio.com/#/detail/series/tt200", "https://images.metahub.space/poster/small/tt200/img"},
 		"movie:tt300":       {"A Film", "Watching", "https://web.stremio.com/#/detail/movie/tt300", "https://images.metahub.space/poster/small/tt300/img"},
 		"series:tt400":      {"Midway", "Watching", "https://web.stremio.com/#/detail/series/tt400", "https://images.metahub.space/poster/small/tt400/img", "https://web.stremio.com/#/detail/series/tt400/tt400:2:3"},
@@ -201,7 +205,7 @@ func TestSync(t *testing.T) {
 			t.Errorf("%s: got %+v", id, i)
 		}
 	}
-	if len(found) != 10 {
+	if len(found) != 13 {
 		t.Errorf("got %d: %+v", len(found), found)
 	}
 	expectQueue(t, l, "series:tt400", "movie:tt401", "movie:tt300", "series:tt200", "series:kitsu:1/?#", "movie:tmdb:1")
@@ -253,7 +257,7 @@ func TestOnlyAWholeLibraryClearsAny(t *testing.T) {
 	c.Library = c.Library[:2]
 	l.Shows(false)
 	expectQueue(t, l, "series:tt200")
-	if len(titles(t, l)) != 4 {
+	if len(titles(t, l)) != 5 {
 		t.Errorf("got %+v", titles(t, l))
 	}
 }
@@ -270,7 +274,7 @@ func TestCinemetaFailingLeavesTheRest(t *testing.T) {
 	}{{"", 500, true}, {"", 404, false}, {"not JSON", 0, true}, {"{}", 0, true}, {`{"meta":null}`, 0, true}, {`{"meta":{"videos":[]}}`, 0, false}} {
 		c.Say("/meta/series/tt100.json", test.answer, test.code)
 		l.Shows(test.failed)
-		if found := titles(t, l); found["episode:tt100:1:1"].Title == "" || found["episode:tt200:1:1"].Title == "" || len(found) != 5 {
+		if found := titles(t, l); found["episode:tt100:1:1"].Title == "" || found["episode:tt200:1:1"].Title == "" || len(found) != 6 {
 			t.Errorf("%q: got %+v", test.answer, found)
 		}
 	}
@@ -283,7 +287,7 @@ func TestCinemetaFailingLeavesTheRest(t *testing.T) {
 	c.Say("/meta/series/tt100.json", "", 404)
 	c.Say("/meta/series/tt200.json", "", 404)
 	l.Shows(true)
-	if len(titles(t, l)) != 5 {
+	if len(titles(t, l)) != 6 {
 		t.Errorf("got %+v", titles(t, l))
 	}
 }
@@ -302,7 +306,7 @@ func TestSyncKeepsWhatTheReaderDid(t *testing.T) {
 			t.Errorf("%s: got %+v", id, i)
 		}
 	}
-	if after["episode:tt100:1:1"].Title != "S01E01 · Pilot, Again" || after["series:tt200"] != before["series:tt200"] || len(after) != 4 {
+	if after["episode:tt100:1:1"].Title != "S01E01 · Pilot, Again" || after["series:tt200"] != before["series:tt200"] || len(after) != 5 {
 		t.Errorf("got %+v", after)
 	}
 	// None of it is for a model.
@@ -330,7 +334,7 @@ func TestAKeyThatNoLongerWorksIsForgotten(t *testing.T) {
 		if err := l.App.Stremio.Sync(t.Context()); !errors.Is(err, stremio.ErrConnect) || strings.Contains(err.Error(), "hidden-") {
 			t.Errorf("got %v", err)
 		}
-		if kept(t, l) != "" || len(titles(t, l)) != 4 {
+		if kept(t, l) != "" || len(titles(t, l)) != 5 {
 			t.Errorf("kept %q and %+v", kept(t, l), titles(t, l))
 		}
 	}
@@ -364,7 +368,7 @@ func TestDisconnectKeepsEverythingButTheSignIn(t *testing.T) {
 	if now := s.Status(); now.Failed || now.LastError != "" || !now.Next.IsZero() {
 		t.Errorf("got %+v", now)
 	}
-	if after := l.Stored(); kept(t, l) != "" || s.Connected(t.Context()) || s.Pairing().State != "" || !maps.Equal(after, before) || after["stremio"] != 4 {
+	if after := l.Stored(); kept(t, l) != "" || s.Connected(t.Context()) || s.Pairing().State != "" || !maps.Equal(after, before) || after["stremio"] != 5 {
 		t.Errorf("had %v, and has %v", before, after)
 	}
 	expectQueue(t, l, "movie:tt300", "series:tt200")
@@ -424,4 +428,211 @@ func TestEpisodesAreReadLessOftenThanTheLibrary(t *testing.T) {
 	asked("hours later", "tt100", "tt200", "tt600")
 	l.App.Stremio.SyncNow()
 	asked("when asked to sync", "tt100", "tt200", "tt600")
+}
+
+// field is what was watched as Stremio keeps it, by its own rules: up to the last one watched, and a bit for each.
+func field(videos []string, watched ...int) string {
+	bits, last := make([]byte, len(videos)/8+1), 0
+	for _, n := range watched {
+		bits[n/8] |= 1 << (n % 8)
+		last = max(last, n)
+	}
+	var packed bytes.Buffer
+	w := zlib.NewWriter(&packed)
+	w.Write(bits)
+	w.Close()
+	return fmt.Sprintf("%s:%d:%s", videos[last], last+1, base64.StdEncoding.EncodeToString(packed.Bytes()))
+}
+
+func TestWatchedAmong(t *testing.T) {
+	var videos []string
+	for n := range 20 {
+		videos = append(videos, fmt.Sprintf("tt1:1:%d", n+1))
+	}
+	for name, test := range map[string]struct {
+		field  string
+		videos []string
+		want   []string
+		ok     bool
+	}{
+		// The first two fields are Stremio's own examples.
+		"stremio's":       {"tt2934286:1:5:5:eJyTZwAAAEAAIA==", []string{"tt2934286:1:1", "tt2934286:1:2", "tt2934286:1:3", "tt2934286:1:4", "tt2934286:1:5", "tt2934286:1:6"}, []string{"tt2934286:1:1", "tt2934286:1:2", "tt2934286:1:3", "tt2934286:1:4", "tt2934286:1:5"}, true},
+		"no videos":       {"undefined:1:eJwDAAAAAAE=", videos, nil, false},
+		"some":            {field(videos, 0, 9, 17), videos, []string{"tt1:1:1", "tt1:1:10", "tt1:1:18"}, true},
+		"one came before": {field(videos, 0, 9), append([]string{"tt1:0:1"}, videos...), []string{"tt1:1:1", "tt1:1:10"}, true},
+		"one went":        {field(videos, 0, 1, 9), videos[1:], []string{"tt1:1:2", "tt1:1:10"}, true},
+		"none":            {field(videos), videos, nil, true},
+		"last one gone":   {field(videos, 9), videos[10:], nil, false},
+		"never":           {"", videos, nil, false},
+		"not packed":      {"tt1:1:1:1:!", videos, nil, false},
+		"not zlib":        {"tt1:1:1:1:AAAA", videos, nil, false},
+		"no number":       {"tt1:1:1:x:eJyTZwAAAEAAIA==", videos, nil, false},
+	} {
+		if got, ok := stremio.WatchedAmong(test.field, test.videos); ok != test.ok || !slices.Equal(got, test.want) {
+			t.Errorf("%s: got %q, %v", name, got, ok)
+		}
+	}
+}
+
+func TestWatchedEpisodesCountAsRead(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	now := time.Now()
+	watch := func(value any) {
+		c.Library[0] = apptest.StremioTitle("series", "tt100", "A Show", 1, integration.Object{"timesWatched": 3, "watched": value})
+		if err := l.App.Stremio.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(when string, first, second bool) {
+		t.Helper()
+		found := titles(t, l)
+		if one, two := found["episode:tt100:1:1"], found["episode:tt100:1:2"]; one.Watched != first || two.Watched != second || one.Seen() != first || one.Read || two.Read {
+			t.Errorf("%s: got %+v and %+v", when, one, two)
+		}
+		unread, err := l.Store.Unread(t.Context(), []string{"stremio"}, now.Add(-time.Hour), now.Add(time.Hour))
+		if want := map[bool]int{true: 1}[!first] + map[bool]int{true: 1}[!second]; err != nil || len(unread) != want {
+			t.Errorf("%s: %d are unread, %v", when, len(unread), err)
+		}
+	}
+	// Specials are given last here, but Stremio counts them first.
+	c.Videos["tt100"] = append(c.Videos["tt100"], `{"id":"tt100:0:1","season":0,"episode":1}`)
+	videos := []string{"tt100:0:1", "tt100:1:1", "tt100:1:2"}
+	watch(nil)
+	expect("at first", false, false)
+	watch(field(videos, 1))
+	expect("once watched, without reading the show again", true, false)
+	watch(nil)
+	expect("without an answer", true, false)
+	watch("unreadable")
+	expect("with one that can't be read", true, false)
+	watch(field(videos, 2))
+	expect("once that was taken back", false, true)
+	// What was read here stays so.
+	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'episode:tt100:1:2'`)
+	watch(field(videos))
+	if i := titles(t, l)["episode:tt100:1:2"]; !i.Read || i.Watched {
+		t.Errorf("got %+v", i)
+	}
+	// With an episode that can't be read, their order isn't known.
+	c.Videos["tt100"] = append(c.Videos["tt100"], `"text"`)
+	l.App.Stremio.SyncNow()
+	watch(field(videos, 1, 2))
+	if i := titles(t, l)["episode:tt100:1:1"]; i.Watched {
+		t.Errorf("got %+v", i)
+	}
+}
+
+// upcoming are the names and days of what isn't out yet.
+func upcoming(t *testing.T, l *apptest.Test) (found []string) {
+	t.Helper()
+	items, err := l.Store.StremioGroup(t.Context(), store.StremioUpcoming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range items {
+		found = append(found, i.At.Format(time.DateOnly)+" "+i.Title)
+		if i.ID != 0 || !strings.HasPrefix(i.Picture, "https://images.metahub.space/poster/") {
+			t.Errorf("got %+v", i)
+		}
+	}
+	return found
+}
+
+func TestUpcoming(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	watchLog(t)
+	now := time.Now()
+	day := func(days int) string { return now.AddDate(0, 0, days).Format(time.DateOnly) }
+	expect := func(when string, want ...string) {
+		t.Helper()
+		if got := upcoming(t, l); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", when, got, want)
+		}
+	}
+	at := func(number, days int) string {
+		return apptest.StremioVideo("tt200", number, "", now.AddDate(0, 0, days))
+	}
+	c.Library = append(c.Library, apptest.StremioTitle("movie", "tt500", "A Coming Film", 1), apptest.StremioTitle("movie", "tt501", "Undated", 1), apptest.StremioTitle("movie", "tt502", "Out", 1))
+	c.Films["tt500"], c.Films["tt502"] = day(5)+"T00:00:00.000Z", day(-5)+"T00:00:00.000Z"
+	// Two on a day are in their own order.
+	c.Videos["tt200"] = []string{at(10, 7), at(9, 7), at(1, 3), `{"id":"tt200:0:1","season":0,"episode":1,"released":"` + now.AddDate(0, 0, 1).UTC().Format(time.RFC3339) + `"}`, `{"id":"tt200:1:11","season":1,"episode":11}`}
+	l.Shows(false)
+	all := []string{day(3) + " S01E01", day(5) + " A Coming Film", day(7) + " S01E09", day(7) + " S01E10"}
+	expect("at first", all...)
+	expectQueue(t, l, "movie:tt300", "movie:tt502", "movie:tt501", "movie:tt500", "series:tt200")
+
+	// Only an answer with every episode takes one away.
+	for _, answer := range []string{`{}`, `{"meta":null}`, `{"meta":{"videos":[]}}`, `{"meta":{"videos":["text"]}}`, "not JSON"} {
+		c.Say("/meta/series/tt200.json", answer, 0)
+		c.Say("/meta/movie/tt500.json", `{"meta":{"id":"tt500"}}`, 0)
+		l.App.Stremio.SyncNow()
+		l.App.Stremio.Sync(t.Context())
+		expect(answer, all...)
+	}
+	c.Say("/meta/series/tt200.json", "", 0)
+	c.Say("/meta/movie/tt500.json", "", 0)
+	c.Videos["tt200"] = []string{at(9, 8), at(1, 3)}
+	c.Films["tt500"] = day(9) + "T00:00:00.000Z"
+	l.Shows(false)
+	expect("once some moved and one was called off", day(3)+" S01E01", day(8)+" S01E09", day(9)+" A Coming Film")
+
+	// One is out as soon as its time comes, before its show is read again.
+	l.Do(`UPDATE stremio_upcoming SET at = ? WHERE id = 'episode:tt200:1:1'`, now.Add(-time.Minute).Unix())
+	c.Asked = nil
+	if err := l.App.Stremio.Sync(t.Context()); err != nil || len(c.Asked) != 1 {
+		t.Errorf("got %v after asking for %q", err, c.Asked)
+	}
+	expect("once one is out", day(8)+" S01E09", day(9)+" A Coming Film")
+	if i := titles(t, l)["episode:tt200:1:1"]; i.Title != "S01E01" || i.Section != "A Series" || i.Read {
+		t.Errorf("got %+v", i)
+	}
+
+	// One put off again leaves what counts, and comes back with what the reader did with it.
+	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'episode:tt200:1:1'`)
+	fresh := func() int {
+		t.Helper()
+		items, err := l.Store.StremioGroup(t.Context(), store.StremioNew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(items)
+	}
+	l.Shows(false)
+	expect("once it is put off", day(3)+" S01E01", day(8)+" S01E09", day(9)+" A Coming Film")
+	if fresh() != 2 {
+		t.Errorf("%d are new", fresh())
+	}
+	c.Videos["tt200"] = []string{at(9, 8), apptest.StremioVideo("tt200", 1, "Out", now.Add(-time.Minute))}
+	l.Shows(false)
+	if i := titles(t, l)["episode:tt200:1:1"]; i.Title != "S01E01 · Out" || !i.Read || fresh() != 3 {
+		t.Errorf("got %+v, with %d new", i, fresh())
+	}
+
+	// What left the library isn't upcoming.
+	c.Library = append(c.Library[:1], c.Library[2:]...)
+	l.Shows(false)
+	expect("without the show", day(9)+" A Coming Film")
+}
+
+func TestFilmsAreAskedForLittle(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	c.Library = []string{apptest.StremioTitle("movie", "tt300", "In Progress", 0, integration.Object{"timeOffset": 5, "duration": 10}), apptest.StremioTitle("movie", "tt301", "Watched", 0, integration.Object{"timesWatched": 1})}
+	for n := range 60 {
+		c.Library = append(c.Library, apptest.StremioTitle("movie", fmt.Sprintf("tt%d", 1000+n), "A Film", n))
+	}
+	c.Films["tt1000"], c.Films["tt1001"] = "2001-01-01T00:00:00.000Z", time.Now().AddDate(1, 0, 0).UTC().Format(time.RFC3339)
+	for _, test := range []struct {
+		pass time.Duration
+		want int
+	}{{0, 50}, {3 * time.Hour, 0}, {21 * time.Hour, 49}} { // One that is out isn't asked for again.
+		c.Asked = nil
+		l.App.Stremio.Pass(test.pass)
+		if err := l.App.Stremio.Sync(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		asked := strings.Join(c.Asked, " ")
+		if n := strings.Count(asked, "/meta/movie/"); n != test.want || strings.Contains(asked, "tt300.") || strings.Contains(asked, "tt301.") || strings.Contains(asked, "tt1050.") {
+			t.Errorf("after %v: asked %d times: %s", test.pass, n, asked)
+		}
+	}
 }
