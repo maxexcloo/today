@@ -21,7 +21,7 @@ func inList(l *apptest.Test, path string) string { return inView(l, path, "list"
 // inView is a page with every group's view chosen.
 func inView(l *apptest.Test, path, view string) string {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	for _, group := range []string{"book", "podcast", "youtube"} {
+	for _, group := range []string{"book", "podcast", "queue", "youtube"} {
 		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: view})
 	}
 	response := httptest.NewRecorder()
@@ -74,8 +74,9 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 		}
 	}
 
-	// It is the usual on Podcasts but not in Queue, thumbnails can be chosen, and a list with videos too is as it was.
-	for page, want := range map[string]string{l.Page("/podcasts"): "episodes", l.Page("/queue/podcast"): "thumbnails", inView(l.Test, "/podcasts", "thumbnails"): "thumbnails"} {
+	// It is the usual on every page of only episodes, thumbnails can be chosen, and a list with videos too is as it was.
+	for page, want := range map[string]string{l.Page("/podcasts"): "episodes", l.Page("/queue/podcast"): "episodes", l.Page("/queue/in-progress"): "episodes", l.Page("/queue/unplayed"): "episodes", l.Page(l.List("Mine").Address()): "episodes",
+		inView(l.Test, "/podcasts", "thumbnails"): "thumbnails", inView(l.Test, "/queue/podcast", "thumbnails"): "thumbnails"} {
 		if !strings.Contains(page, `<body class="`+want+` `) || episodeRow.MatchString(page) != (want == "episodes") {
 			t.Errorf("want %s, got %s", want, page)
 		}

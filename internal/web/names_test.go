@@ -37,3 +37,32 @@ func TestSearchNamesPlacesAsTheSidebarDoes(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// Pocket Casts has its own In Progress and Unplayed, so the ones here show only until it is connected.
+func TestInProgressAndUnplayedAreListedOnce(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	places := func() (places []string) {
+		for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(l.Page("/queue/podcast")), -1) {
+			if strings.HasPrefix(link[1], "/lists/9") || strings.HasPrefix(link[1], "/queue/in-progress") || strings.HasPrefix(link[1], "/queue/unplayed") {
+				places = append(places, link[1]+" "+link[3])
+			}
+		}
+		return places
+	}
+	expect := func(want ...string) {
+		t.Helper()
+		if got := places(); !slices.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	expect()
+	l.Do(`INSERT INTO lists (id, service, remote_id, title) VALUES (91, 'podcast', 'a', 'In Progress'), (92, 'podcast', 'b', 'Mine'), (93, 'podcast', 'c', 'Unplayed')`)
+	expect("/lists/91 In Progress", "/lists/92 Mine", "/lists/93 Unplayed")
+	l.Do(`DELETE FROM settings WHERE name = ?`, apptest.PodcastToken)
+	expect("/queue/in-progress In Progress", "/queue/unplayed Unplayed")
+	for _, path := range []string{"/queue/in-progress", "/queue/unplayed"} {
+		if code := l.Code(path); code != 200 {
+			t.Errorf("%s: got %d", path, code)
+		}
+	}
+}

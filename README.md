@@ -24,7 +24,8 @@ person to host themselves.
   like hckrnews', with Save, then comments and points as one link to the thread before each title, Reddit as cards
   like Redlib's, Pocket Casts as a podcast app's list of episodes, and YouTube, Stremio, BookOrbit, Queue and playlists as a grid of thumbnails. Everything else opens as cards. The menu
   at the top changes the view and the size of its cards, pictures and titles from 75 to 150%, both remembered on each device for
-  Hacker News, for Reddit, for YouTube with Queue, for Podcasts, for TV & Film, for Books and for the rest.
+  Hacker News, for Reddit, for YouTube, Pocket Casts, Stremio and BookOrbit, each with its part of Queue, for the whole of Queue
+  and for the rest.
   Cards show Reddit's pictures and videos large, except those marked NSFW or spoiler, and
   play videos in place. YouTube's player loads only when you press play. A video shows how long it is beside its
   channel, except a live one.
@@ -86,7 +87,7 @@ person to host themselves.
   watched, such as on a TV, which leaves the like. Until YouTube is connected, videos have Queue instead, which keeps them here. One queued
   that way, or starred in Miniflux, stays in Queue and keeps that button until you take it out. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
   sidebar there has All, then BookOrbit with the books you are reading and want to read, Pocket Casts with
-  In Progress, Unplayed and your playlists there, Stremio with what you are watching or haven't watched yet, and YouTube with your
+  your playlists there, Stremio with what you are watching or haven't watched yet, and YouTube with your
   playlists under it. All shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
@@ -257,13 +258,13 @@ addresses: an episode without one has no Play. Its Queue button shows the episod
 take it out. Speed, chapters, downloads and playing the next episode are left to
 Pocket Casts.
 
-Under Pocket Casts, Queue has:
+Under Pocket Casts, Queue has your playlists there. Until it is connected, it has these two instead, whose pages stay at
+`/queue/in-progress` and `/queue/unplayed`:
 
 - **In Progress:** those you started, here or there, and haven't finished.
 - **Unplayed:** the new episodes, those in progress in Pocket Casts and those in Up Next, until you play them.
-- Your playlists.
 
-Pocket Casts itself shows all of them, each once and the newest first. Playing an episode to its end or marking it as
+Pocket Casts itself shows what is in all of them, each episode once and the newest first. Playing an episode to its end or marking it as
 played takes it out of all but your playlists. Archiving one in Pocket Casts takes it out of In Progress and Unplayed,
 the next time Today reads it there.
 

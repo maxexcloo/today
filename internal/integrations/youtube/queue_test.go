@@ -341,6 +341,7 @@ func TestMusicOpensInYouTubeMusic(t *testing.T) {
 	for _, view := range []string{"cards", "list", "thumbnails"} {
 		for path, want := range map[string][2]string{"/playlist?list=music": {music, youtube}, "/playlist?list=mine": {youtube, music}, "/queue": {youtube, music}, "/search?q=video": {youtube, music}, "/youtube": {youtube, music}} {
 			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "view-queue", Value: view})
 			request.AddCookie(&http.Cookie{Name: "view-youtube", Value: view})
 			request.AddCookie(&http.Cookie{Name: "view-saved", Value: view})
 			response := httptest.NewRecorder()

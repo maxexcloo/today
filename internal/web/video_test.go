@@ -33,7 +33,7 @@ func TestVideosShowTheirLength(t *testing.T) {
 	} {
 		for _, view := range []string{"cards", "list", "thumbnails"} {
 			request := httptest.NewRequest(http.MethodGet, path, nil)
-			for _, name := range []string{"view-youtube", "view-saved"} {
+			for _, name := range []string{"view-queue", "view-youtube", "view-saved"} {
 				request.AddCookie(&http.Cookie{Name: name, Value: view})
 			}
 			response := httptest.NewRecorder()

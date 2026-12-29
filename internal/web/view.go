@@ -182,11 +182,13 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// group is the pages that share a view and zoom.
+// group is the pages that share a view and zoom: a service's own with its part of Queue, and Queue's of every one.
 func (v view) group() string {
 	switch {
+	case v.Source == "queue" && v.Queued == "":
+		return "queue"
 	case v.inQueue():
-		return "youtube"
+		return v.service()
 	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "stremio" || v.Source == "youtube":
 		return v.Source
 	}

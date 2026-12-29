@@ -309,7 +309,10 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 	groups := map[string][]string{
 		"hn":      {"/", "/front?day=2026-01-31"},
 		"reddit":  {"/reddit?t=week", "/r/example"},
-		"youtube": {"/youtube", "/queue", "/queue/youtube", "/playlist?list=mine"},
+		"youtube": {"/youtube", "/queue/youtube", "/playlist?list=mine"},
+		"queue":   {"/queue"},
+		"podcast": {"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed"},
+		"stremio": {"/tv", "/queue/stremio"},
 		"saved":   {"/feeds", "/saved", karakeepList, "/search?q=story"},
 	}
 	for group, pages := range groups {
@@ -327,6 +330,9 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 				for other, pages := range groups {
 					for _, path := range pages {
 						want := chosen
+						if group == "podcast" && want == "list" {
+							want = "episodes"
+						}
 						if other != group {
 							want = shownView(open(path).Body.String())
 						}

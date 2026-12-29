@@ -357,7 +357,7 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case v.Source == "saved":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
 	case v.inQueue() && v.service() == "podcast" && connect:
-		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see In Progress, Unplayed and your playlists."}
+		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
 	case v.Source == "inprogress":
 		return empty{Title: "Nothing in Progress", Line: "Episodes you start here or in Pocket Casts show here until you finish them."}
 	case v.Source == "unplayed":
