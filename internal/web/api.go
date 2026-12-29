@@ -248,7 +248,7 @@ func (s *server) overview(ctx context.Context, limit int) (any, error) {
 		return nil, err
 	}
 
-	for _, each := range s.services(ctx) {
+	for _, each := range s.services(ctx, "") {
 		// One whose sign-in the service ended is no longer connected, which its failure says.
 		if each.Configured && (each.Connected || each.Failed) {
 			shown.Status = append(shown.Status, statusAnswer{each.ID(), each.Name(), stamp(each.Updated), each.Failed, each.LastError})

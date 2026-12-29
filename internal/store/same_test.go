@@ -40,6 +40,7 @@ func TestFasterQueriesGiveTheSameRows(t *testing.T) {
 			do(`INSERT INTO book_libraries VALUES (?, ?)`, id+1, pick("1", "2"))
 		case "podcast":
 			do(`INSERT INTO episodes VALUES (?, ?, 1, 0, '', 0, 0)`, id+1, pick("show", "other"))
+			do(`UPDATE items SET watch = ? WHERE id = ?`, pick("", "watched"), id+1)
 		case "stremio":
 			do(`INSERT INTO stremio (item_id, kind) VALUES (?, ?)`, id+1, pick("episode", "movie", "series"))
 		case "youtube":

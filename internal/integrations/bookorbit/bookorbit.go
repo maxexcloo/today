@@ -42,7 +42,7 @@ func New(conf config.BookOrbit, client *http.Client, st *store.Store) *Service {
 
 // Meta describes it.
 func (s *Service) Meta() integration.Meta {
-	return integration.Meta{ID: integration.BookOrbit, Name: "BookOrbit", Section: "Media", Source: "book", Label: "Books", Follows: "Libraries", Configured: s.conf.URL != "",
+	return integration.Meta{ID: integration.BookOrbit, Name: "BookOrbit", Section: "Media", Source: "book", Label: "BookOrbit", Follows: "Libraries", Configured: s.conf.URL != "",
 		Env: []string{"BOOKORBIT_URL", "BOOKORBIT_PUBLIC_URL", "BOOKORBIT_API_KEY"}}
 }
 

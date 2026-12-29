@@ -157,11 +157,15 @@ func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searc
 	in := func(l store.List, i store.Item) bool {
 		return l.Service == i.Shelf() && filed[store.Filing{List: l.ID, URL: i.URL}]
 	}
-	scopes := []searchScope{{label: "Everything", holds: func(store.Item) bool { return true }}}
-	for _, each := range [][2]string{{"Hacker News", "hn"}, {"Reddit", "reddit"}, {"YouTube", "youtube"}, {"Podcasts", "podcast"}, {"Stremio", "stremio"}, {"Books", "book"}, {"Feeds", "feed"}} {
+	scopes := []searchScope{{label: "All", holds: func(store.Item) bool { return true }}}
+	for _, each := range s.registry.All() {
+		m := each.Meta()
+		if m.Source == "" {
+			continue
+		}
 		// Karakeep's other entries came from no feed.
-		scopes = append(scopes, searchScope{label: each[0], name: each[1], holds: func(i store.Item) bool {
-			return (i.Source == each[1] || each[1] == "stremio" && i.Source == "trakt") && (i.ID != 0 || each[1] != "feed")
+		scopes = append(scopes, searchScope{label: m.Label, name: m.Source, holds: func(i store.Item) bool {
+			return (i.Source == m.Source || m.Source == "stremio" && i.Source == "trakt") && (i.ID != 0 || m.Source != "feed")
 		}})
 	}
 	if s.registry.Has(integration.Karakeep) {
@@ -204,7 +208,7 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	var shown []store.Item
 	known := in == allHackerNews
 	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
-	scope := func(places []place, label, path, name string, holds func(store.Item) bool) []place {
+	scope := func(places []place, label, path, icon, name string, holds func(store.Item) bool) []place {
 		matches := 0
 		for _, i := range found {
 			if holds(i) {
@@ -223,15 +227,15 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 		if name != "" {
 			link.Set("in", name)
 		}
-		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: matches, Path: path})
+		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: matches, Path: path, Source: icon})
 	}
 	var sources, holders []place
 	for _, each := range s.scopes(lists, filed) {
 		switch {
 		case each.list == nil:
-			sources = scope(sources, each.label, "", each.name, each.holds)
+			sources = scope(sources, each.label, "", "", each.name, each.holds)
 		case len(each.list.Above) == 1 || each.name == in:
-			holders = scope(holders, each.label, each.list.Name(), each.name, each.holds)
+			holders = scope(holders, each.label, each.list.Name(), each.list.Service, each.name, each.holds)
 		}
 	}
 	if !known {

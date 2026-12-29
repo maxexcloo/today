@@ -28,11 +28,15 @@ type service struct {
 	Connect     integration.Prompt // Empty when there is nothing to connect now.
 	Disconnects bool
 	Hides       bool // Whether its lists aren't shown while it is disconnected.
+	Open        bool // Whether it needs attention or was just changed, and is folded otherwise.
 }
 
 // Both parts have these.
 func (s service) ID() string   { return s.Meta.ID }
 func (s service) Name() string { return s.Meta.Name }
+
+// Icon is its source's, or its own when it brings none.
+func (s service) Icon() string { return cmp.Or(s.Source, s.Meta.ID) }
 
 // Upcoming is the time of the next sync, or "" when none is planned or it is running.
 func (s service) Upcoming() string {
@@ -42,8 +46,8 @@ func (s service) Upcoming() string {
 	return s.Next.Local().Format("3:04 pm")
 }
 
-// services are every integration, set up or not, from A to Z.
-func (s *server) services(ctx context.Context) []service {
+// services are every integration, set up or not, from A to Z, given the ID of one just changed or refused.
+func (s *server) services(ctx context.Context, changed string) []service {
 	var services []service
 	for _, each := range s.registry.All() {
 		m := each.Meta()
@@ -52,6 +56,7 @@ func (s *server) services(ctx context.Context) []service {
 		_, disconnects := each.(integration.Disconnector)
 		_, shown.Hides = each.(integration.Shelf)
 		shown.Disconnects = shown.Connected && disconnects
+		shown.Open = shown.Connected && shown.Failed || m.ID == changed
 		switch {
 		case !m.Configured:
 			shown.State = "Not Configured"
@@ -98,7 +103,8 @@ func (s *server) settings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.showSettings(w, r, http.StatusOK, typedFrom(p), "")
+	query := r.URL.Query()
+	s.showSettings(w, r, http.StatusOK, typedFrom(p), cmp.Or(query.Get("saved"), query.Get("synced"), query.Get("disconnected")), "")
 }
 
 // notice says what a button on Settings did, from the address it went back to.
@@ -107,6 +113,8 @@ func (s *server) notice(query url.Values) string {
 	switch {
 	case query.Get("saved") == "1":
 		return "Preferences Saved"
+	case name("saved") != "":
+		return name("saved") + " Preferences Saved"
 	case query.Get("synced") == "all":
 		return "Syncing Everything Now"
 	case name("synced") != "":
@@ -117,7 +125,8 @@ func (s *server) notice(query url.Values) string {
 	return ""
 }
 
-func (s *server) showSettings(w http.ResponseWriter, r *http.Request, code int, p typed, failed string) {
+// showSettings is the page, given the ID of a service just changed, or refused with why it failed.
+func (s *server) showSettings(w http.ResponseWriter, r *http.Request, code int, p typed, changed, failed string) {
 	// The page has no stories to list or zoom.
 	look, done := s.chooseLook(w, r, view{}, "view", "zoom")
 	if done {
@@ -132,8 +141,8 @@ func (s *server) showSettings(w http.ResponseWriter, r *http.Request, code int, 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	s.render(w, "settings.gohtml", map[string]any{
-		"AI": s.registry.Has(integration.AI), "Failed": failed, "Home": s.registry.Has(integration.HomeAssistant), "Look": look, "Notice": s.notice(r.URL.Query()),
-		"Places": places, "Preferences": p, "Services": s.services(r.Context()), "Title": "Settings · Today",
+		"Failed": failed, "Look": look, "Notice": s.notice(r.URL.Query()), "Places": places, "Preferences": p,
+		"Services": s.services(r.Context(), changed), "Syncing": r.URL.Query().Has("synced"), "Title": "Settings · Today",
 	})
 }
 
@@ -168,18 +177,20 @@ func (s *server) disconnect(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/settings?"+url.Values{"disconnected": {id}}.Encode(), http.StatusSeeOther)
 }
 
-// savePreferences keeps the form, or shows it again as typed with what is wrong.
+// savePreferences keeps the form of the service posted, or without an ID the one about no single service, or shows it
+// again as typed with what is wrong.
 func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 	before, err := s.store.Preferences(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	p := typedFrom(before)
-	p.FollowsOrder, p.Apart = r.FormValue("follows"), r.FormValue("apart")
-	p.KeptApart = strings.Split(p.Apart, "\n")
-	ai := s.registry.Has(integration.AI)
-	if ai { // Without it the form doesn't have these, which mustn't turn them off.
+	p, id := typedFrom(before), r.FormValue("id")
+	switch {
+	case id == "":
+		p.FollowsOrder, p.Apart = r.FormValue("follows"), r.FormValue("apart")
+		p.KeptApart = strings.Split(p.Apart, "\n")
+	case id == integration.AI && s.registry.Has(id):
 		p.Ranking, p.Briefing, p.Hours = r.FormValue("ranking") == "1", r.FormValue("briefing") == "1", r.FormValue("hours")
 		p.BriefingHours = nil
 		for _, word := range strings.FieldsFunc(p.Hours, func(r rune) bool { return r == ',' || r == ' ' }) {
@@ -189,14 +200,15 @@ func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 			}
 			p.BriefingHours = append(p.BriefingHours, hour)
 		}
-	}
-	home := s.registry.Has(integration.HomeAssistant)
-	if home { // As above.
+	case id == integration.HomeAssistant && s.registry.Has(id):
 		p.WeatherEntity, p.Calendars, p.Todos = r.FormValue("weather"), r.FormValue("calendars"), r.FormValue("todos")
 		p.CalendarEntities, p.TodoEntities = strings.Split(p.Calendars, "\n"), strings.Split(p.Todos, "\n")
+	default:
+		fail(w, sql.ErrNoRows)
+		return
 	}
 	refuse := func(why string) {
-		s.showSettings(w, r, http.StatusBadRequest, p, "Preferences weren't saved. "+why)
+		s.showSettings(w, r, http.StatusBadRequest, p, id, "Preferences weren't saved. "+why)
 	}
 	err = s.store.SavePreferences(r.Context(), p.Preferences)
 	switch {
@@ -224,11 +236,11 @@ func (s *server) savePreferences(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Preferences: %v", err)
 	}
 	// What was turned on or is now due needn't wait for the next hour.
-	if ai && fmt.Sprint(before.Ranking, before.Briefing, before.BriefingHours) != fmt.Sprint(after.Ranking, after.Briefing, after.BriefingHours) {
+	if id == integration.AI && fmt.Sprint(before.Ranking, before.Briefing, before.BriefingHours) != fmt.Sprint(after.Ranking, after.Briefing, after.BriefingHours) {
 		s.registry.SyncNow(integration.AI)
 	}
-	if home {
+	if id == integration.HomeAssistant {
 		s.registry.SyncNow(integration.HomeAssistant)
 	}
-	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?"+url.Values{"saved": {cmp.Or(id, "1")}}.Encode(), http.StatusSeeOther)
 }

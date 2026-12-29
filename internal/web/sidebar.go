@@ -19,7 +19,7 @@ type option struct {
 }
 
 // place is a link with how many stories wait or are kept there. Reddit's holds its subreddits, YouTube's its
-// channels, Podcasts' its shows, Books' its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
+// channels, Pocket Casts' its shows, BookOrbit's its libraries, a service's in Queue its playlists, and Saved's Karakeep's lists.
 type place struct {
 	option
 	Path   string // A list's full path, for its tooltip.
@@ -139,7 +139,7 @@ func (s *server) savedPlaces(r *http.Request, v view, lists []store.List) ([]sid
 	if err != nil {
 		return nil, nil, err
 	}
-	everything := place{option: option{"Everything", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
+	everything := place{option: option{"All", view{Source: "saved", Sort: v.Sort}.address(), v.Source == "saved"}, Count: len(saved), Source: "save"}
 	everything.Kind, everything.Fold, everything.Folded = "Lists", "saved", folded(r, "saved")
 	everything.Places = listPlaces(lists, "karakeep", v)
 	return []sideSection{{Label: "Saved", Places: []place{everything}}}, saved, nil
@@ -157,7 +157,7 @@ type queueService struct {
 // everyQueue are the sections Queue's sidebar can have, in its order: from A to Z.
 var everyQueue = []queueService{
 	{"BookOrbit", integration.BookOrbit, "", true, (*server).reading, nil},
-	{"Pocket Casts", "podcast", "Episodes & Playlists", false, (*server).listening, (*server).podcastPlaces},
+	{"Pocket Casts", "podcast", "Playlists", false, (*server).listening, (*server).podcastPlaces},
 	{"Stremio", integration.Stremio, "", false, (*server).watchlist, nil},
 	{"YouTube", "youtube", "Playlists", false, (*server).watching, (*server).playlistPlaces},
 }
@@ -195,7 +195,7 @@ func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) (secti
 		return option{queueLabel(service), view{Source: "queue", Queued: service, Sort: v.Sort}.address(), v.Source == "queue" && v.Queued == service}
 	}
 	everything := place{option: at(""), Source: "queue"}
-	everything.Label = "Everything"
+	everything.Label = "All"
 	var services []place
 	for _, q := range s.queueServices() {
 		items, err := q.items(s, r.Context())
@@ -234,8 +234,12 @@ func (s *server) playlistPlaces(ctx context.Context, v view, lists []store.List)
 	return []place{today}, nil
 }
 
-// podcastPlaces are In Progress and Unplayed, and then the playlists.
+// podcastPlaces are the reader's playlists in Pocket Casts, which has In Progress and Unplayed among them, or until it
+// is connected, those two as they are here.
 func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) ([]place, error) {
+	if s.registry.Connected(ctx, integration.PocketCasts) {
+		return listPlaces(lists, "podcast", v), nil
+	}
 	var places []place
 	for _, each := range []struct {
 		label, source string
@@ -247,7 +251,7 @@ func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) 
 		}
 		places = append(places, place{option: option{each.label, view{Source: each.source, Sort: v.Sort}.address(), v.Source == each.source}, Count: len(items)})
 	}
-	return append(places, listPlaces(lists, "podcast", v)...), nil
+	return places, nil
 }
 
 // visit counts opening a followed subreddit's, channel's, show's or library's page, unless it was reached from that

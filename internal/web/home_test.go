@@ -123,7 +123,7 @@ func TestSettingsHomeAssistant(t *testing.T) {
 		t.Error("entities are offered without Home Assistant")
 	}
 	bare.Choose("weather.home", nil, nil)
-	if code, _, _ := postTo(bare, "/settings/preferences", url.Values{"follows": {"title"}, "weather": {""}}); code != http.StatusSeeOther {
+	if code, _, _ := postTo(bare, "/settings/preferences", url.Values{"id": {"homeassistant"}, "weather": {""}}); code != http.StatusNotFound {
 		t.Errorf("got %d", code)
 	}
 	if p, err := bare.Store.Preferences(t.Context()); err != nil || p.WeatherEntity != "weather.home" {
@@ -132,10 +132,10 @@ func TestSettingsHomeAssistant(t *testing.T) {
 
 	l, _ := apptest.WithHome(t)
 	form := func(weather, calendars, todos string) url.Values {
-		return url.Values{"follows": {"liked"}, "apart": {"Music"}, "weather": {weather}, "calendars": {calendars}, "todos": {todos}}
+		return url.Values{"id": {"homeassistant"}, "weather": {weather}, "calendars": {calendars}, "todos": {todos}}
 	}
 	l.App.HomeAssistant.Everything()
-	if code, to, _ := postTo(l, "/settings/preferences", form(" weather.garden ", "calendar.personal\r\n\r\ncalendar.holidays\r\ncalendar.personal\r\n", "todo.chores")); code != http.StatusSeeOther || to != "/settings?saved=1" {
+	if code, to, _ := postTo(l, "/settings/preferences", form(" weather.garden ", "calendar.personal\r\n\r\ncalendar.holidays\r\ncalendar.personal\r\n", "todo.chores")); code != http.StatusSeeOther || to != "/settings?saved=homeassistant" {
 		t.Errorf("got %d to %q", code, to)
 	}
 	if !l.App.HomeAssistant.Everything() {

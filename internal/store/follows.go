@@ -78,11 +78,11 @@ func (s *Store) OriginName(ctx context.Context, source, id string) (string, erro
 	return cmp.Or(title, "Untitled"), err
 }
 
-// Before is the last day before a time with anything from a source, or its channel or show with an ID, or false
-// when there is none.
-func (s *Store) Before(ctx context.Context, source, id string, from time.Time) (time.Time, bool, error) {
+// Before is the last day before a time with anything, or anything unread, from a source, or only from an origin, or
+// false when there is none.
+func (s *Store) Before(ctx context.Context, source, origin string, unread bool, end time.Time) (time.Time, bool, error) {
 	var at int64
-	err := s.db.QueryRowContext(ctx, `SELECT at FROM items WHERE source = ? AND at < ? AND `+itsOrigin+` = ? AND `+isDated+` ORDER BY at DESC LIMIT 1`, source, from.Unix(), id).Scan(&at)
+	err := s.db.QueryRowContext(ctx, `SELECT at FROM items WHERE `+from+` AND at < ?3 AND NOT (?4 AND `+isSeen+`) AND `+isDated+` ORDER BY at DESC LIMIT 1`, source, origin, end.Unix(), unread).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
 	}

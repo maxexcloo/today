@@ -70,7 +70,7 @@
 {{define "choices"}}<div class="choices">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 
 {{define "card"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <div>
     {{template "meta" .}}
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
@@ -82,9 +82,9 @@
 {{end}}
 
 {{define "line"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <span class="number">{{.Number}}.</span>
-  {{if .Known}}{{template "votes" .}}{{else}}<span></span>{{end}}
+  {{if and .Known (ne .Kind "stremio")}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
     <small>{{template "mark" .Kind}}{{if or .Section (eq .Source "hn")}} <span>({{template "from" .}})</span>{{end}}</small>
@@ -113,7 +113,7 @@
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
    hold them. The menu has all but the votes by name, without a video's Playlists. */}}
 {{define "tile"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <div class="thumb">
     <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
       {{template "icon" .Kind}}
@@ -152,7 +152,7 @@
 
 {{/* A podcast's episode in a list, as podcast apps show one. */}}
 {{define "episode"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="episode {{if .Read}}read{{end}}">
+<article {{if .ID}}id="{{.ID}}"{{end}} class="episode {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{template "icon" .Kind}}{{with .Artwork}}<img class="artwork" src="{{.}}" alt="" {{template "lazy" $}}/>{{end}}</a>
   <div>
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer" title="{{.Headline}}">{{.Headline}}</a>

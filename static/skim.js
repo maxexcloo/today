@@ -30,7 +30,10 @@ async function unskip() {
   if (!(await post(article, "unskip"))) return;
   for (const each of entries(article)) {
     delete each.dataset.skipped;
-    if (!each.dataset.opened) each.classList.remove("read");
+    if (each.dataset.opened) continue;
+    // It may have been marked as played meanwhile.
+    if (each.querySelector('[data-on="watched"][aria-pressed="true"]')) each.dataset.played = "";
+    else each.classList.remove("read");
   }
   if (skipped === article) bar.hidden = true;
 }
@@ -269,6 +272,12 @@ function search() {
 
 const press = (selector) => () => current()?.querySelector(selector)?.click();
 
+// mark marks the current story as read, as swiping it does.
+function mark() {
+  const story = current();
+  if (story?.id && undo && !story.matches(".read")) skip(story);
+}
+
 // queue presses Queue, or opens a video's playlists where it has those instead.
 function queue() {
   const story = current();
@@ -286,6 +295,7 @@ const shortcuts = {
   d: ["Dislike", press('.votes [data-on="-1"]')],
   s: ["Save or Star", press('[action$="/save"] button')],
   q: ["Queue or Playlists", queue],
+  m: ["Mark as Read", mark],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],

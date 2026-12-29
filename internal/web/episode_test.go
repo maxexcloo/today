@@ -1,6 +1,8 @@
 package web_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -21,7 +23,7 @@ func inList(l *apptest.Test, path string) string { return inView(l, path, "list"
 // inView is a page with every group's view chosen.
 func inView(l *apptest.Test, path, view string) string {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	for _, group := range []string{"book", "podcast", "youtube"} {
+	for _, group := range []string{"book", "podcast", "queue", "youtube"} {
 		request.AddCookie(&http.Cookie{Name: "view-" + group, Value: view})
 	}
 	response := httptest.NewRecorder()
@@ -74,8 +76,9 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 		}
 	}
 
-	// It is the usual on Podcasts but not in Queue, thumbnails can be chosen, and a list with videos too is as it was.
-	for page, want := range map[string]string{l.Page("/podcasts"): "episodes", l.Page("/queue/podcast"): "thumbnails", inView(l.Test, "/podcasts", "thumbnails"): "thumbnails"} {
+	// It is the usual on every page of only episodes, thumbnails can be chosen, and a list with videos too is as it was.
+	for page, want := range map[string]string{l.Page("/podcasts"): "episodes", l.Page("/queue/podcast"): "episodes", l.Page("/queue/in-progress"): "episodes", l.Page("/queue/unplayed"): "episodes", l.Page(l.List("Mine").Address()): "episodes",
+		inView(l.Test, "/podcasts", "thumbnails"): "thumbnails", inView(l.Test, "/queue/podcast", "thumbnails"): "thumbnails"} {
 		if !strings.Contains(page, `<body class="`+want+` `) || episodeRow.MatchString(page) != (want == "episodes") {
 			t.Errorf("want %s, got %s", want, page)
 		}
@@ -111,4 +114,55 @@ func TestInProgressAndUnplayedPages(t *testing.T) {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}
+}
+
+// A played episode counts as read wherever that matters, without being stored as read.
+func TestPlayedEpisodesCountAsRead(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	show := "/podcasts/" + apptest.UUID(100)
+	unread := func(want string) {
+		t.Helper()
+		if got := l.Page("/podcasts"); !strings.Contains(apptest.Sidebar.FindString(got), "Pocket Casts</span> <small"+want) {
+			t.Errorf("the sidebar doesn't have %s", want)
+		}
+		var answer struct {
+			Counts struct {
+				Unread struct {
+					BySource map[string]int `json:"by_source"`
+				}
+			}
+			Top []struct{ Title string }
+		}
+		if err := json.Unmarshal([]byte(l.Page("/api/briefing")), &answer); err != nil {
+			t.Fatal(err)
+		}
+		top := 0
+		for _, each := range answer.Top {
+			if strings.HasPrefix(each.Title, "Episode") {
+				top++
+			}
+		}
+		if n := answer.Counts.Unread.BySource["podcast"]; !strings.HasSuffix(want, fmt.Sprint(">", n)) || top != n {
+			t.Errorf("%d are unread and %d are at the top, want %s", n, top, want)
+		}
+	}
+	unread(">2")
+	l.Watch("3", "watched")
+	unread(">1")
+	if got := pageTitles(l.Page(show + "?unread=1")); !slices.Equal(got, []string{"Episode 2"}) {
+		t.Errorf("Hide Read shows %q", got)
+	}
+	for _, view := range []string{"cards", "list", "thumbnails"} {
+		if page := inView(l.Test, "/podcasts", view); strings.Count(page, ` read" data-played>`) != 1 || strings.Count(page, ` read"`) != 1 {
+			t.Errorf("as %s it doesn't look read: %s", view, page)
+		}
+	}
+	if l.Item(3).Read || l.Opened(3) {
+		t.Error("it was stored as read")
+	}
+	l.Watch("4", "watched")
+	unread(` class="zero">0`)
+	l.Watch("3", "")
+	unread(">1")
 }

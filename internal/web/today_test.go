@@ -116,19 +116,19 @@ func TestForYouIsFirstOnlyWithAModel(t *testing.T) {
 	}
 }
 
-var topLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(Everything|All|Homepage|Top [^<]*)</a>`)
+var topLinks = regexp.MustCompile(`<a href="([^"]*)" (aria-current="true")?>(All|Homepage|Top [^<]*)</a>`)
 
 func TestTopsAreEachSitesOwn(t *testing.T) {
 	l := apptest.New(t)
 	const hackerNews = "Top 10 /?top=10 Top 20 /?top=20 Top 50% /?top=half Homepage /?top=homepage All /"
-	const reddit = "Everything /reddit Top 10 /reddit?top=10 Top 20 /reddit?top=20 Top 50% /reddit?top=half"
+	const reddit = "All /reddit Top 10 /reddit?top=10 Top 20 /reddit?top=20 Top 50% /reddit?top=half"
 	for path, want := range map[string][2]string{
 		"/":                    {hackerNews, "All"},
 		"/?top=homepage":       {hackerNews, "Homepage"},
 		"/?top=half":           {hackerNews, "Top 50%"},
 		"/?top=other":          {hackerNews, "All"},
-		"/reddit":              {reddit, "Everything"},
-		"/reddit?top=homepage": {reddit, "Everything"},
+		"/reddit":              {reddit, "All"},
+		"/reddit?top=homepage": {reddit, "All"},
 		"/youtube?top=10":      {"", ""},
 	} {
 		var links []string

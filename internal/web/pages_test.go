@@ -101,6 +101,27 @@ func TestHeaderNamesItsPages(t *testing.T) {
 	}
 }
 
+// Hide Read stays on from News to Media, but isn't in the links to where nothing is hidden.
+func TestHideReadIsKeptBetweenNewsAndMedia(t *testing.T) {
+	l, _ := testAddresses(t)
+	links := regexp.MustCompile(`<a href="([^"]*)"`)
+	for path, want := range map[string]string{
+		"/":                   "/ /youtube /saved /queue",
+		"/?unread=1&top=10":   "/?unread=1 /youtube?unread=1 /saved /queue",
+		"/youtube?unread=1":   "/?unread=1 /youtube?unread=1 /saved /queue",
+		"/r/example?unread=1": "/?unread=1 /youtube?unread=1 /saved /queue",
+		"/settings":           "/ /youtube /saved /queue",
+	} {
+		var got []string
+		for _, link := range links.FindAllStringSubmatch(pill.FindString(l.Page(path)), -1) {
+			got = append(got, link[1])
+		}
+		if got := strings.Join(got, " "); got != want {
+			t.Errorf("%s: got %s, want %s", path, got, want)
+		}
+	}
+}
+
 func TestAddressesShowTheirPages(t *testing.T) {
 	l, get := testAddresses(t)
 	var karakeep, youtube string
@@ -110,16 +131,16 @@ func TestAddressesShowTheirPages(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":                                "Hacker News · Today",
 		"/front?day=2026-01-31":            "Hacker News · Today",
-		"/item?id=1":                       "A story",
+		"/item?id=1":                       "A story · Today",
 		"/reddit?t=week":                   "Reddit · Today",
 		"/r/example":                       "r/example · Today",
 		"/r/example/":                      "r/example · Today",
 		"/r/EXAMPLE/new":                   "r/EXAMPLE · Today",
 		"/r/example/top/?t=week":           "r/example · Today",
-		"/r/Example/comments/abc1/a_post/": "A post",
-		"/r/Example/comments/abc1/a_post":  "A post",
-		"/r/Example/comments/abc1/":        "A post",
-		"/item/4":                          "A profile's post",
+		"/r/Example/comments/abc1/a_post/": "A post · Today",
+		"/r/Example/comments/abc1/a_post":  "A post · Today",
+		"/r/Example/comments/abc1/":        "A post · Today",
+		"/item/4":                          "A profile's post · Today",
 		"/youtube":                         "YouTube · Today",
 		"/playlist?list=mine":              "mine · Today",
 		"/lists/90":                        "Unsent · Today",
@@ -130,7 +151,7 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/queue/podcast":                   "Pocket Casts Queue · Today",
 		"/queue/in-progress":               "In Progress · Today",
 		"/queue/unplayed":                  "Unplayed · Today",
-		"/podcasts":                        "Podcasts · Today",
+		"/podcasts":                        "Pocket Casts · Today",
 		"/queue/playlist":                  "Today Playlist · Today",
 		"/lists/90/delete":                 "Delete Unsent · Today",
 		"/lists/90/rename":                 "Rename Unsent · Today",
@@ -309,7 +330,10 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 	groups := map[string][]string{
 		"hn":      {"/", "/front?day=2026-01-31"},
 		"reddit":  {"/reddit?t=week", "/r/example"},
-		"youtube": {"/youtube", "/queue", "/queue/youtube", "/playlist?list=mine"},
+		"youtube": {"/youtube", "/queue/youtube", "/playlist?list=mine"},
+		"queue":   {"/queue"},
+		"podcast": {"/podcasts", "/queue/podcast", "/queue/in-progress", "/queue/unplayed"},
+		"stremio": {"/tv", "/queue/stremio"},
 		"saved":   {"/feeds", "/saved", karakeepList, "/search?q=story"},
 	}
 	for group, pages := range groups {
@@ -327,6 +351,9 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 				for other, pages := range groups {
 					for _, path := range pages {
 						want := chosen
+						if group == "podcast" && want == "list" {
+							want = "episodes"
+						}
 						if other != group {
 							want = shownView(open(path).Body.String())
 						}
@@ -540,7 +567,7 @@ func TestEveryPageHasOneHeading(t *testing.T) {
 	mine := "/lists/" + apptest.Itoa(l.ListOf("karakeep", "mine").ID)
 	heading := regexp.MustCompile(`(?s)<h1([^>]*)>(.*?)</h1>`)
 	for path, want := range map[string]string{
-		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Podcasts", "/queue": "Queue", "/queue/playlist": "Today",
+		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Pocket Casts", "/queue": "Queue", "/queue/playlist": "Today",
 		"/queue/unplayed": "Unplayed", "/r/one": "r/one", "/reddit": "Reddit", "/saved": "Saved", "/search": "Search", "/search?q=story": "Search: story",
 		"/settings": "Settings", "/youtube": "YouTube", mine: "mine", mine + "/delete": "Delete mine", mine + "/rename": "Rename mine",
 	} {

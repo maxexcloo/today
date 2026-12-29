@@ -46,6 +46,19 @@ function turn(button, on) {
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
   }
+  // An episode counts as read for as long as it is marked as played.
+  const played = same.find((each) => each.dataset.on === "watched");
+  if (!played) return;
+  const isPlayed = played.matches('[aria-pressed="true"]');
+  for (const { classList, dataset } of copies(button.closest("article"))) {
+    if (isPlayed) {
+      if (!classList.contains("read")) dataset.played = "";
+      classList.add("read");
+    } else if ("played" in dataset) {
+      delete dataset.played;
+      classList.toggle("read", "opened" in dataset);
+    }
+  }
 }
 
 // Saving a story, or adding a video to a playlist, likes it too, and liking news or a link saves it. One found on all of
@@ -242,14 +255,15 @@ document.addEventListener("click", (event) => {
 
 // YouTube sends a tiny grey picture for a video without a large still, or without any. A thumbnail
 // that can't load goes, leaving its source's icon.
-const stills = ".youtube img, .still img, .cover img";
+const stills = ".media img, .still img, .picture img";
 
 function checkStill(picture) {
   const tiny = picture.naturalWidth === 120 && picture.src.includes("ytimg.com");
   if (tiny && picture.src.includes("hq720"))
     picture.src = picture.src.replace("hq720", "hqdefault");
   else if ((tiny || !picture.naturalWidth) && picture.closest(".still")) picture.remove();
-  else if (!picture.naturalWidth) picture.closest(".cover")?.remove(); // A card does without it.
+  else if (!picture.naturalWidth && !picture.closest(".youtube"))
+    picture.closest(".media, .picture").remove(); // A card does without it.
 }
 
 // These don't bubble either, and stories and pages are added later.
@@ -306,6 +320,27 @@ async function watchSignIn(box, signal) {
   }
 }
 
+// Settings reads its services again a few times after a sync was asked for, to show how it went. What is folded, typed or
+// pressed there stays as it is.
+async function watchSyncs(signal) {
+  for (const seconds of [2, 3, 5, 10, 20]) {
+    await new Promise((done) => setTimeout(done, seconds * 1000));
+    if (signal.aborted) return;
+    const text = await fetch("/settings", { signal })
+      .then((response) => (response.ok ? response.text() : ""))
+      .catch(() => "");
+    if (signal.aborted) return;
+    const page = new DOMParser().parseFromString(text, "text/html");
+    for (const part of ["summary", ".status"])
+      for (const next of page.querySelectorAll(`[data-service] > ${part}`)) {
+        const { service } = next.parentElement.dataset;
+        document
+          .querySelector(`[data-service="${service}"] > ${part}`)
+          ?.replaceChildren(...document.importNode(next, true).childNodes);
+      }
+  }
+}
+
 // Browsers only let a page copy at a secure address, so the button shows only there.
 function offerCopy(copy) {
   if (!navigator.clipboard) return;
@@ -350,6 +385,7 @@ function begin() {
   if (unsummarised) summarise(unsummarised, signal);
   if (signIn) watchSignIn(signIn, signal);
   if (copy) offerCopy(copy);
+  if (document.querySelector("[data-syncing]")) watchSyncs(signal);
   // Show each filter that was changed from its default. Phones scroll a row's filters together, to its last.
   for (const filter of document.querySelectorAll(
     ".tools .choices :not(:first-child)[aria-current]",

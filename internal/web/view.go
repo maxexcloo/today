@@ -20,7 +20,7 @@ type view struct {
 	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
 	Sub    string      // The only subreddit, or ID of the only channel, show or library, shown, or "" for all.
-	Top    string      // "" for everything, 10, 20, half, or homepage on Hacker News
+	Top    string      // "" for all, 10, 20, half, or homepage on Hacker News
 	Unread bool
 }
 
@@ -89,7 +89,7 @@ func (v view) tops() []string {
 	case "hn": // In the order hckrnews.com has them.
 		return []string{"Top 10", "10", "Top 20", "20", "Top 50%", "half", "Homepage", "homepage", "All", ""}
 	case "reddit":
-		return []string{"Everything", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"}
+		return []string{"All", "", "Top 10", "10", "Top 20", "20", "Top 50%", "half"}
 	}
 	return nil
 }
@@ -182,11 +182,13 @@ func (v view) options(name, current string, choices ...string) []option {
 	return options
 }
 
-// group is the pages that share a view and zoom.
+// group is the pages that share a view and zoom: a service's own with its part of Queue, and Queue's of every one.
 func (v view) group() string {
 	switch {
+	case v.Source == "queue" && v.Queued == "":
+		return "queue"
 	case v.inQueue():
-		return "youtube"
+		return v.service()
 	case v.Source == "book" || v.Source == "hn" || v.Source == "podcast" || v.Source == "reddit" || v.Source == "stremio" || v.Source == "youtube":
 		return v.Source
 	}
@@ -195,7 +197,7 @@ func (v view) group() string {
 
 // title names the view's page in the browser's tabs.
 func (v view) title() string {
-	name := map[string]string{"book": "Books", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Podcasts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
+	name := map[string]string{"book": "BookOrbit", "feed": "Feeds", "hn": "Hacker News", "inprogress": "In Progress", "own": store.QueueTitle + " Playlist", "podcast": "Pocket Casts", "queue": "Queue", "reddit": "Reddit", "saved": "Saved", "stremio": "Stremio", "unplayed": "Unplayed", "youtube": "YouTube"}[v.Source]
 	if v.List != nil {
 		name = v.List.Name()
 	} else if v.Queued != "" {
@@ -270,13 +272,13 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 		}
 		ranked = top(ranked, v.Top)
 	}
-	unread := func(items []store.Item) []store.Item {
-		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Read })
-	}
-	// Reading one must not move the rest, as it would if they were balanced without it: the next page
-	// would then start past some.
-	likely, unlikely = v.split(ranked)
-	return unread(likely), unread(unlikely)
+	return v.split(ranked)
+}
+
+// hide leaves out what was read, when that is hidden. It is only for items already in order: reading one must not
+// move the rest, as it would if they were balanced without it, as the next page would then start past some.
+func (v view) hide(items []store.Item) []store.Item {
+	return slices.DeleteFunc(slices.Clone(items), func(i store.Item) bool { return v.Unread && i.Seen() })
 }
 
 // pointed leaves out the stories without points, which are in no top.
@@ -333,7 +335,7 @@ func (v view) shelves(books []store.Item) []group {
 		} else if slices.Contains(store.ActiveBooks, i.BookStatus) {
 			n = 0
 		}
-		if g := &groups[n]; !v.Unread || !i.Read {
+		if g := &groups[n]; !v.Unread || !i.Seen() {
 			g.Cards = append(g.Cards, card{story: story{i}, Number: len(g.Cards) + 1})
 		}
 	}

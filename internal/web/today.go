@@ -122,11 +122,11 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		s.visit(r, v)
 	}
 	var places []sideSection
-	var held []store.Item // All of Queue's or Saved's, which their sidebars count.
+	var kept []store.Item // All of Queue's or Saved's, which their sidebars count.
 	if v.inQueue() {
-		places, held, err = s.queuePlaces(r, v, lists)
+		places, kept, err = s.queuePlaces(r, v, lists)
 	} else if service == "karakeep" {
-		places, held, err = s.savedPlaces(r, v, lists)
+		places, kept, err = s.savedPlaces(r, v, lists)
 	} else {
 		places, err = s.places(r, v, s.registry.Section(v.Source), last)
 	}
@@ -136,6 +136,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	var groups []group
 	older := ""
+	held, matched := false, false // Whether there is anything on these days, and anything the filter keeps, read or not.
 	if v.List != nil {
 		items, err := s.store.Contents(r.Context(), *v.List)
 		if err != nil {
@@ -148,7 +149,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		}
 		groups = append(groups, group{Cards: shown})
 	} else if v.Source == "queue" || v.Source == "saved" {
-		groups = append(groups, group{Cards: cards(v.arrange(held), 1)})
+		groups = append(groups, group{Cards: cards(v.arrange(kept), 1)})
 	} else if v.Source == "own" {
 		items, err := s.store.OwnQueue(r.Context())
 		if err != nil {
@@ -170,13 +171,15 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			fail(w, err)
 			return
 		}
-		groups = v.shelves(items)
+		groups, matched = v.shelves(items), len(items) > 0
 	} else {
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
 				return err
 			}
 			likely, unlikely := v.choose(items)
+			held, matched = held || len(items) > 0, matched || len(likely)+len(unlikely) > 0
+			likely, unlikely = v.hide(likely), v.hide(unlikely)
 			shown := []group{{day: heading, Cards: cards(likely, 1)}, {day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)}}
 			if v.Source == "hn" {
 				tiers := tiers(items)
@@ -198,12 +201,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, start, start.AddDate(0, 0, 1))
 				err = cmp.Or(err, add(v.heading(start), items, failed))
 			}
-			next, any := last.AddDate(0, 0, -2), true
-			if (v.Name != "" || v.Source == "stremio") && err == nil { // A channel or show can be quiet for weeks, as can TV.
-				next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, next.AddDate(0, 0, 1))
-			}
-			if any {
-				older = v.With("day", next.Format(time.DateOnly))
+			if err == nil { // Days without anything are skipped.
+				var next time.Time
+				var any bool
+				if next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Unread, last.AddDate(0, 0, -1)); any {
+					older = v.With("day", next.Format(time.DateOnly))
+				}
 			}
 		}
 		if err != nil {
@@ -272,7 +275,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	s.render(w, "today.gohtml", map[string]any{
 		"Briefing": briefing,
 		"Connect":  connect,
-		"Empty":    s.empty(v, connect.Name != "", status),
+		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
 		"Creates":  s.edits(r.Context(), service),
 		"Groups":   groups,
 		"List":     v.List,
@@ -322,7 +325,6 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 			}
 		}
 	}
-	briefed = briefed && v.Source == "hn"
 	if briefed {
 		ids = append(ids, integration.HomeAssistant)
 	}
@@ -330,7 +332,7 @@ func (s *server) relevant(v view, briefed bool, status []integration.Status) []i
 		if each.ID != integration.AI {
 			return !slices.Contains(ids, each.ID)
 		}
-		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "reddit"}, v.Source)
+		ranked := each.Name == integration.RankingJob && slices.Contains([]string{"feed", "hn", "podcast", "reddit", "youtube"}, v.Source)
 		return !ranked && !(each.Name == integration.BriefingJob && briefed)
 	})
 }
@@ -341,7 +343,9 @@ type empty struct {
 	Read        string // The address showing read stories too, when those are hidden.
 }
 
-func (s *server) empty(v view, connect bool, status []integration.Status) empty {
+// empty explains a page without cards, given whether it offers to connect a service, and whether there is anything on
+// its days and anything its filter keeps.
+func (s *server) empty(v view, connect, held, matched bool, status []integration.Status) empty {
 	l := v.List
 	switch {
 	case l != nil && l.Service == "youtube":
@@ -357,7 +361,7 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case v.Source == "saved":
 		return empty{Title: "Nothing Saved Yet", Line: "Press Save on any story, or use Add Link, to keep it here and in Karakeep."}
 	case v.inQueue() && v.service() == "podcast" && connect:
-		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see In Progress, Unplayed and your playlists."}
+		return empty{Title: "Nothing in Queue", Line: "Connect Pocket Casts to see Up Next and your playlists."}
 	case v.Source == "inprogress":
 		return empty{Title: "Nothing in Progress", Line: "Episodes you start here or in Pocket Casts show here until you finish them."}
 	case v.Source == "unplayed":
@@ -374,7 +378,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, or connect YouTube to use your playlists."}
 	case v.Source == "queue" || v.Source == "own":
 		return empty{Title: "Nothing in Queue", Line: "Use Playlists on any video to keep it here until you take it out."}
-	case v.Unread:
+	case v.Top == "homepage" && held && !matched:
+		return empty{Title: "Nothing on the Homepage", Line: "None of these stories are on Hacker News's front page now. Choose All to see them."}
+	case v.Unread && matched:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "book":
 		return empty{Title: "No Books Yet", Line: "Books you read or add in BookOrbit show here."}

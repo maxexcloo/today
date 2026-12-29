@@ -77,16 +77,16 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":                            "Briefing, Hacker News, Home Assistant, Ranking",
 		"/front?day=2026-01-31":        "Hacker News, Ranking",
-		"/reddit":                      "Ranking, Reddit",
+		"/reddit":                      "Briefing, Home Assistant, Ranking, Reddit",
 		"/r/one":                       "Ranking, Reddit",
 		"/feeds":                       "Feeds, Ranking",
-		"/youtube":                     "YouTube",
-		"/channel/one":                 "YouTube",
+		"/youtube":                     "Ranking, YouTube",
+		"/channel/one":                 "Ranking, YouTube",
 		"/queue/playlist":              "YouTube",
 		"/queue/youtube":               "YouTube",
 		"/playlist?list=y":             "YouTube",
-		"/podcasts":                    "Pocket Casts",
-		"/podcasts/" + apptest.UUID(1): "Pocket Casts",
+		"/podcasts":                    "Pocket Casts, Ranking",
+		"/podcasts/" + apptest.UUID(1): "Pocket Casts, Ranking",
 		"/queue/in-progress":           "Pocket Casts",
 		"/queue/unplayed":              "Pocket Casts",
 		"/queue/podcast":               "Pocket Casts",
@@ -111,5 +111,5 @@ func TestFooterHasOnlyThePagesSyncs(t *testing.T) {
 
 	change(t, l, func(p *store.Preferences) { p.Briefing, p.Ranking = false, false })
 	expect("/", "Hacker News, Home Assistant")
-	expect("/reddit", "Reddit")
+	expect("/reddit", "Home Assistant, Reddit")
 }

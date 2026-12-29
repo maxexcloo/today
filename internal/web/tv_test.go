@@ -93,6 +93,28 @@ func TestTVNotConnected(t *testing.T) {
 	}
 }
 
+// What is in Stremio isn't ranked, so liking it would do nothing.
+func TestStremioHasNoVotes(t *testing.T) {
+	l, _ := apptest.WithStremio(t)
+	l.Shows(false)
+	for _, view := range []string{"cards", "list", "thumbnails"} {
+		for _, path := range []string{"/tv", "/queue/stremio"} {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.AddCookie(&http.Cookie{Name: "view-stremio", Value: view})
+			response := httptest.NewRecorder()
+			l.Handler().ServeHTTP(response, request)
+			page := response.Body.String()
+			checkMarkup(t, path, page)
+			if !strings.Contains(page, "<article") || strings.Contains(page, `class="votes"`) {
+				t.Errorf("%s as %s: got %s", path, view, page)
+			}
+		}
+		if !strings.Contains(inView(l, "/youtube", view), `class="votes"`) {
+			t.Errorf("videos have no votes as %s", view)
+		}
+	}
+}
+
 func TestQueueHasTheWatchlist(t *testing.T) {
 	l, _ := apptest.WithStremio(t)
 	l.Shows(false)
@@ -122,7 +144,7 @@ func TestQueueHasTheWatchlist(t *testing.T) {
 			services = append(services, link[3]+" "+link[4])
 		}
 	}
-	if want := []string{"Everything 3", "Pocket Casts 0", "Stremio 2", "YouTube 1"}; !slices.Equal(services, want) {
+	if want := []string{"All 3", "Pocket Casts 0", "Stremio 2", "YouTube 1"}; !slices.Equal(services, want) {
 		t.Errorf("got %q, want %q", services, want)
 	}
 	l.Do(`UPDATE stremio SET queued = 0`)

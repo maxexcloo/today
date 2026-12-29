@@ -81,7 +81,7 @@ func (s *server) briefing(ctx context.Context, since time.Time, unread bool) (*s
 		if err != nil {
 			return nil, err
 		}
-		if !unread || !i.Read {
+		if !unread || !i.Seen() {
 			shown.Points = append(shown.Points, shownPoint{story{i}, p.Text})
 		}
 	}

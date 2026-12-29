@@ -114,7 +114,7 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "item.gohtml", map[string]any{
 		"Replies": remarks(discussion.Replies, 0), "Comments": max(i.Comments, discussion.Count()), "Failed": failed, "Item": shown[0].Cards[0], "Look": look, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
-		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": story{i}.Headline(),
+		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": story{i}.Headline() + " · Today",
 	})
 }
 
