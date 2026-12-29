@@ -44,7 +44,7 @@ func New(o Options) http.Handler {
 	s := &server{client: o.Client, registry: o.Registry, store: o.Store}
 	hashes := hashStatic(o.Files)
 	s.pages = template.Must(template.New("").Funcs(template.FuncMap{
-		"ago": ago, "capital": capital, "domain": store.Domain, "karakeep": func() bool { return s.registry.Has(integration.Karakeep) }, "local": local,
+		"ago": ago, "capital": capital, "day": day, "domain": store.Domain, "karakeep": func() bool { return s.registry.Has(integration.Karakeep) }, "local": local,
 		// A file's address changes with what is in it, so that browsers can keep it and a page can tell its scripts are old.
 		"heading": func(title string) string { return strings.TrimSuffix(title, " · Today") }, "static": func(name string) string { return "/static/" + name + "?v=" + hashes["/static/"+name][:versionLength] },
 		"plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands,
@@ -84,6 +84,7 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 	mux.HandleFunc("GET /r/{sub}/comments/{id}/{rest...}", s.discussion)
 	mux.HandleFunc("GET /reddit", s.today(view{Source: "reddit"}))
 	mux.HandleFunc("GET /tv", s.today(view{Source: "stremio"}))
+	mux.HandleFunc("GET /tv/{sub}", s.today(view{Source: "stremio"}))
 	mux.HandleFunc("GET /youtube", s.today(view{Source: "youtube"}))
 	for _, end := range []string{"", "/{$}"} { // Reddit's own addresses end in a slash.
 		mux.HandleFunc("GET /r/{sub}"+end, s.today(view{Source: "reddit"}))

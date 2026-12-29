@@ -43,7 +43,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	if v.Sub == "" || v.Source != "reddit" { // A subreddit's is in its path.
 		v.Sort = query.Get("sort")
 	}
-	if v.Sub != "" && v.Source != "reddit" {
+	if v.Sub != "" && v.Source == "stremio" {
+		if v.Name = tvLabel(v.Sub); v.Name == "" {
+			fail(w, sql.ErrNoRows)
+			return
+		}
+	} else if v.Sub != "" && v.Source != "reddit" {
 		if v.Name, err = s.store.OriginName(r.Context(), v.Source, v.Sub); err != nil {
 			fail(w, err)
 			return
@@ -178,6 +183,11 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 		groups, matched = v.shelves(items), len(items) > 0
+	} else if v.Source == "stremio" {
+		if groups, matched, err = s.tv(r.Context(), v, look.View() == "thumbnails"); err != nil {
+			fail(w, err)
+			return
+		}
 	} else {
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
@@ -404,9 +414,9 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 	case v.Source == "podcast":
 		return empty{Title: "No New Episodes", Line: "New episodes of the shows you follow in Pocket Casts show here."}
 	case v.Source == "stremio" && connect:
-		return empty{Title: "No Episodes Yet", Line: "Connect Stremio to add new episodes of your shows."}
+		return empty{Title: "Nothing from Stremio Yet", Line: "Connect Stremio to see what you are watching, new episodes and your library."}
 	case v.Source == "stremio":
-		return empty{Title: "No New Episodes", Line: "New episodes of the shows in your Stremio library show here."}
+		return emptyTV(v.Sub)
 	case v.Source == "youtube" && connect:
 		return empty{Title: "No Videos Yet", Line: "Connect YouTube to add your subscriptions."}
 	case v.Source == "youtube" && s.registry.Has(integration.Miniflux):

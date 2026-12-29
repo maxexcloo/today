@@ -45,8 +45,8 @@
   {{end}}
   {{if .Groups}}{{with .Connect}}{{if .Name}}<form class="card connect" method="post" action="{{.Address}}"><p>{{.Use}}</p><div class="buttons"><button class="on">Connect {{.Name}}</button></div></form>{{end}}{{end}}{{end}}
   {{range .Refused}}<p>{{.}}</p>{{end}}
-  {{range .Groups}}
-    {{with .Heading}}<h2>{{if $ledger}}<span class="lead">{{if karakeep}}<i></i>{{end}}<span class="numbers"><span>{{template "icon" "comments"}}</span><span>{{template "icon" "points"}}</span></span></span>{{end}}{{.}}</h2>{{end}}
+  {{range $group := .Groups}}
+    {{with .Heading}}<h2>{{if $ledger}}<span class="lead">{{if karakeep}}<i></i>{{end}}<span class="numbers"><span>{{template "icon" "comments"}}</span><span>{{template "icon" "points"}}</span></span></span>{{end}}{{if $group.URL}}<a href="{{$group.URL}}">{{.}}{{template "icon" "chevron"}}</a>{{else}}{{.}}{{end}}</h2>{{end}}
     {{if .Unlikely}}<p class="divide">Less Likely to Interest You</p>{{end}}
     {{if eq $.Look.View "thumbnails"}}{{template "tiles" .}}{{else}}{{range .Cards}}{{if eq $.Look.View "episodes"}}{{template "episode" .}}{{else if $ledger}}{{template "ledger" .}}{{else if eq $.Look.View "list"}}{{template "line" .}}{{else}}{{template "card" .}}{{end}}{{end}}{{end}}
   {{else}}
@@ -69,8 +69,11 @@
 
 {{define "choices"}}<div class="choices">{{range .}}<a href="{{.URL}}" {{if .Current}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 
+{{/* An item the page has twice has its ID once. */}}
+{{define "name"}}{{if .Again}}data-id="{{.ID}}"{{else if .ID}}id="{{.ID}}"{{end}}{{end}}
+
 {{define "card"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="card {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+<article {{template "name" .}} class="card {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <div>
     {{template "meta" .}}
     <a class="title" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Headline}}</a>
@@ -82,7 +85,7 @@
 {{end}}
 
 {{define "line"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="line {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+<article {{template "name" .}} class="line {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <span class="number">{{.Number}}.</span>
   {{if and .Known (ne .Kind "stremio")}}{{template "votes" .}}{{else}}<span></span>{{end}}
   <div>
@@ -109,12 +112,12 @@
 </article>
 {{end}}
 
-{{define "tiles"}}<div class="grid{{if .Square}} square{{else if .Covers}} covers{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
+{{define "tiles"}}<div class="grid{{if .Square}} square{{else if .Covers}} covers{{end}}{{if .Row}} strip{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
 
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
    hold them. The menu has all but the votes by name, without a video's Playlists. */}}
 {{define "tile"}}
-<article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
+<article {{template "name" .}} class="tile {{if .Seen}}read{{end}}"{{if and .Seen (not .Read)}} data-played{{end}}>
   <div class="thumb">
     <a class="still" href="{{.Link}}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
       {{template "icon" .Kind}}

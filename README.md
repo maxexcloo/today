@@ -53,8 +53,10 @@ person to host themselves.
 - **Books:** the eBooks and audiobooks you are reading, want to read or added lately in
   [BookOrbit](https://github.com/bookorbit/bookorbit), with their covers, authors and how far you are. A book opens in BookOrbit.
   Your libraries there are under BookOrbit in the sidebar, each with a page of those of these books that are in it.
-- **Stremio:** new episodes of the shows in your [Stremio](https://www.stremio.com) library by day, with what you are
-  watching and the rest of your library in Queue. Each opens in Stremio, and a show in progress at the episode to go on from.
+- **Stremio:** what you are watching, new and upcoming episodes, and the shows and films in your
+  [Stremio](https://www.stremio.com) library. Its page opens with some of each, and each has a page of its own under Stremio
+  in the sidebar, with how many are in it, once there are any. They fold away there, remembered on each device. Each opens
+  in Stremio, and a show in progress at the episode to go on from.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
@@ -301,11 +303,19 @@ An account that signs in with Apple or Facebook has no password, so give its key
 Stremio has no documented API for accounts, so Today uses the one its own apps use, which can change without notice. It only reads:
 what you press here stays here. The AI model isn't sent any of it, and it isn't ranked. Every 30 minutes, Today reads:
 
-- **Continue Watching:** shows and films in progress, in Queue, even those you never added to your library.
-- **Library:** the shows and films you added there and haven't watched, in Queue too. The last watched or added comes first.
-- **New Episodes:** those of your library's shows that came out in the last 30 days, without specials. They come from
-  Stremio's catalogue, Cinemeta, for the 50 shows you watched or changed last that have an ID at IMDb, and each show's are
-  read every three hours.
+- **Continue Watching:** shows and films in progress, even those you never added to your library. The last watched comes first.
+- **New Episodes:** those of your library's shows that came out in the last 30 days, by day, without specials.
+- **Upcoming:** episodes of those shows with a date ahead, and films you haven't watched, soonest first. Until one is out
+  it isn't unread, and isn't in Queue, Search or the briefing. A film you added is in Queue all the same.
+- **Shows** and **Films:** all of your library, the last watched or added first, with what you watched marked. As in Stremio, a
+  show is once you watched any of it and have no episode to go on to.
+
+Queue has what is in progress, and what is in your library and unwatched. An episode you watched in Stremio counts as read
+here. Stremio has no lists of your own beyond the library, so there are none here.
+
+Dates come from Stremio's catalogue, Cinemeta, for the 50 shows and 50 unwatched films you watched or changed last that have
+an ID at IMDb. Each show is read every three hours, and each film once a day until it is out. A film's date is the
+day it opens in cinemas, and one without a date isn't in Upcoming.
 
 A show or film leaves Queue once it is watched there or taken out of the library. An error or an empty answer changes
 nothing. Disconnecting keeps everything already here. Posters and stills come straight to your browser from Stremio's

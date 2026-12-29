@@ -42,7 +42,7 @@
 </header>
 <div class="page">
 <details class="side">
-  {{$current := "Sources"}}{{$source := ""}}{{if .Saved}}{{$current = "Saved"}}{{$source = "save"}}{{else if .Queue}}{{$current = "Queue"}}{{$source = "queue"}}{{end}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (not (eq $section "Queue" "Saved"))}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
+  {{$current := "Sources"}}{{$source := ""}}{{if .Saved}}{{$current = "Saved"}}{{$source = "save"}}{{else if .Queue}}{{$current = "Queue"}}{{$source = "queue"}}{{end}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (ne .Fold "stremio") (not (eq $section "Queue" "Saved"))}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
   <nav aria-label="{{if .Queue}}Queue{{else if .Saved}}Saved{{else}}Sources{{end}}">
     {{if $follows}}
@@ -178,7 +178,7 @@
 {{end}}
 {{end}}
 
-{{define "key"}}{{if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
+{{define "key"}}{{if .Again}}again-{{.ID}}{{else if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
 
 {{define "menu"}}
 {{if .Lists}}
@@ -220,4 +220,4 @@
 
 {{define "meta"}}<div class="meta">{{template "mark" .Kind}} <b>{{template "from" .}}</b> {{if .Points}}{{plural .Points "Point"}}, {{end}}{{if eq .Source "book"}}{{.Reading}}{{else}}{{with .Duration}}<span class="length">{{.}},</span> {{end}}{{template "time" .}}{{end}}</div>{{end}}
 
-{{define "time"}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{end}}
+{{define "time"}}{{if .Upcoming}}<time datetime="{{.At.Format "2006-01-02"}}">{{day .At}}</time>{{else}}<time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Local.Format "2 January, 3:04 pm"}}">{{ago .At}}</time>{{if and .Watched (not .Cover)}}, Watched{{end}}{{end}}{{end}}

@@ -19,7 +19,8 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
-  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''), ` + isUnliked
+  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''), ` + isUnliked + `,
+  IFNULL((SELECT watched FROM stremio_library WHERE stremio_library.item_id = items.id), 0)`
 
 // itsOrigin is what an item's page is named by: its subreddit, or the ID of its channel, show or library. It is
 // "" when that isn't known.
@@ -59,6 +60,7 @@ type Item struct {
 	Resume        string // Where a show goes on from in Stremio, or "".
 	Unliked       bool   // Whether the reader took back a like or dislike, so that only a press likes it again.
 	Karakeep      bool   // Whether its link is in Karakeep or on its way there, which only Saved says.
+	Watched       bool   // Whether an episode, show or film was watched in Stremio.
 }
 
 // Media is what a Reddit post shows large. Its picture, or its video's still, is the item's Picture.
@@ -96,11 +98,13 @@ func (i Item) Video() string {
 	return ""
 }
 
-// Seen is whether the item counts as read: it is, or it is an episode that was played.
-func (i Item) Seen() bool { return i.Read || i.Source == "podcast" && i.Watch == "watched" }
+// Seen is whether the item counts as read: it is, or it is an episode that was played, or was watched in Stremio.
+func (i Item) Seen() bool {
+	return i.Read || i.Watched || i.Source == "podcast" && i.Watch == "watched"
+}
 
 // isSeen is the same.
-const isSeen = `(read = 1 OR ` + isPodcast + ` AND watch = 'watched')`
+const isSeen = `(read = 1 OR ` + isPodcast + ` AND watch = 'watched' OR id IN (SELECT item_id FROM stremio_library WHERE watched = 1))`
 
 // Shelf is the service whose lists can hold the item.
 func (i Item) Shelf() string {
@@ -245,7 +249,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
-			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Unliked); err != nil {
+			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Unliked, &i.Watched); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

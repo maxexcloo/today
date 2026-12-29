@@ -13,49 +13,172 @@ import (
 
 	"github.com/maxexcloo/today/internal/apptest"
 	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
 )
 
-func TestTVPage(t *testing.T) {
-	l, _ := apptest.WithStremio(t)
+// withGroups has something in each of Stremio's groups: WithStremio's, a watched film and what isn't out yet.
+func withGroups(t *testing.T) (*apptest.Test, *apptest.Stremio) {
+	l, c := apptest.WithStremio(t)
+	now := time.Now()
+	c.Library = append(c.Library,
+		apptest.StremioTitle("movie", "tt301", "An Old Film", 20, integration.Object{"timesWatched": 1}),
+		apptest.StremioTitle("movie", "tt302", "A Coming Film", 12),
+		apptest.StremioTitle("series", "tt400", "Midway", 2, integration.Object{"timeOffset": 5, "duration": 10, "video_id": "tt400:1:2"}))
+	c.Films["tt302"] = now.AddDate(2, 0, 0).UTC().Format("2006-01-02T00:00:00.000Z")
+	c.Videos["tt200"] = []string{apptest.StremioVideo("tt200", 2, "Later", now.AddDate(0, 0, 9)), apptest.StremioVideo("tt200", 1, "Soon", now.Add(time.Second*3600*30))}
+	c.Videos["tt400"] = []string{apptest.StremioVideo("tt400", 1, "Last Week", now.AddDate(0, 0, -7))}
 	l.Shows(false)
+	return l, c
+}
+
+func TestTVPage(t *testing.T) {
+	l, _ := withGroups(t)
 	page := l.Page("/tv")
-	// What is only in the library came out on no day, even if it was added today.
-	if got := pageTitles(page); !slices.Equal(got, []string{"S01E02 · Second", "S01E01 · Pilot"}) {
-		t.Errorf("got %q", got)
+	checkMarkup(t, "/tv", page)
+	// It opens with some of each, under a heading that leads to all of it.
+	_, rows, _ := strings.Cut(page, "<main")
+	for n, group := range []struct {
+		path, label string
+		titles      []string
+	}{
+		{"/tv/continue-watching", "Continue Watching", []string{"A Film", "Midway"}},
+		{"/tv/new-episodes", "New Episodes", []string{"S01E02 · Second", "S01E01 · Pilot", "S01E01 · Last Week"}},
+		{"/tv/upcoming", "Upcoming", []string{"S01E01 · Soon", "S01E02 · Later", "A Coming Film"}},
+		{"/tv/shows", "Shows", []string{"A Show", "Midway", "A Series"}},
+		{"/tv/films", "Films", []string{"A Film", "A Coming Film", "An Old Film"}},
+	} {
+		parts := strings.Split(rows, "<h2>")
+		if row := parts[n+1]; !strings.HasPrefix(row, `<a href="`+group.path+`">`+group.label+`<`) || !slices.Equal(pageTitles(row), group.titles) {
+			t.Errorf("%s: got %q in %s", group.label, pageTitles(row), row)
+		}
+		own := l.Page(group.path)
+		checkMarkup(t, group.path, own)
+		if got := pageTitles(own); !slices.Equal(got, group.titles) || !strings.Contains(own, "<title>"+group.label+" · Today</title>") {
+			t.Errorf("%s: got %q", group.path, got)
+		}
+		for path, current := range map[string]string{"/tv": "", group.path: `aria-current="page"`, "/youtube": ""} {
+			want := fmt.Sprintf(`<a href="%s"  %s>%s <small>%d</small>`, group.path, current, group.label, len(group.titles))
+			if side := apptest.Sidebar.FindString(l.Page(path)); !strings.Contains(side, want) {
+				t.Errorf("%s: no %s in %s", path, want, side)
+			}
+		}
 	}
 	for _, want := range []string{
-		"<title>Stremio · Today</title>", `<body class="thumbnails`, "<h2>" + time.Now().Format("Monday, 2 January") + "</h2>", `<use href="#icon-stremio" />`,
+		"<title>Stremio · Today</title>", `<body class="thumbnails`, `<use href="#icon-stremio" />`, `data-fold="stremio" open`,
 		`href="https://web.stremio.com/#/detail/series/tt100/tt100:1:2"`, `href="/search?in=stremio&amp;q=A&#43;Show"`, `aria-label="Hide Read"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q in %s", want, page)
 		}
 	}
-	for _, not := range []string{"Connect Stremio", "For You", "hidden-", `class="more"`, `title="Queue"><svg aria-hidden="true"><use href="#icon-queue" /></svg><span>`} {
+	for _, not := range []string{"Connect Stremio", "For You", "hidden-", `class="more"`, "Sort Subscriptions", `title="Queue"><svg aria-hidden="true"><use href="#icon-queue" /></svg><span>`} {
 		if strings.Contains(page, not) {
 			t.Errorf("%q in %s", not, page)
 		}
 	}
+	// Its own count is of what is unread from the last two days, as each source's is.
 	if !strings.Contains(apptest.Sidebar.FindString(page), "Stremio</span> <small>2</small>") {
 		t.Errorf("got %s", apptest.Sidebar.FindString(page))
 	}
-	l.Do(`UPDATE items SET read = 1 WHERE external_id = 'episode:tt100:1:2'`)
-	if got := pageTitles(l.Page("/tv?unread=1")); !slices.Equal(got, []string{"S01E01 · Pilot"}) {
-		t.Errorf("got %q", got)
+	if code := l.Code("/tv/lists"); code != http.StatusNotFound {
+		t.Errorf("got %d", code)
+	}
+	if page := l.Page("/tv/new-episodes"); !strings.Contains(page, "<h2>"+time.Now().Format("Monday, 2 January")+"</h2>") || !strings.Contains(page, "<h2>"+time.Now().AddDate(0, 0, -7).Format("Monday, 2 January")+"</h2>") {
+		t.Errorf("got %s", page)
+	}
+	film := time.Now().AddDate(2, 0, 0).UTC()
+	if page := l.Page("/tv/upcoming"); !strings.Contains(page, "<h2>"+film.Format("Monday, 2 January 2006")+"</h2>") || !strings.Contains(page, ">"+film.Format("2 January 2006")+"</time>") || strings.Contains(page, `action="/item/`) {
+		t.Errorf("got %s", page)
 	}
 
-	// More skips the days without anything.
-	l.Do(`UPDATE items SET at = ? WHERE external_id = 'episode:tt100:1:1'`, time.Now().AddDate(0, 0, -9).Unix())
-	older := "/tv?day=" + time.Now().AddDate(0, 0, -9).Format(time.DateOnly)
-	if page := l.Page("/tv"); !strings.Contains(page, `class="more" href="`+older+`"`) {
-		t.Errorf("no %s in %s", older, page)
+	l.Do(`UPDATE items SET read = 1 WHERE external_id IN ('episode:tt100:1:2', 'series:tt400')`)
+	for path, want := range map[string][]string{
+		"/tv/continue-watching?unread=1": {"A Film", "Midway"}, "/tv/films?unread=1": {"A Film", "A Coming Film"},
+		"/tv/new-episodes?unread=1": {"S01E01 · Pilot", "S01E01 · Last Week"}, "/tv/shows?unread=1": {"A Series"},
+	} {
+		if got := pageTitles(l.Page(path)); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
 	}
-	if got := pageTitles(l.Page(older)); !slices.Equal(got, []string{"S01E01 · Pilot"}) {
-		t.Errorf("got %q", got)
+}
+
+func TestOnlyGroupsWithSomethingAreListed(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	c.Library = c.Library[1:2]
+	l.Shows(false)
+	if page := l.Page("/tv"); !strings.Contains(page, `href="/tv/shows"`) || strings.Contains(page, `href="/tv/films"`) || strings.Contains(page, `href="/tv/upcoming"`) || strings.Contains(page, `href="/tv/new-episodes"`) {
+		t.Errorf("got %s", page)
+	}
+	// The one shown is there without any, and says why.
+	for path, want := range map[string]string{
+		"/tv/continue-watching": "Nothing in Progress", "/tv/films": "No Films Yet", "/tv/new-episodes": "No New Episodes", "/tv/upcoming": "Nothing Upcoming",
+	} {
+		if page := l.Page(path); !strings.Contains(page, "<h2>"+want+"</h2>") || !strings.Contains(apptest.Sidebar.FindString(page), `href="`+path+`"`) {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+	l.Do(`UPDATE items SET read = 1`)
+	if page := l.Page("/tv?unread=1"); !strings.Contains(page, "All Caught Up") {
+		t.Errorf("got %s", page)
 	}
 	l.Do(`DELETE FROM items WHERE source = 'stremio'`)
-	if page := l.Page("/tv"); !strings.Contains(page, "No New Episodes") {
+	if page := l.Page("/tv"); !strings.Contains(page, "Nothing from Stremio Yet") {
 		t.Errorf("got %s", page)
+	}
+}
+
+// What is in two groups is on the page twice, but has its ID once. Rows are short, and lists shorter.
+func TestTVRows(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	for n := range 20 {
+		c.Library = append(c.Library, apptest.StremioTitle("series", fmt.Sprintf("tmdb:%d", n), "Another", n, integration.Object{"timeOffset": 1, "video_id": "x"}))
+	}
+	l.Shows(false)
+	for view, want := range map[string]int{"cards": 5, "list": 5, "thumbnails": 12} {
+		request := httptest.NewRequest(http.MethodGet, "/tv", nil)
+		request.AddCookie(&http.Cookie{Name: "view-stremio", Value: view})
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, request)
+		page := response.Body.String()
+		checkMarkup(t, "/tv as "+view, page)
+		_, row, _ := strings.Cut(page, `<h2><a href="/tv/shows">`)
+		row, _, _ = strings.Cut(row, "<h2>")
+		if got := strings.Count(row, "<article"); got != want || !strings.Contains(row, "<article data-id=") || strings.Contains(page, " strip") != (view == "thumbnails") {
+			t.Errorf("%s: got %d in %s", view, got, row)
+		}
+	}
+	if got := len(pageTitles(l.Page("/tv/shows"))); got != 22 {
+		t.Errorf("got %d", got)
+	}
+}
+
+// Nothing but its own group and Stremio's page has what isn't out yet.
+func TestUpcomingIsNowhereElse(t *testing.T) {
+	l, _ := withGroups(t)
+	soon := time.Now().Add(30 * time.Hour)
+	for _, path := range []string{
+		"/tv/new-episodes", "/queue", "/queue/stremio", "/search?q=soon", "/search?q=s01e01&in=stremio", "/api/briefing", "/api/queue", "/api/search?q=soon", "/?day=" + soon.Format(time.DateOnly),
+	} {
+		if page := l.Page(path); strings.Contains(page, "S01E01 · Soon") {
+			t.Errorf("%s has it", path)
+		}
+	}
+	far := time.Now().AddDate(1, 0, 0)
+	tallies, err := l.Store.Tallies(t.Context(), time.Now().AddDate(0, 0, -2), far, "")
+	for _, tally := range tallies {
+		if tally.Source == "stremio" && tally.Unread != 2 {
+			t.Errorf("%d are unread", tally.Unread)
+		}
+	}
+	unread, failed := l.Store.Unread(t.Context(), []string{"stremio"}, time.Now().AddDate(0, 0, -2), far)
+	if err != nil || failed != nil || len(unread) != 2 {
+		t.Errorf("got %+v, %v, %v", unread, err, failed)
+	}
+	if day, _, err := l.Store.Before(t.Context(), "stremio", "", false, far); err != nil || day.After(time.Now()) {
+		t.Errorf("got %v, %v", day, err)
+	}
+	if unscored, err := l.Store.Unscored(t.Context(), time.Now().AddDate(0, 0, -2)); err != nil || slices.ContainsFunc(unscored, func(i store.Item) bool { return i.Source == "stremio" }) {
+		t.Errorf("got %+v, %v", unscored, err)
 	}
 }
 
@@ -83,7 +206,7 @@ func TestTVNotConnected(t *testing.T) {
 		t.Errorf("got %s", cards["Stremio"])
 	}
 	l.Do(`DELETE FROM items WHERE source = 'stremio'`)
-	for path, want := range map[string]string{"/tv": "Connect Stremio to add new episodes", "/queue/stremio": "Connect Stremio to see what you are watching"} {
+	for path, want := range map[string]string{"/tv": "Connect Stremio to see what you are watching, new episodes", "/queue/stremio": "Connect Stremio to see what you are watching"} {
 		if page := l.Page(path); !strings.Contains(page, want) {
 			t.Errorf("%s: got %s", path, page)
 		}

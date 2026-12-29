@@ -20,7 +20,7 @@ type view struct {
 	Ranked bool        // Whether a model scores stories, so that For You can be offered.
 	Sort   string      // "" for the page's default, new, top, balanced on Reddit, or old or title for what is saved
 	Source string      // A source, saved, queue, own for the Today playlist behind Queue, inprogress or unplayed for Pocket Casts' episodes there, or list
-	Sub    string      // The only subreddit, or ID of the only channel, show or library, shown, or "" for all.
+	Sub    string      // The only subreddit, or ID of the only channel, show or library, or group of Stremio's, shown, or "" for all.
 	Top    string      // "" for all, 10, 20, half, or homepage on Hacker News
 	Unread bool
 }
@@ -136,6 +136,8 @@ func (v view) address() string {
 		path = "/books/" + url.PathEscape(v.Sub)
 	case v.Sub != "" && v.Source == "podcast":
 		path = "/podcasts/" + url.PathEscape(v.Sub)
+	case v.Sub != "" && v.Source == "stremio":
+		path = "/tv/" + v.Sub
 	case v.Sub != "" && v.Source == "youtube":
 		path = "/channel/" + url.PathEscape(v.Sub)
 	case v.Sub != "" && v.Sort == "new":
@@ -175,7 +177,7 @@ func (v view) With(name, value string) string {
 	case "source":
 		v.Kept, v.List, v.Queued, v.Source, v.Sub = "", nil, "", value, ""
 		return v.address()
-	case "book", "podcast", "reddit", "youtube": // One of its subreddits, channels, shows or libraries.
+	case "book", "podcast", "reddit", "stremio", "youtube": // One of its subreddits, channels, shows, libraries or groups.
 		v.Kept, v.List, v.Queued, v.Source, v.Sub = "", nil, "", name, value
 		return v.address()
 	}
@@ -418,6 +420,8 @@ func cards(items []store.Item, first int) []card {
 // group is a run of a day's cards, a longer period's, Saved's, Queue's or a list's, under a heading when it is the first there.
 type group struct {
 	Heading, day string
+	URL          string // Where the heading leads, or "".
+	Row          bool   // Whether its thumbnails are in one row, with more to the side.
 	Unlikely     bool
 	Cards        []card
 }

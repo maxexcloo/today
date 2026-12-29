@@ -17,6 +17,7 @@ type story struct{ store.Item }
 // card is an item in a list, numbered within its day.
 type card struct {
 	story
+	Again  bool     // Whether the page has the item already, in another group.
 	Files  bool     // Whether its menu is Add to List, for Karakeep's lists.
 	Lists  []choice // Those its menu shows: a video's playlists, those that hold an episode or, on Saved, Karakeep's.
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
@@ -64,8 +65,8 @@ func (c card) Extras(karakeep bool) bool {
 func (c card) Leaves() bool { return c.Picks && c.Watch == "later" }
 
 // Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
-// one once a button is pressed. Others are all of Hacker News's.
-func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" }
+// one once a button is pressed. Others are all of Hacker News's, or upcoming in Stremio.
+func (c card) Known() bool { return c.ID != 0 || c.Source != "hn" && !c.Upcoming() }
 
 // Link is where the card's title goes. Forms still name it by its own address.
 func (c card) Link() string {
@@ -149,9 +150,9 @@ func (i story) Stamp() string {
 	return fmt.Sprintf("%d:%02d", minutes, seconds)
 }
 
-// Cover is whether its artwork is tall: a book's cover, or a show's or film's poster.
+// Cover is whether its artwork is tall: a book's cover, or a show's or film's poster, which an upcoming episode has too.
 func (i story) Cover() bool {
-	return i.Source == "book" || i.Source == "stremio" && !strings.HasPrefix(i.ExternalID, store.StremioEpisode+":")
+	return i.Source == "book" || i.Upcoming() || i.Source == "stremio" && !strings.HasPrefix(i.ExternalID, store.StremioEpisode+":")
 }
 
 // Large is whether the item's picture or video is shown large.

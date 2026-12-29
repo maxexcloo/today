@@ -569,6 +569,19 @@ h2 {
   font-weight: 600;
 }
 
+/* One that leads to the whole of what is under it. */
+h2 > a {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+h2 > a svg {
+  color: var(--muted);
+  height: 16px;
+  width: 16px;
+}
+
 /* With no filters above it, the first heading lines up with the sidebar. */
 main > .unseen + h2 {
   margin-top: 0;
@@ -1238,6 +1251,21 @@ main > .unseen + h2 {
 
 .thumb {
   position: relative;
+}
+
+/* One row, with the rest to the side. */
+.grid.strip {
+  grid-auto-columns: calc(200px * var(--zoom));
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+}
+
+.grid.strip.covers {
+  grid-auto-columns: calc(130px * var(--zoom));
 }
 
 /* The shape keeps the picture's space, and the source's icon shows if there is none or it can't load. */
@@ -2763,6 +2791,10 @@ pre {
     grid-template-columns: repeat(auto-fill, minmax(calc(105px * var(--zoom)), 1fr));
   }
 
+  .grid.strip.covers {
+    grid-auto-columns: calc(105px * var(--zoom));
+  }
+
   /* All three fit below the smallest cover. */
   .covers .about .votes button,
   .covers .about > .dots {
@@ -3534,6 +3566,11 @@ body:has(.player:not([hidden])) {
 .tile {
   scroll-margin-bottom: 8px;
   touch-action: pan-y pinch-zoom;
+}
+
+/* But a row that scrolls sideways has no swipes. */
+.strip > .tile {
+  touch-action: auto;
 }
 
 [data-swipe] {

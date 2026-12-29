@@ -46,7 +46,7 @@ type Service struct {
 	open   *http.Client // For Cinemeta, which isn't.
 	store  *store.Store
 
-	episodesRead map[string]time.Time // When each show's were, by its ID.
+	answers map[string]answer // What Cinemeta last said of each show and film, by its ID.
 
 	mu      sync.Mutex // Guards the sign-in, here and as it is stored.
 	pairing integration.Pairing

@@ -33,6 +33,7 @@ type Stremio struct {
 	Refused []string            // What was wrong with requests.
 	Library []string            // As JSON, as is the next.
 	Videos  map[string][]string // By the show's ID.
+	Films   map[string]string   // When each comes out, by its ID, or "" when that isn't known.
 }
 
 // Say has a path give this answer, or its own again.
@@ -71,8 +72,16 @@ func (c *Stremio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		AuthKey, Collection, Email, Password, Type string
 	}
 	json.Unmarshal(content, &body)
+	film, isFilm := strings.CutPrefix(path, "/meta/movie/")
 	show, isShow := strings.CutPrefix(path, "/meta/series/")
 	switch {
+	case isFilm && r.Method == http.MethodGet:
+		// Cinemeta answers for any, with only its ID when it has none.
+		found := integration.Object{"id": strings.TrimSuffix(film, ".json"), "type": "movie"}
+		if released := c.Films[strings.TrimSuffix(film, ".json")]; released != "" {
+			found["released"] = released
+		}
+		json.NewEncoder(w).Encode(integration.Object{"meta": found})
 	case isShow && r.Method == http.MethodGet:
 		videos, ok := c.Videos[strings.TrimSuffix(show, ".json")]
 		if !ok {
@@ -105,7 +114,7 @@ func (c *Stremio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // fields, or of its state's.
 func StremioTitle(kind, id, name string, days int, more ...integration.Object) string {
 	changed := time.Now().AddDate(0, 0, -days).UTC().Format("2006-01-02T15:04:05.000Z")
-	state := integration.Object{"lastWatched": nil, "timeOffset": 0, "duration": 0, "timesWatched": 0, "flaggedWatched": 0, "video_id": nil}
+	state := integration.Object{"lastWatched": nil, "timeOffset": 0, "duration": 0, "timesWatched": 0, "flaggedWatched": 0, "video_id": nil, "watched": nil}
 	title := integration.Object{"_id": id, "name": name, "type": kind, "poster": "https://images.metahub.space/poster/small/" + id + "/img", "removed": false, "temp": false, "_mtime": changed}
 	for _, each := range more {
 		for field, value := range each {
@@ -135,7 +144,7 @@ func StremioVideo(show string, number int, name string, released time.Time) stri
 func WithStremio(t *testing.T) (*Test, *Stremio) {
 	now := time.Now()
 	c := &Stremio{
-		Answers: map[string]string{}, Codes: map[string]int{},
+		Answers: map[string]string{}, Codes: map[string]int{}, Films: map[string]string{},
 		Library: []string{
 			StremioTitle("series", "tt100", "A Show", 1, integration.Object{"timesWatched": 3}),
 			StremioTitle("series", "tt200", "A Series", 3),

@@ -122,7 +122,9 @@ document.addEventListener(
 );
 
 function opened(event) {
-  const link = event.button < 2 && event.target.closest(":is(article[id], .briefing li) a[target]");
+  const link =
+    event.button < 2 &&
+    event.target.closest(":is(article:is([id], [data-id]), .briefing li) a[target]");
   if (!link) return;
   const story = link.closest("article, li");
   markRead(story);
@@ -132,16 +134,16 @@ function opened(event) {
     if (each.querySelector(".votes[data-unrated]")) showToo(each, liked);
 }
 
-// A story in the briefing can have a card here too, and either can be on a page that is kept.
+// A story in the briefing can have a card here too, or two on Stremio's page, and any can be on a page that is kept.
 function entries({ dataset, id }) {
   const name = id || dataset.id;
   return [document, ...[...kept.values()].map((page) => page.main)].flatMap((page) => [
-    ...page.querySelectorAll(`article[id="${name}"], .briefing [data-id="${name}"]`),
+    ...page.querySelectorAll(`article[id="${name}"], [data-id="${name}"]`),
   ]);
 }
 
 // A list's entry that isn't stored yet has no ID to find others by.
-const copies = (story) => (story.id ? entries(story) : [story]);
+const copies = (story) => (story.id || story.dataset.id ? entries(story) : [story]);
 
 function markRead(story) {
   const id = story.id || story.dataset.id;
