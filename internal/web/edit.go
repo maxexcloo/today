@@ -27,19 +27,23 @@ var errAsItWas = errors.New("nothing to change")
 type deed struct {
 	did  string                                        // What it did, after how many.
 	from string                                        // What it takes them out of, which is asked about first, or "".
+	note string                                        // What else that does.
 	do   func(ctx context.Context, i store.Item) error // As pressing the item's own button does.
 }
 
-// removals are what else taking items out of these does.
+// removals are what else taking items out of these, or out of a service's list, does.
 var removals = map[string]string{
-	"Queue": "Episodes leave Up Next in Pocket Casts too.",
-	"Saved": "Links are deleted from Karakeep, and episodes lose their star in Pocket Casts.",
+	"Queue":    "Episodes leave Up Next in Pocket Casts too.",
+	"Saved":    "Links are deleted from Karakeep, and episodes lose their star in Pocket Casts.",
+	"karakeep": "Links stay in Saved and Karakeep.",
+	"youtube":  "Videos leave the playlist on YouTube too.",
 }
 
 // bulk is what the bar for several items has beyond the buttons on every page.
 type bulk struct {
 	Files, Moves, Picks []store.List // Those in Karakeep to add to, those to move to, and playlists to add to.
 	From                int64        // The list shown, to move from.
+	Out                 *store.List  // The same to take items out of, or nil when it can't be edited.
 }
 
 // Removal is what else taking items out of a place does.
@@ -59,6 +63,9 @@ func (v view) bulk(groups []group, lists []store.List, shown int64) *bulk {
 		return nil
 	}
 	b := bulk{From: shown}
+	if v.List != nil && v.List.Editable {
+		b.Out = v.List
+	}
 	service := v.service()
 	for _, l := range lists {
 		if !l.Editable {
@@ -110,6 +117,23 @@ func (s *server) deed(r *http.Request) (deed, error) {
 			return err
 		}}, err
 	}
+	if out := r.FormValue("remove"); out != "" {
+		l, err := s.list(r.Context(), out)
+		if err == nil && !l.Editable {
+			err = sql.ErrNoRows
+		}
+		return deed{did: "Removed From " + l.Name(), from: l.Name(), note: removals[l.Service], do: func(ctx context.Context, i store.Item) error {
+			// One that only a list nested in it holds stays there.
+			placed, err := s.store.Placed(ctx, []string{i.URL})
+			if err != nil {
+				return err
+			}
+			if !placed[store.Filing{List: l.ID, URL: i.URL}] {
+				return errAsItWas
+			}
+			return s.fileIn(ctx, l, i, false)
+		}}, err
+	}
 	deeds := map[string]deed{
 		// Unlike pressing Like on one, this saves none of them.
 		"like": {did: "Liked", do: func(ctx context.Context, i store.Item) error {
@@ -120,13 +144,13 @@ func (s *server) deed(r *http.Request) (deed, error) {
 		}},
 		"read":   {did: "Marked as Read", do: func(ctx context.Context, i store.Item) error { return s.store.Skip(ctx, i.ID) }},
 		"unread": {did: "Marked as Unread", do: func(ctx context.Context, i store.Item) error { return s.store.Unskip(ctx, i.ID) }},
-		"unqueue": {did: "Removed From Queue", from: "Queue", do: func(ctx context.Context, i store.Item) error {
+		"unqueue": {did: "Removed From Queue", from: "Queue", note: removals["Queue"], do: func(ctx context.Context, i store.Item) error {
 			if i.Watch != "later" {
 				return errAsItWas
 			}
 			return s.store.Watch(ctx, i.ID, "")
 		}},
-		"unsave": {did: "Removed From Saved", from: "Saved", do: func(ctx context.Context, i store.Item) error {
+		"unsave": {did: "Removed From Saved", from: "Saved", note: removals["Saved"], do: func(ctx context.Context, i store.Item) error {
 			saved := i.Bookmarked != 0
 			if i.Source != "podcast" {
 				kept, err := s.store.Kept(ctx, i.URL)
@@ -155,7 +179,7 @@ type unchanged struct{ Name, Title, Why string }
 // them from their queues, as for a single press. The page's script gets how each went, and without it there is a page
 // that says so, or that asks first before removing several.
 func (s *server) edit(w http.ResponseWriter, r *http.Request) {
-	if r.PostFormValue("do") == "" && !r.PostForm.Has("add") && !r.PostForm.Has("to") {
+	if r.PostFormValue("do") == "" && !r.PostForm.Has("add") && !r.PostForm.Has("remove") && !r.PostForm.Has("to") {
 		http.Redirect(w, r, cameFrom(r).String(), http.StatusSeeOther) // Enter was pressed on a box.
 		return
 	}
@@ -184,7 +208,7 @@ func (s *server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.from != "" && len(chosen) > 1 && !isScript && r.FormValue("sure") == "" {
-		s.showEdit(w, r, http.StatusOK, map[string]any{"Again": chosen, "Button": "Remove", "Note": removals[d.from], "Said": "Remove " + plural(len(chosen), "Item") + " From " + d.from + "?"})
+		s.showEdit(w, r, http.StatusOK, map[string]any{"Again": chosen, "Button": "Remove", "Note": d.note, "Said": "Remove " + plural(len(chosen), "Item") + " From " + d.from + "?"})
 		return
 	}
 
@@ -259,7 +283,7 @@ func (s *server) showEdit(w http.ResponseWriter, r *http.Request, code int, show
 		back = cameFrom(r)
 	}
 	form := url.Values{}
-	for _, name := range []string{"add", "do", "from", "to"} {
+	for _, name := range []string{"add", "do", "from", "remove", "to"} {
 		if value := r.FormValue(name); value != "" {
 			form.Set(name, value)
 		}

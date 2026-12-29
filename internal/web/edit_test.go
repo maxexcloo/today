@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -288,4 +289,130 @@ func TestEveryCardCanBeSelected(t *testing.T) {
 	if page := l.Page("/reddit"); strings.Contains(page, `id="selecting"`) {
 		t.Error("an empty page has Select")
 	}
+}
+
+func TestTakingSeveralOutOfAList(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Karakeep.Bookmarks["away"] = "https://example.com/away"
+	l.Karakeep.Bookmarks["deep"] = "https://example.com/deep"
+	l.Karakeep.Lists["mine"] = []string{"one", "entry", "away"}
+	l.Karakeep.Lists["nested"] = []string{"deep", "one"}
+	l.SyncAll(false)
+	list := l.ListOf("karakeep", "mine")
+	mine, deep := apptest.Itoa(list.ID), "feed https://example.com/deep"
+
+	// The page says which it holds itself.
+	for _, view := range []string{"cards", "list", "thumbnails"} {
+		page := inView(l, list.Address(), view)
+		checkMarkup(t, view, page)
+		if !strings.Contains(page, `name="remove" value="`+mine+`" data-from="mine"`) || !strings.Contains(page, "Remove From This List") {
+			t.Errorf("%s has no way out of the list", view)
+		}
+		for _, box := range regexp.MustCompile(`<input[^>]*class="pick"[^>]*>`).FindAllString(page, -1) {
+			if held := !strings.Contains(box, deep); strings.Contains(box, "data-here") != held {
+				t.Errorf("%s: got %s", view, box)
+			}
+		}
+	}
+
+	// One only in the list nested in it, one in neither and one that isn't here stay as they were.
+	form := url.Values{"remove": {mine}, "item": {"1", "3", "feed https://example.com/away", deep, "2", "99"}}
+	e := edits(t, l, form, http.StatusOK)
+	said(t, e, "3 Removed From mine, 3 Didn't Change")
+	if !slices.Equal(e.Done, form["item"][:3]) {
+		t.Errorf("got %+v", e)
+	}
+	l.SyncAll(false)
+	l.SyncAll(false)
+	if len(l.Karakeep.Lists["mine"]) != 0 || !slices.Equal(l.Karakeep.Lists["nested"], []string{"deep", "one"}) {
+		t.Errorf("Karakeep has %v", l.Karakeep.Lists)
+	}
+	saved := l.Page("/saved")
+	for id, title := range map[string]string{"one": "A story", "entry": "Entry", "away": "away", "deep": "deep"} {
+		l.Holds(id, true)
+		if !strings.Contains(saved, ">"+title+"</a>") {
+			t.Errorf("Saved lost %s", title)
+		}
+	}
+	said(t, edits(t, l, url.Values{"remove": {mine}, "item": {"1", "3"}}, http.StatusOK), "2 Didn't Change")
+}
+
+func TestTakingSeveralOutOfAPlaylist(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.YouTube.Entries = map[string]string{"a": "video", "b": "other", "c": "third"}
+	l.Sync(false)
+	list := l.ListOf("youtube", "mine")
+	mine := apptest.Itoa(list.ID)
+	if page := l.Page(list.Address()); !strings.Contains(page, "Remove From This Playlist") || strings.Count(page, "data-here") != 3 {
+		t.Errorf("got %s", page)
+	}
+	if page := l.Page("/youtube"); strings.Contains(page, `name="remove" value="`+mine+`" data-from`) || strings.Contains(page, "data-here") {
+		t.Error("a page that isn't a list's can take items out of one")
+	}
+	said(t, edits(t, l, url.Values{"remove": {mine}, "item": {"2", "youtube " + store.VideoURL("other"), "1"}}, http.StatusOK), "2 Removed From mine, 1 Didn't Change")
+	l.Sync(false)
+	if len(l.YouTube.Entries) != 1 || l.YouTube.Entries["c"] != "third" {
+		t.Errorf("YouTube has %v", l.YouTube.Entries)
+	}
+}
+
+func TestTakingSeveralOutOfAListThatCannotBeEdited(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Karakeep.Lists["shared"] = []string{"one", "entry"}
+	l.SyncAll(false)
+	shared := l.ListOf("karakeep", "shared")
+	if page := l.Page(shared.Address()); !strings.Contains(page, `id="selecting"`) || strings.Contains(page, "Remove From This List") {
+		t.Errorf("got %s", page)
+	}
+	for _, id := range []string{apptest.Itoa(shared.ID), apptest.Itoa(l.ListOf("karakeep", "smart").ID), "0", "999", "none"} {
+		edits(t, l, url.Values{"remove": {id}, "item": {"1", "3"}}, http.StatusNotFound)
+	}
+	if n := l.Count(`SELECT COUNT(*) FROM changes`); n != 0 {
+		t.Errorf("%d are to be sent", n)
+	}
+}
+
+func TestOneThatStaysInAListHoldsUpNoOther(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Karakeep.Lists["mine"] = []string{"one", "entry"}
+	l.SyncAll(false)
+	l.Do(`CREATE TRIGGER refused BEFORE INSERT ON changes WHEN NEW.url = 'https://example.com/story' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	e := edits(t, l, url.Values{"remove": {apptest.Itoa(l.ListOf("karakeep", "mine").ID)}, "item": {"1", "3"}}, http.StatusOK)
+	said(t, e, "1 Removed From mine, 1 Didn't Change")
+	if !slices.Equal(e.Done, []string{"3"}) {
+		t.Errorf("got %+v", e)
+	}
+	l.SyncAll(false)
+	if !slices.Equal(l.Karakeep.Lists["mine"], []string{"one"}) {
+		t.Errorf("Karakeep has %v", l.Karakeep.Lists)
+	}
+	l.Holds("one", true)
+	l.Holds("entry", true)
+}
+
+func TestTakingSeveralOutOfAListWithoutScripts(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Karakeep.Lists["mine"] = []string{"one", "entry"}
+	l.SyncAll(false)
+	mine := apptest.Itoa(l.ListOf("karakeep", "mine").ID)
+	form := url.Values{"remove": {mine}, "item": {"1", "3"}}
+	page := answers(t, l, form, http.StatusOK)
+	for _, want := range []string{"<h2>Remove 2 Items From mine?</h2>", "Links stay in Saved and Karakeep.", `name="item" value="1"`, `name="item" value="3"`, `name="remove" value="` + mine + `"`, `name="sure" value="1"`, ">Cancel</a>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	if n := l.Count(`SELECT COUNT(*) FROM changes`); n != 0 {
+		t.Errorf("%d left before it was sure", n)
+	}
+	form.Set("sure", "1")
+	if page := answers(t, l, form, http.StatusOK); !strings.Contains(page, "<h2>2 Removed From mine</h2>") {
+		t.Errorf("got %s", page)
+	}
+	l.SyncAll(false)
+	if len(l.Karakeep.Lists["mine"]) != 0 {
+		t.Errorf("Karakeep has %v", l.Karakeep.Lists)
+	}
+	l.Holds("one", true)
+	l.Holds("entry", true)
 }

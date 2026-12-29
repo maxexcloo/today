@@ -70,7 +70,8 @@ person to host themselves.
   save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Select:** on every page of stories, chooses several to change at once. Press each card, or Shift and click for a run, or
   Select All for those shown, up to 200. The bar below offers only what all of them can do: Mark as Read, which can be
-  undone, Like, Add to List or Playlist, Move on a list's page, and Remove From Queue or Saved, which ask first. Each follows the same
+  undone, Like, Add to List or Playlist, Move and Remove From This List or Playlist on a list's page, and Remove From Queue or Saved. Removing several
+  asks first, and what leaves a list stays in Saved and Karakeep. Each follows the same
   rules as its own button on one story, but Like here saves nothing. Any that didn't change stay selected, with how many. Done or Esc leaves it.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
   artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are

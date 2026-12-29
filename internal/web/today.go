@@ -521,6 +521,7 @@ func (s *server) file(ctx context.Context, groups []group, shown int64, saved bo
 			if in[store.Filing{List: store.QueueOwn, URL: c.URL}] && c.Watch == "later" {
 				c.Watch = "" // It is on its way to a playlist.
 			}
+			c.Here = shown > store.QueueOwn && in[store.Filing{List: shown, URL: c.URL}]
 			var holders []int64
 			choices := listsFor(lists, in, c.Item)
 			c.Files = saved && c.Shelf() == "karakeep"

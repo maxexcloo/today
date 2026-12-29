@@ -10,6 +10,7 @@ const needs = {
   "edit-moves": "form.move",
   "edit-picks": ".playlists",
   like: ".votes",
+  remove: ".pick[data-here]",
   unqueue: '[data-on="later"][aria-pressed="true"]',
   unsave: '[action$="/save"] [aria-pressed="true"]:not(:disabled)',
 };
@@ -45,7 +46,7 @@ function offer() {
       ? `${length} Selected`
       : "Select Items";
   for (const button of bar.querySelectorAll(".deeds button")) {
-    const need = needs[button.value || button.getAttribute("popovertarget")];
+    const need = needs[button.name] ?? needs[button.value || button.getAttribute("popovertarget")];
     const isOffered = need
       ? stories.every((story) => story.querySelector(need))
       : !stories.every(isRead);
