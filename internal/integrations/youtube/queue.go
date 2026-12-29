@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -15,33 +14,22 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-// SyncQueue adds queued videos to the playlist and removes ones no longer queued.
+// SyncQueue adds queued videos to the Today playlist and removes ones no longer queued, where an earlier version
+// made one. Without it they stay only here.
 func (y *Service) SyncQueue(ctx context.Context) error {
+	playlist, err := y.store.Setting(ctx, "youtube-playlist")
+	if err != nil || playlist == "" {
+		return err
+	}
 	items, err := y.store.ToQueue(ctx)
 	if err != nil || len(items) == 0 {
 		return err
 	}
 	// Removals go first, as they make room in a full playlist.
 	slices.SortStableFunc(items, func(x, z store.Item) int { return cmp.Compare(len(z.PlaylistItem), len(x.PlaylistItem)) })
-	playlist, err := y.store.Setting(ctx, "youtube-playlist")
-	if err != nil {
-		return err
-	}
 	latest, err := y.store.Latest(ctx)
 	if err != nil {
 		return err
-	}
-	var created struct{ ID string }
-	if playlist == "" {
-		if err := y.call(ctx, http.MethodPost, "/playlists?part=snippet,status", integration.Object{
-			"snippet": integration.Object{"title": store.QueueTitle}, "status": integration.Object{"privacyStatus": "private"},
-		}, &created); err != nil {
-			return err
-		}
-		playlist = created.ID
-		if err := y.store.SetSetting(ctx, "youtube-playlist", playlist); err != nil {
-			return err
-		}
 	}
 	for _, i := range items {
 		entry := ""

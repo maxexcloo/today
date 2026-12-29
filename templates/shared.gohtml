@@ -38,7 +38,7 @@
 </header>
 <div class="page">
 <details class="side">
-  {{$current := "Sources"}}{{$source := ""}}{{if .Saved}}{{$current = "Saved"}}{{$source = "save"}}{{end}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (not (eq $section "Queue" "Saved"))}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
+  {{$current := "Sources"}}{{$source := ""}}{{if .Saved}}{{$current = "Saved"}}{{$source = "save"}}{{else if .Queue}}{{$current = "Queue"}}{{$source = "queue"}}{{end}}{{$follows := false}}{{range .Places}}{{range .Places}}{{$held := .Source}}{{if and .Places (not (eq $section "Queue" "Saved"))}}{{$follows = true}}{{end}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{range .Places}}{{if .Current}}{{$current = .Label}}{{$source = $held}}{{end}}{{end}}{{end}}{{end}}
   <summary><span>{{with $source}}{{template "icon" .}}{{end}}{{$current}}</span> <small>Change</small></summary>
   <nav aria-label="{{if .Queue}}Queue{{else if .Saved}}Saved{{else}}Sources{{end}}">
     {{if $follows}}
@@ -129,7 +129,8 @@
 </form>
 {{end}}
 
-{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. A video goes in playlists instead. */}}
+{{/* Saving an episode stars it in Pocket Casts, with or without Karakeep. A video goes in playlists instead. With
+   lists in Karakeep, a story's Save opens a menu with them. */}}
 {{define "save"}}
 {{if eq .Source "podcast"}}
   <form method="post" action="/item/{{.ID}}/save">
@@ -137,16 +138,23 @@
     <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" title="Star">{{template "icon" "star"}}<span>Star<span class="past">red</span></span></button>
   </form>
 {{else if and karakeep (ne .Source "youtube")}}
-  <form method="post" action="/item/{{.ID}}/save">
-    {{template "entry" .}}
-    <button name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled{{else}}title="Save"{{end}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
-  </form>
+  {{if .Shelves}}
+    <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Kept}}" title="Save{{if .Kept}}d{{end}}">{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
+  {{else}}
+    <form method="post" action="/item/{{.ID}}/save">
+      {{template "entry" .}}
+      <button {{template "saving" .}}>{{template "icon" "save"}}<span>Save<span class="past">d</span></span></button>
+    </form>
+  {{end}}
 {{end}}
 {{end}}
 
-{{/* Only an episode can be marked as played. A video leaves its playlists on YouTube once watched. */}}
+{{define "saving"}}name="value" value="{{if .Kept}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{.Kept}}" {{if .Held}}title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled{{else}}title="Save"{{end}}{{end}}
+
+{{/* Only an episode can be marked as played. A video leaves its playlists on YouTube once watched, and
+   has Queue there only to take it out of it. */}}
 {{define "watch"}}
-{{if and .Queues (not .Picks)}}
+{{if and .Queues (or (not .Picks) .Leaves)}}
   <form method="post" action="/item/{{.ID}}/watch">
     {{template "entry" .}}
     {{template "later" .}}
@@ -157,11 +165,11 @@
 
 {{define "later"}}<button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span><span class="past">In </span>Queue</span></button>{{end}}
 
-{{/* A video's has the Today playlist too, so there is no Queue beside it. */}}
+{{/* A story's are in the menu Save opens instead. */}}
 {{define "lists"}}
-{{if .Picks}}
-  <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{or .Listed (eq .Watch "later")}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
-{{else if .Lists}}
+{{if and .Picks .Lists}}
+  <button type="button" class="lists playlists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
+{{else if and .Lists (not .Shelves)}}
   <button type="button" class="lists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>
 {{end}}
 {{end}}
@@ -169,20 +177,18 @@
 {{define "key"}}{{if .ID}}{{.ID}}{{else}}entry-{{.Number}}{{end}}{{end}}
 
 {{define "menu"}}
-{{if or .Picks .Lists}}
-  <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else}}Lists{{end}}">
-    {{if .Picks}}
-      <form method="post" action="/item/{{.ID}}/watch">
+{{if .Lists}}
+  <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else if .Shelves}}Save{{else}}Lists{{end}}">
+    {{if .Shelves}}
+      <form method="post" action="/item/{{.ID}}/save">
         {{template "entry" .}}
-        <button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}">Today</button>
+        <button {{template "saving" .}}>Saved</button>
       </form>
     {{end}}
-    {{if .Lists}}
-      <form method="post" action="/item/{{.ID}}/lists" data-service="{{.Shelf}}">
-        {{template "entry" .}}
-        {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if .Holds}}data-holds{{end}} title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Label}}</button>{{end}}
-      </form>
-    {{end}}
+    <form method="post" action="/item/{{.ID}}/lists" data-service="{{.Shelf}}">
+      {{template "entry" .}}
+      {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" {{if .Holds}}data-holds{{end}} title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
+    </form>
   </div>
 {{end}}
 {{end}}

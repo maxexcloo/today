@@ -108,13 +108,14 @@ func (i Item) Thread() string {
 	return ""
 }
 
-// Save adds items, or refreshes what changes on ones already held.
+// Save adds items, or refreshes what changes on ones already held. Those in Karakeep start liked.
 func (s *Store) Save(ctx context.Context, items ...Item) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	var ids []int64
 	for _, i := range items {
 		var id int64
 		if err := tx.QueryRowContext(ctx, `
@@ -127,6 +128,7 @@ func (s *Store) Save(ctx context.Context, items ...Item) error {
 			i.Source, i.ExternalID, i.Title, i.URL, i.DiscussionURL, i.Section, i.Points, i.Comments, i.Picture, i.At.Unix()).Scan(&id); err != nil {
 			return err
 		}
+		ids = append(ids, id)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE item_id = ?`, id); err != nil {
 			return err
 		}
@@ -136,6 +138,13 @@ func (s *Store) Save(ctx context.Context, items ...Item) error {
 				return err
 			}
 		}
+	}
+	encoded, err := array(ids)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, likeSaved+` AND id IN (SELECT value FROM json_each(?))`, encoded); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

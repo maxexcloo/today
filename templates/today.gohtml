@@ -92,7 +92,7 @@
 {{define "tiles"}}<div class="grid{{if .Square}} square{{end}}">{{range .Cards}}{{template "tile" .}}{{end}}</div>{{end}}
 
 {{/* A picture that is missing leaves the source's icon. The buttons on it are beside its link, as a link can't
-   hold them. The menu has all but the votes by name, and a video's only Move, as Playlists has the rest. */}}
+   hold them. The menu has all but the votes by name, without a video's Playlists. */}}
 {{define "tile"}}
 <article {{if .ID}}id="{{.ID}}"{{end}} class="tile {{if .Read}}read{{end}}">
   <div class="thumb">
@@ -101,7 +101,7 @@
       {{if .Video}}<img src="https://i.ytimg.com/vi/{{.Video}}/hq720.jpg" alt="" {{template "lazy" .}}/>{{else if .Artwork}}<img class="artwork" src="{{.Artwork}}" alt="" {{template "lazy" .}}/>{{else}}{{with .Picture}}<img src="{{local .}}" alt="" {{template "lazy" $}}/>{{end}}{{end}}
     </a>
     {{if .Picks}}
-      <div class="quick">{{template "lists" .}}</div>
+      {{if .Lists}}<div class="quick">{{template "lists" .}}</div>{{end}}
     {{else if .Queues}}
       <div class="quick">
         {{template "play" .}}
@@ -117,7 +117,7 @@
   </div>
   {{if .Extras karakeep}}
     <div popover id="actions-{{template "key" .}}" class="menu options" role="group" aria-label="Actions">
-      {{if not .Known}}{{template "hit" .}}{{else}}{{if ne .Source "youtube"}}{{template "play" .}}{{template "watch" .}}{{template "save" .}}{{template "lists" .}}{{end}}{{template "move" .}}{{template "comments" .}}{{end}}
+      {{if not .Known}}{{template "hit" .}}{{else}}{{if ne .Source "youtube"}}{{template "play" .}}{{template "watch" .}}{{template "save" .}}{{template "lists" .}}{{else if .Leaves}}{{template "watch" .}}{{end}}{{template "move" .}}{{template "comments" .}}{{end}}
     </div>
   {{end}}
   {{if .Known}}{{template "menu" .}}{{template "destinations" .}}{{end}}
@@ -160,7 +160,7 @@
   <form popover id="move-{{template "key" .}}" class="menu move" method="post" action="/item/{{.ID}}/move" aria-label="Move To">
     {{template "entry" .}}
     <input type="hidden" name="from" value="{{.From}}" />
-    {{range .Moves}}<button name="to" value="{{.ID}}" title="{{.Name}}">{{.Label}}</button>{{end}}
+    {{range .Moves}}<button name="to" value="{{.ID}}" title="{{.Name}}">{{.Name}}</button>{{end}}
   </form>
 {{end}}
 {{end}}

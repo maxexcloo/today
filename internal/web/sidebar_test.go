@@ -134,12 +134,12 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 	}
 	l.Watch("5", "later")
 	unsent := apptest.Itoa(l.List("Unsent").ID)
-	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/up-next Up Next 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/youtube YouTube 2", "/queue/playlist Today 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
+	want := []string{"/queue Everything 2", "/queue/podcast Pocket Casts 0", "/queue/up-next Up Next 0", "/queue/in-progress In Progress 0", "/queue/unplayed Unplayed 0", "/queue/youtube YouTube 2", "/playlist?list=mine mine 1", "/lists/" + unsent + " Unsent 0"}
 	handler := l.Handler()
 	for path, current := range map[string]string{
 		"/queue":                        "Everything",
 		"/queue/youtube":                "YouTube",
-		"/queue/playlist":               "Today",
+		"/queue/playlist":               "", // Its page is still there, without a place.
 		"/playlist?list=mine":           "mine",
 		"/lists/" + unsent:              "Unsent",
 		"/lists/" + unsent + "/delete":  "Unsent",
@@ -171,12 +171,26 @@ func TestQueueListsPlaylistsInItsSidebar(t *testing.T) {
 				t.Errorf("%s: isn't %s", path, state)
 			}
 			// A folded playlist still shows when it is the current one.
-			if under := current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small>") != under {
+			if under := current != "" && current != "Everything" && current != "YouTube"; strings.Contains(after, ">"+current+" <small>") != under {
 				t.Errorf("%s: got %s after the list", path, after)
 			}
 			if strings.Contains(page, `aria-label="Playlists"><a`) {
 				t.Errorf("%s still has a row of playlists", path)
 			}
+		}
+	}
+}
+
+func TestQueueWithoutYouTubeListsWhatIsQueuedHere(t *testing.T) {
+	l := apptest.WithLists(t)
+	l.Sync(false)
+	l.Watch("2", "later")
+	l.Do(`DELETE FROM settings WHERE name = 'youtube-token'`)
+	for _, path := range []string{"/queue", "/queue/youtube", "/queue/playlist"} {
+		page := l.Page(path)
+		side := apptest.Sidebar.FindString(page)
+		if strings.Count(page, "<article") != 1 || !strings.Contains(side, ">Today <small>1<") || strings.Contains(side, ">mine <") {
+			t.Errorf("%s: got %s", path, side)
 		}
 	}
 }

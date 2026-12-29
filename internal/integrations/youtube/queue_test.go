@@ -46,6 +46,30 @@ func TestQueueCarriesOnAfterARefusedVideo(t *testing.T) {
 	}
 }
 
+func TestNoPlaylistIsMadeForQueue(t *testing.T) {
+	l := testQueue(t)
+	l.Do(`DELETE FROM settings WHERE name = 'youtube-playlist'`)
+	l.Watch("2", "later")
+	l.SyncQueue(false, 0)
+	if got, err := l.Store.Setting(t.Context(), "youtube-playlist"); err != nil || got != "" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if page := l.Page("/queue"); strings.Count(page, "<article") != 1 {
+		t.Errorf("got %s", page)
+	}
+}
+
+func TestEarlierPlaylistBehindQueueIsLeftOut(t *testing.T) {
+	l := testQueue(t)
+	for _, entries := range []map[string]string{{}, {"one": "video"}} {
+		l.YouTube.Entries = entries
+		lists, err := l.App.YouTube.Lists(t.Context())
+		if err != nil || len(lists) != 1 || lists[0].Remote != "mine" {
+			t.Errorf("got %+v, %v", lists, err)
+		}
+	}
+}
+
 func TestQueueFullPlaylist(t *testing.T) {
 	l := testQueue(t)
 	l.Watch("3", "later")

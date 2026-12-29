@@ -24,7 +24,7 @@ type card struct {
 	Moves  []choice // The lists it can move to.
 	Music  bool     // Whether it is a song, which opens in YouTube Music.
 	Number int
-	Picks  bool // Whether it is a video whose playlists, with the Today one, are chosen in one menu.
+	Picks  bool // Whether it is a video that goes in playlists on YouTube instead of Queue.
 }
 
 // Extras is whether its thumbnail has anything for a menu, beyond the votes and what is on the picture.
@@ -35,8 +35,15 @@ func (c card) Extras(karakeep bool) bool {
 	if len(c.Moves) > 0 || c.Page() != "" {
 		return true
 	}
-	return c.Source != "youtube" && (karakeep || c.Queues() || len(c.Lists) > 0)
+	return c.Leaves() || c.Source != "youtube" && (karakeep || c.Queues() || len(c.Lists) > 0)
 }
+
+// Leaves is whether it is a video still in Queue from before YouTube was connected, or starred in Miniflux, which
+// only Queue takes out.
+func (c card) Leaves() bool { return c.Picks && c.Watch == "later" }
+
+// Shelves is whether its Save opens a menu with Karakeep's lists, rather than saving it at once.
+func (c card) Shelves() bool { return c.Known() && c.Shelf() == "karakeep" && len(c.Lists) > 0 }
 
 // Known is whether the card has a story's buttons: it is an item, or a list's entry, which becomes
 // one once a button is pressed. Others are all of Hacker News's.

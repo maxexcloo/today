@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,168 @@ func TestSavingAnEntryThatIsNoItemLikesIt(t *testing.T) {
 	}
 }
 
+func TestBookmarksStartLiked(t *testing.T) {
+	const away = "https://example.com/away"
+	likes := regexp.MustCompile(`data-on="1" aria-pressed="(true|false)" title="Like"`)
+	for _, test := range []struct {
+		name, path string
+		form       url.Values
+		want       int
+	}{
+		{"Like off", "/item/0/rating", url.Values{"value": {"0"}}, 0},
+		{"Dislike", "/item/0/rating", url.Values{"value": {"-1"}}, -1},
+		{"a list", "/item/0/lists", url.Values{"add": {"mine"}}, 1},
+		{"Save off", "/item/0/save", url.Values{"value": {"0"}}, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			l, _ := apptest.WithKept(t)
+			l.Karakeep.Bookmarks["away"], l.Karakeep.Lists["nested"] = away, []string{"entry"}
+			l.SyncAll(false)
+			for _, path := range []string{"/saved", "/search?q=example&in=saved", l.ListOf("karakeep", "nested").Address()} {
+				found := likes.FindAllStringSubmatch(l.Page(path), -1)
+				if len(found) == 0 || slices.ContainsFunc(found, func(each []string) bool { return each[1] != "true" }) {
+					t.Errorf("%s: got %q", path, found)
+				}
+			}
+			if n := l.Count(`SELECT COUNT(*) FROM items WHERE url = '` + away + `'`); n != 0 {
+				t.Fatalf("showing it made %d items", n)
+			}
+			if test.form.Has("add") {
+				test.form.Set("add", apptest.Itoa(l.ListOf("karakeep", "mine").ID))
+			}
+			test.form.Set("source", "feed")
+			test.form.Set("url", away)
+			l.Presses(test.path, test.form)
+			for range 3 {
+				if got := l.Count(`SELECT rating FROM items WHERE url = '` + away + `'`); got != test.want {
+					t.Errorf("rated %d, want %d", got, test.want)
+				}
+				l.SyncAll(false)
+			}
+			l.Holds("away", test.name != "Save off")
+		})
+	}
+}
+
+func TestSyncedBookmarksAreLikedOnce(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Rated(1, 1)
+	l.Rated(2, 0)
+	l.Rated(3, 1)
+	rate := func(id, value string) {
+		t.Helper()
+		l.Presses("/item/"+id+"/rating", url.Values{"value": {value}})
+	}
+	// What the reader chose since stays, even once the bookmark is gone and back.
+	rate("1", "0")
+	rate("3", "-1")
+	for _, there := range []bool{true, false, true} {
+		delete(l.Karakeep.Bookmarks, "one")
+		if there {
+			l.Karakeep.Bookmarks["one"] = "https://example.com/story"
+		}
+		l.SyncAll(false)
+		l.Rated(1, 0)
+		l.Rated(3, -1)
+	}
+
+	// One kept before bookmarks were liked is liked the next time, as is a story that comes after its bookmark.
+	l.Do(`UPDATE items SET rating = 0 WHERE id = 3`)
+	l.SyncAll(false)
+	l.Rated(3, 1)
+	l.Karakeep.Bookmarks["later"] = "https://example.com/later"
+	l.SyncAll(false)
+	for _, want := range []int{1, 0} {
+		i, err := l.Store.Keep(t.Context(), store.Item{Source: "hn", ExternalID: "9", Title: "A later story", URL: "https://example.com/later", At: time.Now()})
+		if err != nil || i.Rating != want {
+			t.Errorf("got %+v, %v, want it rated %d", i, err, want)
+		}
+		rate(apptest.Itoa(i.ID), "0")
+	}
+
+	// Taking the bookmark off leaves the like.
+	l.Tell("/item/3/save", "0")
+	l.SyncAll(false)
+	l.Holds("entry", false)
+	l.Rated(3, 1)
+}
+
+func TestStoriesHaveOneSaveMenu(t *testing.T) {
+	l, _ := apptest.WithKept(t)
+	l.Web = map[string]string{"https://hn.algolia.com/api/v1/items/1": `{}`}
+	mine, nested := apptest.Itoa(l.ListOf("karakeep", "mine").ID), apptest.Itoa(l.ListOf("karakeep", "nested").ID)
+	menu := regexp.MustCompile(`(?s)<div popover id="lists-1".*?</div>`)
+	pages := func(check func(where, page string)) {
+		t.Helper()
+		for _, path := range []string{"/", "/saved", "/item?id=1", "/search?q=story"} {
+			for _, view := range []string{"cards", "list", "thumbnails"} {
+				request := httptest.NewRequest(http.MethodGet, path, nil)
+				request.AddCookie(&http.Cookie{Name: "view-hn", Value: view})
+				request.AddCookie(&http.Cookie{Name: "view-saved", Value: view})
+				response := httptest.NewRecorder()
+				l.Handler().ServeHTTP(response, request)
+				page := response.Body.String()
+				checkMarkup(t, path+" as "+view, page)
+				_, main, _ := strings.Cut(page, "<main")
+				if strings.Contains(main, `title="Lists"`) || strings.Contains(main, "<span>Lists</span>") {
+					t.Errorf("%s as %s still has Lists", path, view)
+				}
+				check(path+" as "+view, main)
+			}
+		}
+	}
+	expect := func(saved string, held bool, lists ...string) {
+		t.Helper()
+		pages(func(where, page string) {
+			t.Helper()
+			found := menu.FindString(page)
+			want := []string{`action="/item/1/save"`, `action="/item/1/lists"`, `>mine / nested</button>`, `title="smart" disabled>smart</button>`}
+			if held {
+				want = append(want, `title="Saved, as a Karakeep List Holds It" aria-label="Saved, as a Karakeep List Holds It" disabled>Saved<`)
+			} else {
+				want = append(want, `aria-pressed="`+saved+`" title="Save">Saved<`)
+			}
+			for _, each := range append(want, lists...) {
+				if !strings.Contains(found, each) {
+					t.Errorf("%s has no %s in %s", where, each, found)
+				}
+			}
+			title := map[string]string{"true": "Saved", "false": "Save"}[saved]
+			if strings.Count(page, `popovertarget="lists-1"`) != 1 || !strings.Contains(page, `popovertarget="lists-1" aria-pressed="`+saved+`" title="`+title+`"`) || strings.Count(page, `action="/item/1/save"`) != 1 {
+				t.Errorf("%s: the button is wrong", where)
+			}
+			if at, first := strings.Index(found, ">Saved<"), strings.Index(found, ">mine<"); at < 0 || first < at {
+				t.Errorf("%s: Saved isn't first in %s", where, found)
+			}
+		})
+	}
+	expect("true", false, `name="add" value="`+mine+`"`)
+	l.Presses("/item/1/lists", url.Values{"add": {nested}})
+	expect("true", true, `name="remove" value="`+nested+`"`)
+	if code := l.Post("/item/1/save", url.Values{"value": {"0"}}); code != http.StatusConflict {
+		t.Errorf("got %d", code)
+	}
+	l.Presses("/item/1/lists", url.Values{"remove": {nested}})
+	expect("true", false, `name="add" value="`+nested+`"`)
+
+	// Move names nested lists in full too.
+	l.Presses("/item/1/lists", url.Values{"add": {mine}})
+	page := l.Page("/lists/" + mine)
+	checkMarkup(t, "a list", page)
+	if !strings.Contains(page, `name="to" value="`+nested+`" title="mine / nested">mine / nested</button>`) {
+		t.Errorf("got %s", page)
+	}
+
+	// Without any lists it saves at once.
+	l.Do(`DELETE FROM changes`)
+	l.Do(`DELETE FROM lists WHERE service = 'karakeep'`)
+	page = l.Page("/")
+	checkMarkup(t, "without lists", page)
+	if strings.Contains(page, "lists-1") || strings.Contains(page, `title="Lists"`) || strings.Count(page, `action="/item/1/save"`) != 1 || !strings.Contains(page, `aria-pressed="true" title="Save"><svg`) {
+		t.Errorf("got %s", page)
+	}
+}
+
 func TestVideosAreNotSaved(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Sync(false)
@@ -74,7 +237,7 @@ func TestVideosAreNotSaved(t *testing.T) {
 	l.Do(`UPDATE items SET watch = 'watched' WHERE id = 2`)
 	page := l.Page("/youtube")
 	checkMarkup(t, "/youtube", page)
-	if strings.Contains(page, `/save"`) || !strings.Contains(page, `value="later" data-on="later" aria-pressed="false">Today<`) || !strings.Contains(l.Page("/saved"), ">A video<") {
+	if strings.Contains(page, `/save"`) || strings.Contains(page, `data-on="later"`) || !strings.Contains(l.Page("/saved"), ">A video<") {
 		t.Errorf("got %s", page)
 	}
 	l.Presses("/item/2/save", url.Values{"value": {"0"}})
@@ -87,6 +250,7 @@ func TestVideosAreNotSaved(t *testing.T) {
 func TestBookmarkingAgainDoesNotLike(t *testing.T) {
 	// One is bookmarked here, and another only in Karakeep.
 	l, _ := apptest.WithKept(t)
+	l.Presses("/item/1/rating", url.Values{"value": {"0"}})
 	l.Mark("1")
 	l.Rated(1, 0)
 	l.Presses("/item/1/rating", url.Values{"value": {"-1"}})
@@ -109,6 +273,7 @@ func TestWhatDoesNotLike(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Karakeep.Bookmarks["one"], l.Karakeep.Lists["mine"] = "https://example.com/story", []string{"one"}
 	l.Sync(false)
+	l.Presses("/item/1/rating", url.Values{"value": {"0"}})
 	l.Watch("2", "later")
 	l.Presses("/item/2/move", url.Values{"from": {"0"}, "to": {apptest.Itoa(l.ListOf("youtube", "mine").ID)}})
 	l.Presses("/item/1/move", url.Values{"from": {apptest.Itoa(l.ListOf("karakeep", "mine").ID)}, "to": {apptest.Itoa(l.ListOf("karakeep", "nested").ID)}})
@@ -122,7 +287,7 @@ func TestWhatDoesNotLike(t *testing.T) {
 	l.Likes(0)
 }
 
-func TestWhatServicesSayDoesNotLike(t *testing.T) {
+func TestServicesLikeOnlyWhatIsSaved(t *testing.T) {
 	l, m := apptest.WithKept(t)
 	l.Feeds(false)
 	l.Karakeep.Lists["mine"] = []string{"one"}
@@ -137,9 +302,9 @@ func TestWhatServicesSayDoesNotLike(t *testing.T) {
 	if l.Item(3).Bookmarked == 0 || l.Item(2).Watch != "later" || !l.Item(1).Listed {
 		t.Errorf("got %+v, %+v and %+v", l.Item(1), l.Item(2), l.Item(3))
 	}
-	for id := range int64(3) {
-		l.Rated(id+1, 0)
-	}
+	l.Rated(1, 1)
+	l.Rated(2, 0) // Neither a playlist nor a star likes a video.
+	l.Rated(3, 1)
 	l.Likes(0)
 
 	// Nor does sending a save again after its like was taken back.
@@ -454,7 +619,7 @@ func TestEntriesBecomeItemsOncePressed(t *testing.T) {
 	l.Sync(false)
 	l.Watch("2", "later")
 	page := l.Page("/queue")
-	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 3 || strings.Contains(page, `>Move<`) {
+	if strings.Count(page, "<article") != 2 || strings.Count(page, `action="/item/0/`) != 2 || strings.Contains(page, `>Move<`) {
 		t.Errorf("got %s", page)
 	}
 	l.Page("/saved")

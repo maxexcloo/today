@@ -125,7 +125,7 @@ func TestListsThatCannotBeChanged(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-	if page := response.Body.String(); !strings.Contains(page, `title="mine / nested" >nested</button>`) || strings.Contains(page, ">smart</button>") {
+	if page := response.Body.String(); !strings.Contains(page, `title="mine / nested" >mine / nested</button>`) || !strings.Contains(page, `title="smart" disabled>smart</button>`) || !strings.Contains(page, `title="shared" disabled>shared</button>`) {
 		t.Error("the menu has the wrong lists")
 	}
 }

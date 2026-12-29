@@ -126,7 +126,7 @@ func listPlaces(lists []store.List, service string, v view) []place {
 	var places []place
 	for _, l := range lists {
 		if l.Service == service && len(l.Above) == 1 {
-			places = append(places, place{option: option{l.Label, view{List: &l, Sort: v.Sort}.address(), v.List != nil && v.List.ID == l.ID}, Count: l.Count, Path: l.Name()})
+			places = append(places, place{option: option{l.Name(), view{List: &l, Sort: v.Sort}.address(), v.List != nil && v.List.ID == l.ID}, Count: l.Count, Path: l.Name()})
 		}
 	}
 	return places
@@ -231,14 +231,17 @@ func (s *server) queuePlaces(r *http.Request, v view, lists []store.List) ([]sid
 	return []sideSection{{Label: "Queue", Places: append([]place{everything}, services...)}}, nil
 }
 
-// playlistPlaces are the Today playlist and then the others.
+// playlistPlaces are the reader's playlists on YouTube or, until it is connected, what is queued here.
 func (s *server) playlistPlaces(ctx context.Context, v view, lists []store.List) ([]place, error) {
+	if s.registry.Connected(ctx, integration.YouTube) {
+		return listPlaces(lists, "youtube", v), nil
+	}
 	own, err := s.store.OwnQueue(ctx)
 	if err != nil {
 		return nil, err
 	}
 	today := place{option: option{store.QueueTitle, view{Source: "own", Sort: v.Sort}.address(), v.Source == "own"}, Count: len(own)}
-	return append([]place{today}, listPlaces(lists, "youtube", v)...), nil
+	return []place{today}, nil
 }
 
 // podcastPlaces are Up Next, In Progress and Unplayed, and then the playlists.

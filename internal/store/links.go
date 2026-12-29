@@ -15,7 +15,7 @@ const (
 	HackerNewsThread = "https://news.ycombinator.com/item?id="
 	// PlaylistVideo starts the ID of an item that came from a YouTube playlist.
 	PlaylistVideo = "video:"
-	// QueueTitle is what the playlist behind Queue is called on YouTube.
+	// QueueTitle is what the page of videos queued here is called.
 	QueueTitle = "Today"
 )
 

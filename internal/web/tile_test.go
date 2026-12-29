@@ -67,13 +67,16 @@ func TestTilesHaveTheirActions(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Again(false)
 	l.Sync(false)
-	l.Watch("2", "later")
 	votes := regexp.MustCompile(thumbs)
+	if err := l.Store.Save(t.Context(), store.Item{Source: "youtube", ExternalID: "50", Title: "A queued video", URL: store.VideoURL("queued"), At: time.Now().AddDate(0, 0, -9)}); err != nil {
+		t.Fatal(err)
+	}
+	l.Do(`UPDATE items SET watch = 'later' WHERE external_id = '50'`)
 	names := regexp.MustCompile(`<span>(?:<span class="past">In </span>)?(\w+)`)
 	for path, want := range map[string]struct{ picture, menu []string }{
 		"/podcasts":       {[]string{"Play", "Queue"}, []string{"Play", "Queue", "Played", "Star"}},
 		"/youtube":        {[]string{"Playlists"}, nil},
-		"/queue/playlist": {[]string{"Playlists"}, []string{"Move"}},
+		"/queue/playlist": {[]string{"Playlists"}, []string{"Queue", "Move"}},
 	} {
 		page := l.Page(path)
 		checkMarkup(t, path, page)
@@ -131,7 +134,7 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 	l.Do(`UPDATE lists SET editable = 0 WHERE title = 'fixed'`)
 	mine := apptest.Itoa(l.ListOf("youtube", "mine").ID)
 	menu := regexp.MustCompile(`(?s)<div popover id="lists-2".*?</div>`)
-	expect := func(on, today, listed bool) {
+	expect := func(listed, queued bool) {
 		t.Helper()
 		for _, view := range []string{"cards", "list", "thumbnails"} {
 			request := httptest.NewRequest(http.MethodGet, "/youtube", nil)
@@ -145,40 +148,44 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 				choice = `name="remove" value="` + mine + `"`
 			}
 			found := menu.FindString(page)
-			if at, other := strings.Index(found, ">Today<"), strings.Index(found, ">mine<"); at < 0 || other < at {
+			if strings.Count(found, "<button") != 2 || strings.Contains(found, "Today") || strings.Contains(found, "behind-queue") || strings.Contains(found, "/watch") {
 				t.Errorf("%s: got %s", view, found)
 			}
-			for _, want := range []string{`action="/item/2/watch"`, fmt.Sprintf(`data-on="later" aria-pressed="%t">Today<`, today), `action="/item/2/lists"`, choice, `title="fixed" disabled>`} {
+			for _, want := range []string{`action="/item/2/lists"`, choice, `title="fixed" disabled>`} {
 				if !strings.Contains(found, want) {
 					t.Errorf("%s has no %s in %s", view, want, found)
 				}
 			}
-			if strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, on)) {
+			if strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, listed)) {
 				t.Errorf("%s: the button is wrong in %s", view, page)
 			}
-			for _, not := range []string{`title="Queue"`, `title="Lists"`, `title="Save"`, "Watched"} {
+			// One queued before YouTube was connected has Queue too, to take it out.
+			if strings.Contains(page, `data-on="later" aria-pressed="true" title="Queue"`) != queued {
+				t.Errorf("%s: Queue is wrong in %s", view, page)
+			}
+			for _, not := range []string{`title="Lists"`, `title="Save"`, "Watched"} {
 				if _, article, _ := strings.Cut(page, "<article"); strings.Contains(article, not) {
 					t.Errorf("%s has %s", view, not)
 				}
 			}
 		}
 	}
-	expect(false, false, false)
+	expect(false, false)
 	l.Watch("2", "later")
-	expect(true, true, false)
+	expect(false, true)
 	l.Presses("/item/2/lists", url.Values{"add": {mine}})
-	expect(true, true, true)
+	expect(true, true)
 	l.Watch("2", "")
-	expect(true, false, true)
+	expect(true, false)
 	l.Presses("/item/2/lists", url.Values{"remove": {mine}})
-	expect(false, false, false)
+	expect(false, false)
 
-	// With no playlists the menu has only Today, and without YouTube there is Queue instead.
+	// With no playlists there is no menu, and without YouTube there is Queue instead.
 	l.Do(`DELETE FROM lists WHERE service = 'youtube'`)
 	page := l.Page("/youtube")
 	checkMarkup(t, "/youtube", page)
-	if found := menu.FindString(page); !strings.Contains(found, ">Today<") || strings.Contains(found, `/lists"`) {
-		t.Errorf("without playlists: got %s", found)
+	if strings.Contains(page, "lists-2") || strings.Contains(page, `class="quick"`) || strings.Contains(page, `data-on="later"`) {
+		t.Errorf("without playlists: got %s", page)
 	}
 	l.Do(`DELETE FROM settings WHERE name = 'youtube-token'`)
 	page = l.Page("/youtube")

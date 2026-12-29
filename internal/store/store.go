@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS skipped (item_id INTEGER PRIMARY KEY, batch INTEGER N
 CREATE TABLE IF NOT EXISTS summaries (item_id INTEGER PRIMARY KEY, comments INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
 -- What a service last said of an item, or was last sent and when. The kind is later, like, read or star,
 -- or for an episode archived, played, position, progress, starred or upnext. Progress is whether it is among those
--- Pocket Casts has as in progress.
+-- Pocket Casts has as in progress. A like of 0 for anything but a video is that the reader took it back.
 CREATE TABLE IF NOT EXISTS synced (
   item_id INTEGER NOT NULL,
   kind TEXT NOT NULL,

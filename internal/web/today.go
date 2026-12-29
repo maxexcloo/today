@@ -320,9 +320,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case l != nil && l.Service == "podcast":
 		return empty{Title: "This Playlist Is Empty", Line: "Episodes added to it in Pocket Casts show here."}
 	case l != nil && l.Nests:
-		return empty{Title: "These Lists Are Empty", Line: "Use Lists on any story to add it to one."}
+		return empty{Title: "These Lists Are Empty", Line: "Use Save on any story to add it to one."}
 	case l != nil && l.Editable:
-		return empty{Title: "This List Is Empty", Line: "Use Lists on any story, or Add Link, to add to it."}
+		return empty{Title: "This List Is Empty", Line: "Use Save on any story, or Add Link, to add to it."}
 	case l != nil:
 		return empty{Title: "This List Is Empty", Line: "Stories added to it in Karakeep show here."}
 	case v.Source == "saved":
@@ -342,9 +342,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case v.Queued == "trakt":
 		return empty{Title: "Nothing in Queue", Line: "Shows and films on your Trakt watchlist show here."}
 	case (v.Source == "queue" || v.Source == "own") && connect:
-		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
+		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, or connect YouTube to use your playlists."}
 	case v.Source == "queue" || v.Source == "own":
-		return empty{Title: "Nothing in Queue", Line: "Choose Today in a video's Playlists to keep it here until you take it out."}
+		return empty{Title: "Nothing in Queue", Line: "Use Playlists on any video to keep it here until you take it out."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "book":
@@ -380,8 +380,8 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	return empty{Title: "No Stories Yet"}
 }
 
-// file gives cards whether they are saved, and the lists their menus show: those they can go
-// in, and others that hold them, or for a video every playlist. Those in the list shown also get the ones they can move to.
+// file gives cards whether they are saved, and the lists their menus show: every one of their service's, or for an
+// episode only those that hold it. Those in the list shown also get the ones they can move to.
 func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
@@ -426,7 +426,7 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			}
 			var holders []int64
 			for _, l := range lists {
-				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in || c.Picks) {
+				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in || l.Service != "podcast") {
 					c.Lists = append(c.Lists, choice{l, in})
 					c.Listed = c.Listed || in
 				}
