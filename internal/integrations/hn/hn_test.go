@@ -1,6 +1,8 @@
 package hn_test
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +44,68 @@ func TestFrontPageIsSaved(t *testing.T) {
 	if err := hn.Update(l.App.HackerNews, t.Context()); err == nil {
 		t.Error("a missing front page worked")
 	}
+}
+
+func TestHomepageIsTheLatestTop30(t *testing.T) {
+	l := apptest.New(t)
+	l.Web = map[string]string{}
+	front := func(first, last int) string {
+		var ids []string
+		for id := first; id <= last; id++ {
+			ids = append(ids, fmt.Sprint(id))
+			l.Web[fmt.Sprintf("%s/item/%d.json", api, id)] = fmt.Sprintf(`{"id":%d,"title":"Story %d","score":5,"time":1200000000}`, id, id)
+		}
+		return "[" + strings.Join(ids, ",") + "]"
+	}
+	expect := func(when string, first, last int) {
+		t.Helper()
+		items, err := l.Items(t.Context(), "TRUE")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want []string
+		for _, i := range items {
+			if i.Homepage {
+				got = append(got, i.ExternalID)
+			}
+		}
+		for id := first; id <= last; id++ {
+			want = append(want, fmt.Sprint(id))
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", when, got, want)
+		}
+	}
+	l.Web[api+"/topstories.json"] = front(1, 40)
+	if err := hn.Update(l.App.HackerNews, t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect("at first", 1, 30)
+	l.Web[api+"/topstories.json"] = front(21, 50)
+	if err := hn.Update(l.App.HackerNews, t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect("once it changed", 21, 50)
+	for _, empty := range []string{"[]", "null"} {
+		l.Web[api+"/topstories.json"] = empty
+		if err := hn.Update(l.App.HackerNews, t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		expect("after "+empty, 21, 50)
+	}
+	l.Web[api+"/topstories.json"] = front(60, 70)
+	delete(l.Web, api+"/item/65.json")
+	if err := hn.Update(l.App.HackerNews, t.Context()); err == nil {
+		t.Error("a missing story worked")
+	}
+	expect("after a story failed", 21, 50)
+	delete(l.Web, api+"/topstories.json")
+	if err := hn.Update(l.App.HackerNews, t.Context()); err == nil {
+		t.Error("a missing front page worked")
+	}
+	expect("after an error", 21, 50)
 }
 
 func TestThreadIsCleaned(t *testing.T) {

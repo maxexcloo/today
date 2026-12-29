@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS kept (
 -- What each service last said the reader follows: YouTube's channels, by their IDs, as youtube and by
 -- their feeds in Miniflux as miniflux, and Pocket Casts' shows as podcast.
 CREATE TABLE IF NOT EXISTS follows (service TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, PRIMARY KEY (service, id)) STRICT, WITHOUT ROWID;
+-- The IDs there of the stories on Hacker News's front page when it was last read.
+CREATE TABLE IF NOT EXISTS hn_homepage (external_id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS listed (period TEXT NOT NULL, item_id INTEGER NOT NULL, PRIMARY KEY (period, item_id)) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS lists (
   id INTEGER PRIMARY KEY,
