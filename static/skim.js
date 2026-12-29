@@ -269,6 +269,12 @@ function search() {
 
 const press = (selector) => () => current()?.querySelector(selector)?.click();
 
+// mark marks the current story as read, as swiping it does.
+function mark() {
+  const story = current();
+  if (story?.id && undo && isUnread(story)) skip(story);
+}
+
 // queue presses Queue, or opens a video's playlists where it has those instead.
 function queue() {
   const story = current();
@@ -286,6 +292,7 @@ const shortcuts = {
   d: ["Dislike", press('.votes [data-on="-1"]')],
   s: ["Save or Star", press('[action$="/save"] button')],
   q: ["Queue or Playlists", queue],
+  m: ["Mark as Read", mark],
   u: ["Undo Mark as Read", () => undo && !undo.hidden && undo.querySelector("button").click()],
   "/": ["Search", search],
   "?": ["Show Shortcuts", () => help.showPopover()],

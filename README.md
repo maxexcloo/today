@@ -40,7 +40,7 @@ person to host themselves.
 - **Settings:** at the end of the same menu, lists every service with how its syncs are going, to sync it now, connect
   it or disconnect it, which deletes nothing. The end of each page shows only the syncs it is made from. AI Ranking, the Daily Briefing and its hours, the order of subscriptions
   on a new device and the playlists to keep apart from Queue are chosen there too, for every device.
-- **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts. On a phone, swipe a story right to
+- **Shortcuts & Swipes:** press `?`, or the keyboard at the top, for the keyboard shortcuts, such as M to mark a story as read. On a phone, swipe a story right to
   save it, or star an episode, or anything left to mark it as read, which can be undone.
 - **Podcasts:** new episodes of the shows you follow in [Pocket Casts](https://pocketcasts.com), with each show's
   artwork and how long each episode is. An episode opens in Pocket Casts, and Play plays it here. Its Queue, Played and Star buttons are
