@@ -315,7 +315,7 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	l := v.List
 	switch {
 	case l != nil && l.Service == "youtube":
-		return empty{Title: "This Playlist Is Empty", Line: "Use Lists on any video to add it here."}
+		return empty{Title: "This Playlist Is Empty", Line: "Use Playlists on any video to add it here."}
 	case l != nil && l.Service == "podcast":
 		return empty{Title: "This Playlist Is Empty", Line: "Episodes added to it in Pocket Casts show here."}
 	case l != nil && l.Nests:
@@ -339,7 +339,7 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 	case (v.Source == "queue" || v.Source == "own") && connect:
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, and connect YouTube to keep it in a playlist too."}
 	case v.Source == "queue" || v.Source == "own":
-		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here until you watch it."}
+		return empty{Title: "Nothing in Queue", Line: "Choose Today in a video's Playlists to keep it here until you take it out."}
 	case v.Unread:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "book":
@@ -376,7 +376,7 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 }
 
 // file gives cards whether they are saved, and the lists their menus show: those they can go
-// in, and others that hold them. Those in the list shown also get the ones they can move to.
+// in, and others that hold them, or for a video every playlist. Those in the list shown also get the ones they can move to.
 func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
@@ -399,6 +399,12 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			}
 		}
 	}
+	connected := s.registry.Connected(ctx, integration.YouTube)
+	for _, g := range groups {
+		for n := range g.Cards {
+			g.Cards[n].Picks = connected && g.Cards[n].Source == "youtube"
+		}
+	}
 	lists, err := s.lists(ctx)
 	if err != nil || len(lists) == 0 {
 		return err
@@ -415,7 +421,7 @@ func (s *server) file(ctx context.Context, groups []group, shown int64) error {
 			}
 			var holders []int64
 			for _, l := range lists {
-				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in) {
+				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || in || c.Picks) {
 					c.Lists = append(c.Lists, choice{l, in})
 					c.Listed = c.Listed || in
 				}

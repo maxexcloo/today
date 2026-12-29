@@ -70,7 +70,7 @@ func TestMinifluxBothWays(t *testing.T) {
 		t.Error("hearing its own change back counts as skipping")
 	}
 	l.Tell("/item/3/save", "0")
-	l.Tell("/item/2/watch", "watched")
+	l.Tell("/item/2/watch", "")
 	if m.Entries[3].Starred || m.Entries[2].Starred {
 		t.Errorf("got %+v and %+v", m.Entries[3], m.Entries[2])
 	}

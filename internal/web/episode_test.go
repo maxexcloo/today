@@ -56,7 +56,7 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 				t.Errorf("%s has votes outside its menu: %s", path, shown)
 			}
 			for _, want := range []string{">Play<", "Queue<", ">Played<", ">Like<", ">Dislike<", ">Star<"} {
-				if !strings.Contains(menu, want) {
+				if !strings.Contains(menu, want) || !strings.Contains(menu, "#icon-thumb-up") {
 					t.Errorf("%s has no %s in %s", path, want, menu)
 				}
 			}

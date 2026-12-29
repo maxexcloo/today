@@ -118,8 +118,8 @@ func TestStoriesLinkToMoreFromTheSameOrigin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code := l.Post("/item/"+apptest.Itoa(i.ID)+"/save", url.Values{"value": {"1"}}); code != http.StatusSeeOther {
-			t.Fatalf("got %d", code)
+		if i.Source != "youtube" {
+			l.Presses("/item/"+apptest.Itoa(i.ID)+"/save", url.Values{"value": {"1"}})
 		}
 		if web.Origin(i) != test.want {
 			t.Errorf("got %q, not %q", web.Origin(i), test.want)
