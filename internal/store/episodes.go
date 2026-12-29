@@ -60,6 +60,11 @@ func (s *Store) EpisodeItems(ctx context.Context, episodes []string) (map[string
 	return s.itemsOf(ctx, isPodcast, episodes)
 }
 
+// Unarchived are the episodes held that aren't, as far as Pocket Casts has said, archived there, the newest first.
+func (s *Store) Unarchived(ctx context.Context) ([]Item, error) {
+	return s.items(ctx, isPodcast+` AND id NOT IN (SELECT item_id FROM synced WHERE kind = 'archived' AND value = 1)`)
+}
+
 // ShowTitles are those of the shows with episodes here, by their IDs.
 func (s *Store) ShowTitles(ctx context.Context) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT show, section FROM episodes JOIN items ON id = item_id WHERE section != ''`)

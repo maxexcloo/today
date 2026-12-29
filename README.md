@@ -253,9 +253,11 @@ the next time Today reads it there.
 An episode taken out of Up Next elsewhere leaves Queue here too, but emptying Up Next altogether doesn't empty Queue,
 as an empty answer could also be a mistake: each episode leaves once it is played, or you press Queue off.
 
-Playlists you fill yourself are shown, with episodes you archived among them. Smart playlists are left out: their
-rules go over every episode of every show you follow, and Today holds only the new ones and those in your lists.
-Files you uploaded are left out too, as they have no page to open.
+Every playlist is shown. Those you fill yourself have all their episodes, with those you archived among them. Smart
+playlists go by their rules for shows, play status, stars, release date and length, but only over the episodes Today
+holds that you haven't archived, so an older one that was never new or in a list here is missing. Rules for downloads
+and for audio or video are ignored, as Today doesn't know either.
+Files you uploaded are left out, as they have no page to open.
 
 ### Trakt
 
