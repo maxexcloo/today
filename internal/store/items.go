@@ -19,7 +19,7 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0),
-  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''), ` + isUnliked + `,
+  source = 'hn' AND external_id IN (SELECT external_id FROM hn_homepage), IFNULL((SELECT resume FROM stremio WHERE stremio.item_id = items.id), ''),
   IFNULL((SELECT watched FROM stremio_library WHERE stremio_library.item_id = items.id), 0)`
 
 // itsLength is an episode's or a video's, in seconds, or 0 when it isn't known.
@@ -61,7 +61,6 @@ type Item struct {
 	BookProgress  int    // How far the reader is in a book, from 0 to 100.
 	Homepage      bool   // Whether a story was on Hacker News's front page when it was last read.
 	Resume        string // Where a show goes on from in Stremio, or "".
-	Unliked       bool   // Whether the reader took back a like or dislike, so that only a press likes it again.
 	Karakeep      bool   // Whether its link is in Karakeep or on its way there, which only Saved says.
 	Watched       bool   // Whether an episode, show or film was watched in Stremio.
 }
@@ -252,7 +251,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
 			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
-			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Unliked, &i.Watched); err != nil {
+			&i.BookStatus, &i.BookProgress, &i.Homepage, &i.Resume, &i.Watched); err != nil {
 			return nil, err
 		}
 		i.At = time.Unix(at, 0)

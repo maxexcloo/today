@@ -2,8 +2,6 @@ package web_test
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
@@ -178,7 +176,7 @@ func TestLikeHoldsWhenKarakeepFails(t *testing.T) {
 	l.Holds("new", true)
 }
 
-func TestOpeningCommentsLikesOnlyTheUnrated(t *testing.T) {
+func TestOpeningCommentsCountsAsOpenedButLikesNothing(t *testing.T) {
 	l := apptest.WithLists(t)
 	l.Sync(false)
 	thread := "https://reddit.example/r/example/comments/post/title/"
@@ -187,46 +185,17 @@ func TestOpeningCommentsLikesOnlyTheUnrated(t *testing.T) {
 		store.Item{Source: "reddit", ExternalID: "own", Title: "A profile's post", URL: profile, DiscussionURL: profile, Section: "u_one", At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	ask := func(method, path string, headers ...string) string {
-		request := httptest.NewRequest(method, path, nil)
-		for n := 0; n < len(headers); n += 2 {
-			request.Header.Set(headers[n], headers[n+1])
-		}
-		response := httptest.NewRecorder()
-		l.Handler().ServeHTTP(response, request)
-		if response.Code != http.StatusOK {
-			t.Fatalf("%s: got %d", path, response.Code)
-		}
-		return response.Body.String()
-	}
-	const unrated = "data-unrated"
 	for id, path := range map[int64]string{1: "/item?id=1", 3: "/r/example/comments/post/title/", 4: "/item/4"} {
-		rate := func(value int) { l.Do(`UPDATE items SET rating = ? WHERE id = ?`, value, id) }
-		// What only asks for the page, or for something else, likes nothing.
-		ask(http.MethodHead, path)
-		ask(http.MethodGet, path, "Sec-Purpose", "prefetch;prerender")
-		ask(http.MethodGet, path, "Purpose", "prefetch")
-		ask(http.MethodGet, path, "X-Moz", "prefetch")
-		ask(http.MethodGet, "/api/briefing")
-		ask(http.MethodGet, "/api/search?q=post")
-		ask(http.MethodGet, "/")
-		send(t, l, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"query":"post"}}}`, http.StatusOK)
-		l.Rated(id, 0)
-
-		if page := ask(http.MethodGet, path); !strings.Contains(page, likeOn) || strings.Contains(page, unrated) {
-			t.Errorf("%s doesn't show its like", path)
+		for _, rating := range []int{0, 1, -1} {
+			l.Do(`UPDATE items SET rating = ?, read = 0 WHERE id = ?`, rating, id)
+			if page := l.Page(path); strings.Contains(page, likeOn) != (rating == 1) {
+				t.Errorf("%s rated %d shows the wrong like", path, rating)
+			}
+			l.Rated(id, rating)
+			if !l.Item(id).Read {
+				t.Errorf("%s doesn't count as opened", path)
+			}
 		}
-		l.Rated(id, 1)
-		rate(-1)
-		ask(http.MethodGet, path)
-		l.Rated(id, -1)
-
-		// One whose like was taken back stays without.
-		l.Presses("/item/"+apptest.Itoa(id)+"/rating", url.Values{"value": {"0"}})
-		if page := ask(http.MethodGet, path); strings.Contains(page, likeOn) || strings.Contains(page, unrated) {
-			t.Errorf("%s was liked again", path)
-		}
-		l.Rated(id, 0)
 	}
 	if n := l.Count(`SELECT COUNT(*) FROM bookmarks`); n != 0 || len(l.Karakeep.Bookmarks) != 0 {
 		t.Errorf("%d were saved", n)

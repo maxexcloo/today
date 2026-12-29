@@ -58,11 +58,6 @@ func (s *Store) LikeSaving(ctx context.Context, id int64) error {
 	})
 }
 
-// LikeOpened likes an item whose comments were opened, unless the reader rated it or took their rating back.
-func (s *Store) LikeOpened(ctx context.Context, id int64) error {
-	return s.exec(ctx, `UPDATE items SET rating = 1 WHERE id = ? AND rating = 0 AND NOT `+isUnliked, id)
-}
-
 func rate(exec execute, id int64, rating int) error {
 	if rating == 0 {
 		if _, err := exec(`INSERT OR REPLACE INTO synced (item_id, kind, value, sent) SELECT id, CASE source WHEN 'youtube' THEN 'unliked' ELSE 'like' END, 0, 0 FROM items WHERE id = ?1 AND NOT `+isPodcast, id); err != nil {

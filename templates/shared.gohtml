@@ -136,11 +136,11 @@
 {{/* An entry isn't an item yet, so its forms name it by its address. */}}
 {{define "entry"}}{{if not .ID}}<input type="hidden" name="url" value="{{.URL}}" /><input type="hidden" name="source" value="{{.Source}}" />{{end}}{{end}}
 
-{{/* The script likes one that is unrated once its comments are opened, and saves one that keeps once it is liked, as
-   the server does. What is in Stremio isn't ranked, so it has neither. */}}
+{{/* The script saves one that keeps once it is liked, as the server does. What is in Stremio isn't ranked, so it has
+   neither. */}}
 {{define "votes"}}
 {{if ne .Kind "stremio"}}
-<form class="votes" method="post" action="/item/{{.ID}}/rating"{{if .Likes}} data-unrated{{end}}{{if and karakeep .Keeps}} data-keeps{{end}}>
+<form class="votes" method="post" action="/item/{{.ID}}/rating"{{if and karakeep .Keeps}} data-keeps{{end}}>
   {{template "entry" .}}
   <button name="value" value="{{if eq .Rating 1}}0{{else}}1{{end}}" data-on="1" aria-pressed="{{eq .Rating 1}}" title="Like">{{template "icon" "thumb-up"}}<span>Like</span></button>
   <button name="value" value="{{if eq .Rating -1}}0{{else}}-1{{end}}" data-on="-1" aria-pressed="{{eq .Rating -1}}" title="Dislike">{{template "icon" "thumb-down"}}<span>Dislike</span></button>

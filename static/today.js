@@ -41,7 +41,6 @@ function turn(button, on) {
     ...each.querySelectorAll(`form[action="${action}"] [data-on]`),
   ]);
   for (const each of same) {
-    each.form.removeAttribute("data-unrated");
     const pressed = each.dataset.on === button.dataset.on && on;
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
@@ -197,12 +196,7 @@ function opened(event) {
     event.button < 2 &&
     event.target.closest(":is(article:is([id], [data-id]), .briefing li) a[target]");
   if (!link) return;
-  const story = link.closest("article, li");
-  markRead(story);
-  // Opening its comments here likes one that is unrated.
-  if (!link.matches(".comments, .briefing a") || link.origin !== location.origin) return;
-  for (const each of entries(story))
-    if (each.querySelector(".votes[data-unrated]")) showToo(each, liked);
+  markRead(link.closest("article, li"));
 }
 
 // A story in the briefing can have a card here too, or two on Stremio's page, and any can be on a page that is kept.
