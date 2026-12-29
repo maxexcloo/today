@@ -2,6 +2,7 @@
 {{$hn := eq .View.Source "hn"}}{{$ledger := and $hn (eq .Look.View "list")}}
 {{/* Books and videos needn't each say what they are on a page of their own. */}}
 <main {{if $hn}}class="hn"{{else if eq .View.Source "book" "youtube"}}class="alone"{{end}}>
+  {{if not (and .Service (or .List (eq .View.Source "inprogress" "own" "unplayed")))}}{{template "heading" .}}{{end}}
   {{with .Briefing}}{{template "briefing" .}}{{end}}
   {{if and .Sorts (not .Service)}}<div class="tools {{if .View.Scored}}scored{{end}}">{{if eq .View.Source "reddit"}}{{template "choices" .Periods}}{{end}}{{template "choices" .Sorts}}{{if .View.Scored}}{{template "choices" .Tops}}{{end}}</div>{{end}}
   {{if and .Service (or .Creates .Groups .List (eq .View.Source "inprogress" "own" "unplayed"))}}

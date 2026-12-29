@@ -2,19 +2,23 @@ package web_test
 
 import (
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"golang.org/x/net/html"
 
 	"github.com/maxexcloo/today/internal/apptest"
 	"github.com/maxexcloo/today/internal/store"
+	"github.com/maxexcloo/today/internal/web"
 )
 
 var tile = regexp.MustCompile(`(?s)<article [^>]*class="tile .*?</article>`)
@@ -244,26 +248,76 @@ func TestStaticFilesAreAskedForOnce(t *testing.T) {
 		l.Handler().ServeHTTP(response, request)
 		return response
 	}
-	const font = "/static/inter-4.1.woff2"
-	seen := map[string]bool{}
-	for path, cache := range map[string]string{"/static/today.css": "no-cache", "/static/today.js": "no-cache", font: "max-age=31536000, immutable"} {
-		first := get(path, "")
+	const font, forGood, again = "/static/inter-4.1.woff2", "max-age=31536000, immutable", "no-cache"
+	caches := map[string]string{font: forGood}
+	head, _, _ := strings.Cut(l.Page("/"), "</head>")
+	links := regexp.MustCompile(`(?:href|src)="(/static/[^"]+)"`).FindAllStringSubmatch(head, -1)
+	if len(links) != 7 {
+		t.Errorf("got %q", links)
+	}
+	for _, link := range links {
+		if link[1] == font { // Its name has its version, and the styles ask for it by that.
+			continue
+		}
+		path, version, _ := strings.Cut(link[1], "?v=")
+		if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(version) {
+			t.Errorf("%s has no version", link[1])
+		}
+		// An address from before a deploy has what is there now, which mustn't be kept by it.
+		caches[link[1]], caches[path], caches[path+"?v=000000000000"] = forGood, again, again
+	}
+	tags := map[string]string{}
+	for address, cache := range caches {
+		first := get(address, "")
 		tag := first.Header().Get("ETag")
-		if first.Code != http.StatusOK || !regexp.MustCompile(`^"[0-9a-f]{64}"$`).MatchString(tag) || seen[tag] || first.Header().Get("Cache-Control") != cache {
-			t.Errorf("%s: got %d, %v", path, first.Code, first.Header())
+		if first.Code != http.StatusOK || !regexp.MustCompile(`^"[0-9a-f]{64}"$`).MatchString(tag) || first.Header().Get("Cache-Control") != cache {
+			t.Errorf("%s: got %d, %v", address, first.Code, first.Header())
 		}
-		seen[tag] = true
-		if again := get(path, tag); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
-			t.Errorf("%s: got %d again", path, again.Code)
+		path, _, _ := strings.Cut(address, "?")
+		if other := tags[path]; other != "" && other != tag {
+			t.Errorf("%s: got %s and %s", path, tag, other)
 		}
-		if changed := get(path, `"other"`); changed.Code != http.StatusOK {
-			t.Errorf("%s: got %d for another version", path, changed.Code)
+		tags[path] = tag
+		if again := get(address, tag); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+			t.Errorf("%s: got %d again", address, again.Code)
+		}
+		if changed := get(address, `"other"`); changed.Code != http.StatusOK {
+			t.Errorf("%s: got %d for another version", address, changed.Code)
 		}
 	}
-	if missing := get("/static/missing.css", ""); missing.Code != http.StatusNotFound || missing.Header().Get("ETag") != "" {
+	if missing := get("/static/missing.css?v=000000000000", ""); missing.Code != http.StatusNotFound || missing.Header().Get("ETag") != "" {
 		t.Errorf("got %d, %v", missing.Code, missing.Header())
 	}
-	if !strings.Contains(l.Page("/"), `<link rel="preload" href="`+font+`" as="font" type="font/woff2" crossorigin />`) {
+	if !strings.Contains(head, `<link rel="preload" href="`+font+`" as="font" type="font/woff2" crossorigin />`) {
 		t.Error("the font isn't loaded early")
+	}
+}
+
+func TestAddressesChangeWithTheirFiles(t *testing.T) {
+	l := apptest.New(t)
+	root := os.DirFS(apptest.Root(t))
+	style := func(content string) string {
+		files := fstest.MapFS{}
+		for _, pattern := range []string{"static/*", "templates/*"} {
+			names, err := fs.Glob(root, pattern)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range names {
+				data, err := fs.ReadFile(root, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				files[name] = &fstest.MapFile{Data: data}
+			}
+		}
+		files["static/today.css"] = &fstest.MapFile{Data: []byte(content)}
+		response := httptest.NewRecorder()
+		web.New(web.Options{Files: files, Registry: l.App.Registry, Store: l.Store}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+		return regexp.MustCompile(`/static/today\.css\?v=\w+`).FindString(response.Body.String())
+	}
+	before, same, after := style("a{}"), style("a{}"), style("b{}")
+	if before == "" || before != same || before == after {
+		t.Errorf("got %q, %q and %q", before, same, after)
 	}
 }

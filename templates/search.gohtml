@@ -1,5 +1,6 @@
 {{template "head" .}}
 <main>
+  {{template "heading" .}}
   <form class="search field" action="/search" role="search">
     <input type="search" name="q" value="{{.Query}}" aria-label="Search" placeholder="Search Stories &amp; Lists" maxlength="{{.Limit}}" required {{if not .Query}}autofocus{{end}} />
     {{with .In}}<input type="hidden" name="in" value="{{.}}" />{{end}}

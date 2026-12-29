@@ -4,13 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{.Title}}</title>
-  <link rel="icon" href="/static/icon.svg" />
+  <link rel="icon" href="{{static "icon.svg"}}" />
   <link rel="preload" href="/static/inter-4.1.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/static/today.css" />
-  <script src="/static/today.js" defer></script>
-  <script src="/static/skim.js" defer></script>
-  <script src="/static/navigate.js" defer></script>
-  <script src="/static/player.js" type="module"></script>
+  <link rel="stylesheet" href="{{static "today.css"}}" />
+  <script src="{{static "today.js"}}" defer></script>
+  <script src="{{static "skim.js"}}" defer></script>
+  <script src="{{static "navigate.js"}}" defer></script>
+  <script src="{{static "player.js"}}" type="module"></script>
 </head>
 <body class="{{with .Look}}{{.View}} zoom-{{.Chosen.zoom}} {{.Chosen.width}} {{.Chosen.theme}} {{.Accent}}{{end}}">
 {{template "icons"}}
@@ -113,6 +113,9 @@
 {{define "play"}}{{with .Sound}}<a class="play" href="{{$.Link}}" target="_blank" rel="noopener noreferrer" title="Play" data-audio="{{.}}" data-episode="{{$.ID}}" data-length="{{$.Length}}" data-position="{{$.Position}}" data-show="{{$.Section}}" data-title="{{$.Headline}}">{{template "icon" "play"}}<span>Play</span></a>{{end}}{{end}}
 
 {{define "place"}}<a href="{{.URL}}" {{with .Path}}title="{{.}}"{{end}} {{if .Current}}aria-current="page"{{end}}>{{if .Source}}<span>{{template "icon" .Source}}{{.Label}}</span>{{else}}{{.Label}}{{end}} <small{{if not .Count}} class="zero"{{end}}>{{.Count}}</small></a>{{end}}
+
+{{/* A page names itself for screen readers where nothing on it does. */}}
+{{define "heading"}}<h1 class="unseen">{{heading .Title}}</h1>{{end}}
 
 {{define "undo"}}<div id="undo" class="undo" hidden><span role="status"></span><button type="button">Undo</button></div>{{end}}
 

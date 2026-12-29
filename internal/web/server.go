@@ -13,12 +13,16 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/maxexcloo/today/internal/integration"
 	"github.com/maxexcloo/today/internal/store"
 )
 
-const font = "inter-4.1.woff2"
+const (
+	font          = "inter-4.1.woff2"
+	versionLength = 12 // Of a file's hash, in its address.
+)
 
 // Options are what the pages are made of.
 type Options struct {
@@ -38,14 +42,17 @@ type server struct {
 // New serves the pages and the buttons on them. It has no sign-in, so it must stay behind one.
 func New(o Options) http.Handler {
 	s := &server{client: o.Client, registry: o.Registry, store: o.Store}
+	hashes := hashStatic(o.Files)
 	s.pages = template.Must(template.New("").Funcs(template.FuncMap{
 		"ago": ago, "capital": capital, "domain": store.Domain, "karakeep": func() bool { return s.registry.Has(integration.Karakeep) }, "local": local,
+		// A file's address changes with what is in it, so that browsers can keep it and a page can tell its scripts are old.
+		"heading": func(title string) string { return strings.TrimSuffix(title, " · Today") }, "static": func(name string) string { return "/static/" + name + "?v=" + hashes["/static/"+name][:versionLength] },
 		"plural": plural, "source": func(kind string) string { return sourceNames[kind] }, "thousands": thousands,
 	}).ParseFS(o.Files, "templates/*.gohtml"))
-	return s.handler(o.Files)
+	return s.handler(o.Files, hashes)
 }
 
-func (s *server) handler(files fs.FS) http.Handler {
+func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.today(view{Source: "hn"}))
 	mux.HandleFunc("/api/", answer(func(*http.Request) (any, error) { return nil, sql.ErrNoRows }))
@@ -114,7 +121,7 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("POST /settings/disconnect", s.disconnect)
 	mux.HandleFunc("POST /settings/preferences", s.savePreferences)
 	mux.HandleFunc("POST /settings/sync", s.syncNow)
-	mux.Handle("GET /static/", serveStatic(files))
+	mux.Handle("GET /static/", serveStatic(files, hashes))
 	if s.registry.Has(integration.YouTube) {
 		mux.HandleFunc("GET /playlist", s.today(view{Source: "list"}))
 	}
@@ -138,28 +145,33 @@ func (s *server) handler(files fs.FS) http.Handler {
 	})
 }
 
-// serveStatic serves the styles, scripts and pictures. Browsers keep them, asking only whether they have
-// changed, and never ask again for the font, whose name has its version.
-func serveStatic(files fs.FS) http.Handler {
-	tags := map[string]string{}
+// hashStatic gives the hash of each of the styles, scripts and pictures by its path.
+func hashStatic(files fs.FS) map[string]string {
+	hashes := map[string]string{}
 	if err := fs.WalkDir(files, "static", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
 		content, err := fs.ReadFile(files, path)
-		tags["/"+path] = fmt.Sprintf(`"%x"`, sha256.Sum256(content))
+		hashes["/"+path] = fmt.Sprintf("%x", sha256.Sum256(content))
 		return err
 	}); err != nil {
 		panic(err) // They are built into the app, as the templates are.
 	}
+	return hashes
+}
+
+// serveStatic serves them. Browsers keep one asked for by its hash, or the font, whose name has its version, for good.
+// Any other address, such as one from before a deploy, still answers, and is asked for again each time.
+func serveStatic(files fs.FS, hashes map[string]string) http.Handler {
 	static := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if tag := tags[r.URL.Path]; tag != "" {
+		if hash := hashes[r.URL.Path]; hash != "" {
 			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("ETag", tag)
-		}
-		if r.URL.Path == "/static/"+font {
-			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+			w.Header().Set("ETag", `"`+hash+`"`)
+			if r.URL.Path == "/static/"+font || r.URL.Query().Get("v") == hash[:versionLength] {
+				w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+			}
 		}
 		static.ServeHTTP(w, r)
 	})
