@@ -73,7 +73,8 @@ person to host themselves.
 - **Queue:** a video's Playlists has Today first, a private YouTube playlist that Queue shows, then every other playlist
   of yours. Take videos out there, or on YouTube once watched, such as on a TV. Until YouTube is connected, videos have
   Queue instead, which keeps them here. Episodes you queue go to the end of Up Next in Pocket Casts, and leave it once played. The
-  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next and your playlists there, Trakt with your watchlist, and YouTube with the Today
+  sidebar there has Everything, then BookOrbit with the books you are reading and want to read, Pocket Casts with Up Next,
+  In Progress, Unplayed and your playlists there, Trakt with your watchlist, and YouTube with the Today
   playlist and your others under it. Everything shows what is in all of them, and YouTube and Pocket Casts each show
   their own. The playlists fold away, remembered on each device. Sort them by newest or oldest, going by when each
   video or episode was published, or by title. A playlist keeps its own order unless you choose another.
@@ -210,8 +211,8 @@ Today never sees your password, and keeps only what it needs to stay signed in. 
 Casts has no public API for this, so Today uses the one its own apps use, which could change or stop working at any
 time. When that happens, everything already here stays.
 
-New episodes, the shows you follow and stars are read every 30 minutes, and Up Next, playlists and what you listened to every ten. What you
-press here is sent straight away:
+New episodes, the shows you follow and stars are read every 30 minutes, and Up Next, what is in progress, playlists and
+what you listened to every ten. What you press here is sent straight away:
 
 - **Queue** adds the episode to the end of Up Next, or takes it out. Nothing else in Up Next is moved or removed.
 - **Played** marks the episode as played, or not, and keeps your place in it. One you have started is neither. An
@@ -224,10 +225,21 @@ press here is sent straight away:
 
 Play opens a small player at the bottom of the page, starting where you left off in Pocket Casts. It sends your place
 there every 30 seconds, and when you pause, close it or leave the page, and at the end marks the episode as played, which
-takes it out of Queue. It carries on when you open another page in the same tab, or waits for Play where the browser
+takes it out of Up Next, In Progress and Unplayed. It carries on when you open another page in the same tab, or waits for Play where the browser
 won't start sound by itself. The audio comes straight from each show's own host to your browser, and only from `https`
 addresses: an episode without one has no Play. Speed, chapters, downloads and playing the next episode are left to
 Pocket Casts.
+
+Under Pocket Casts, Queue has:
+
+- **Up Next:** the episodes in Up Next there.
+- **In Progress:** those you started, here or there, and haven't finished.
+- **Unplayed:** the new episodes, those in progress in Pocket Casts and those in Up Next, until you play them.
+- Your playlists.
+
+Pocket Casts itself shows all of them, each once and the newest first. Playing an episode to its end or marking it as
+played takes it out of all but your playlists. Archiving one in Pocket Casts takes it out of In Progress and Unplayed,
+the next time Today reads it there.
 
 An episode taken out of Up Next elsewhere leaves Queue here too, but emptying Up Next altogether doesn't empty Queue,
 as an empty answer could also be a mistake: each episode leaves once it is played, or you press Queue off.

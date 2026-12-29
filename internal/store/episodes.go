@@ -125,10 +125,10 @@ func (s *Store) Asked(ctx context.Context, id int64) error {
 }
 
 // ToAsk are the episodes whose turn it is to have their own states asked for: those not asked about within
-// every, when they were published within the last while or are in Queue.
+// every, when they were published within the last while or are in Queue, as those in progress and unplayed are.
 func (s *Store) ToAsk(ctx context.Context, every, last time.Duration, limit int) ([]Item, error) {
 	return s.items(ctx, `id IN (SELECT id FROM items JOIN episodes ON item_id = id WHERE source = 'podcast'
-		AND (asked = 0 OR asked < ? AND (at > ? OR watch = 'later' OR url IN `+inPodcasts+`)) ORDER BY asked, at DESC LIMIT ?)`,
+		AND (asked = 0 OR asked < ? AND (at > ? OR watch = 'later' OR url IN `+inPodcasts+` OR `+inProgress+` OR `+isUnplayed+`)) ORDER BY asked, at DESC LIMIT ?)`,
 		time.Now().Add(-every).Unix(), time.Now().Add(-last).Unix(), limit)
 }
 

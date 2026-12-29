@@ -214,7 +214,7 @@ func TestOnlyShowsHaveSquareThumbnails(t *testing.T) {
 		}
 	}
 	l.Watch("2", "later")
-	if page := l.Page("/queue"); strings.Count(page, `class="tile `) != 2 || strings.Contains(page, square) {
+	if page := l.Page("/queue"); strings.Count(page, `class="tile `) != 3 || strings.Contains(page, square) {
 		t.Errorf("a mixed Queue: got %s", page)
 	}
 }

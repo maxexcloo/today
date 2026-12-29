@@ -119,6 +119,8 @@ func TestAddressesShowTheirPages(t *testing.T) {
 		"/queue/youtube":                   "YouTube Queue · Today",
 		"/queue/podcast":                   "Pocket Casts Queue · Today",
 		"/queue/up-next":                   "Up Next · Today",
+		"/queue/in-progress":               "In Progress · Today",
+		"/queue/unplayed":                  "Unplayed · Today",
 		"/podcasts":                        "Podcasts · Today",
 		"/queue/playlist":                  "Today Playlist · Today",
 		"/lists/90/delete":                 "Delete Unsent · Today",

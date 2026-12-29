@@ -225,10 +225,10 @@ func TestAPIQueue(t *testing.T) {
 		}
 		expectCounts(t, got.Counts, want)
 	}
-	both := apiCounts{Total: 2, YouTube: 1, Podcast: 1}
-	expect("/api/queue", both, "Episode 1", "talk")
+	both := apiCounts{Total: 3, YouTube: 1, Podcast: 2} // The second episode is only unplayed.
+	expect("/api/queue", both, "Episode 1", "Episode 2", "talk")
 	expect("/api/queue?service=youtube", both, "talk")
-	expect("/api/queue?service=podcast", both, "Episode 1")
+	expect("/api/queue?service=podcast", both, "Episode 1", "Episode 2")
 	for _, i := range ask(t, l.Test, http.MethodGet, "/api/queue", http.StatusOK).Items {
 		// The video is only a playlist's entry, not an item.
 		if episode := i.Source == "podcast"; (i.ID != nil) != episode || (i.Duration == 60*62) != episode {
@@ -245,7 +245,7 @@ func TestAPIQueue(t *testing.T) {
 	expectCounts(t, counts.Queue, both)
 
 	change(t, l.Test, func(p *store.Preferences) { p.KeptApart = []string{} })
-	expect("/api/queue", apiCounts{Total: 3, YouTube: 2, Podcast: 1}, "Episode 1", "song", "talk")
+	expect("/api/queue", apiCounts{Total: 4, YouTube: 2, Podcast: 2}, "Episode 1", "Episode 2", "song", "talk")
 }
 
 func TestAPISavedAndSearch(t *testing.T) {

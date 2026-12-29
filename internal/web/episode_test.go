@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/today/internal/apptest"
 	"github.com/maxexcloo/today/internal/integration"
@@ -28,8 +30,11 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Casts.Playlists = []integration.Object{{"uuid": apptest.UUID(200), "title": "Mine", "manual": true, "episodes": []integration.Object{{"episode": apptest.UUID(1), "podcast": apptest.UUID(100), "title": "Episode 1"}}, "episodeOrder": []string{apptest.UUID(1)}}}
 	l.Casts.UpNext = []string{apptest.UUID(1)}
+	l.Casts.Started = []string{apptest.UUID(2)}
+	l.Casts.Set(2, "playingStatus", 2)
 	l.Again(false)
-	for path, want := range map[string]int{"/podcasts": 2, "/podcasts/" + apptest.UUID(100): 2, "/queue/podcast": 1, "/queue/up-next": 1, l.List("Mine").Address(): 1} {
+	l.App.PocketCasts.Note(time.Hour, nil)
+	for path, want := range map[string]int{"/podcasts": 2, "/podcasts/" + apptest.UUID(100): 2, "/queue/podcast": 2, "/queue/up-next": 1, "/queue/in-progress": 1, "/queue/unplayed": 2, l.List("Mine").Address(): 1} {
 		page := inList(l.Test, path)
 		checkMarkup(t, path, page)
 		rows := episodeRow.FindAllString(page, -1)
@@ -38,6 +43,9 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 		}
 		if !strings.Contains(page, `<body class="episodes `) || !strings.Contains(page, ` red">`) || strings.Contains(page, `class="number"`) || strings.Contains(page, `class="line `) {
 			t.Errorf("%s looks like Hacker News: %s", path, page)
+		}
+		if got := footer(t, page); got != "Pocket Casts" {
+			t.Errorf("%s has %q in its footer", path, got)
 		}
 		for _, name := range []string{"Cards", "List", "Thumbnails"} {
 			if !strings.Contains(page, "</svg>"+name+"</a>") {
@@ -69,6 +77,32 @@ func TestEpisodesHaveAListOfTheirOwn(t *testing.T) {
 	}
 	for _, path := range []string{"/youtube", "/queue"} {
 		if page := inList(l.Test, path); !strings.Contains(page, `<body class="list `) || !strings.Contains(page, `class="line `) || episodeRow.MatchString(page) {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+}
+
+func TestInProgressAndUnplayedPages(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Fresh = nil
+	l.Again(false)
+	for path, want := range map[string][2]string{"/queue/in-progress": {"In Progress", "Nothing in Progress"}, "/queue/unplayed": {"Unplayed", "Nothing Unplayed"}} {
+		page := l.Page(path)
+		checkMarkup(t, path, page)
+		if !strings.Contains(page, "<h1>"+want[0]+"</h1>") || !strings.Contains(page, "<h2>"+want[1]+"</h2>") {
+			t.Errorf("%s: got %s", path, page)
+		}
+	}
+	l.Casts.Fresh = []string{apptest.UUID(1), apptest.UUID(2)}
+	l.Casts.Set(1, "playedUpTo", 60)
+	l.Again(false)
+	for path, want := range map[string][]string{"/queue/in-progress": {"Episode 1"}, "/queue/unplayed": {"Episode 1", "Episode 2"}, "/queue/unplayed?sort=old": {"Episode 2", "Episode 1"}} {
+		page := l.Page(path)
+		checkMarkup(t, path, page)
+		if got := pageTitles(page); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+		if strings.Count(page, "<h1>") != 1 || strings.Contains(page, "<h2>") || !strings.Contains(page, ">Oldest</a>") {
 			t.Errorf("%s: got %s", path, page)
 		}
 	}

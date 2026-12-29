@@ -116,7 +116,7 @@ func TestQueueHasTheWatchlist(t *testing.T) {
 	}
 	var services []string
 	for _, link := range sideLink.FindAllStringSubmatch(apptest.Sidebar.FindString(page), -1) {
-		if strings.Count(link[1], "/") < 3 && !strings.HasPrefix(link[1], "/playlist") && link[1] != "/queue/up-next" && link[1] != "/queue/playlist" {
+		if strings.Count(link[1], "/") < 3 && !strings.HasPrefix(link[1], "/playlist") && !slices.Contains([]string{"/queue/in-progress", "/queue/playlist", "/queue/unplayed", "/queue/up-next"}, link[1]) {
 			services = append(services, link[3]+" "+link[4])
 		}
 	}

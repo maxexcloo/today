@@ -57,7 +57,7 @@ func (p *Service) Reset() {
 func (p *Service) Reports() []integration.Status { return []integration.Status{p.Status()} }
 
 // readings are when each part but the lists was last read.
-type readings struct{ fresh, history, shows, starred, upNext time.Time }
+type readings struct{ fresh, history, progress, shows, starred, upNext time.Time }
 
 // Sync reads what is due, then sends the presses. One part failing doesn't stop the rest,
 // unless Pocket Casts can't be asked at all.
@@ -89,6 +89,7 @@ func (p *Service) Sync(ctx context.Context) error {
 			known = err == nil
 			return err
 		}),
+		read(&due.progress, every, false, func() error { return p.readInProgress(ctx) }),
 		read(&due.shows, newEvery, false, func() error { return p.readShows(ctx) }),
 		func() error { return p.ListSync.Sync(ctx) },
 		read(&due.starred, newEvery, false, func() error { return p.readStarred(ctx) }),
@@ -137,6 +138,57 @@ func (p *Service) readNewEpisodes(ctx context.Context) error {
 		fresh = append(fresh, id)
 	}
 	return p.store.SetFresh(ctx, fresh)
+}
+
+// readInProgress takes in which episodes were started and not finished. One no longer among them may have been
+// played or archived, which only its own state says. An empty or partial answer takes none out.
+func (p *Service) readInProgress(ctx context.Context) error {
+	var answer struct {
+		Episodes []json.RawMessage
+		Total    loose
+	}
+	if err := p.call(ctx, "/user/in_progress", integration.Object{}, &answer); err != nil {
+		return err
+	}
+	if answer.Episodes == nil {
+		return errors.New("/user/in_progress: no episodes in the answer")
+	}
+	episodes, whole := readEpisodes(answer.Episodes)
+	if !whole {
+		log.Print("Pocket Casts: /user/in_progress: left out episodes that couldn't be read")
+	}
+	ids, err := p.take(ctx, episodes)
+	if err != nil {
+		return err
+	}
+	if err := p.hearEpisodes(ctx, ids, episodes); err != nil {
+		return err
+	}
+	values := map[int64]int{}
+	for _, e := range episodes {
+		if id, held := ids[e.UUID]; held {
+			values[id] = 0
+			if !e.PlayingStatus.Known || e.PlayingStatus.Value == statusInProgress {
+				values[id] = 1
+			}
+		}
+	}
+	missing, err := p.lacking(ctx, "progress", values)
+	if err != nil {
+		return err
+	}
+	since := time.Hour // It is still there for the next reading, so it isn't asked about each time.
+	if whole && len(episodes) > 0 && !(answer.Total.Known && answer.Total.Value > int64(len(answer.Episodes))) {
+		since = 0
+		for _, id := range missing {
+			values[id] = 0
+		}
+	}
+	if err := p.store.AskSoon(ctx, since, missing); err != nil {
+		return err
+	}
+	_, err = p.store.Hear(ctx, "progress", integration.Settles, values)
+	return err
 }
 
 // readShows takes in which shows are followed. Files the reader uploaded aren't one with a page.

@@ -66,7 +66,9 @@ func (s *server) handler(files fs.FS) http.Handler {
 	mux.HandleFunc("GET /podcasts", s.today(view{Source: "podcast"}))
 	mux.HandleFunc("GET /podcasts/{sub}", s.today(view{Source: "podcast"}))
 	mux.HandleFunc("GET /queue", s.today(view{Source: "queue"}))
+	mux.HandleFunc("GET /queue/in-progress", s.today(view{Source: "inprogress"}))
 	mux.HandleFunc("GET /queue/playlist", s.today(view{Source: "own"}))
+	mux.HandleFunc("GET /queue/unplayed", s.today(view{Source: "unplayed"}))
 	mux.HandleFunc("GET /queue/up-next", s.today(view{Source: "upnext"}))
 	for _, q := range s.queueServices() {
 		mux.HandleFunc("GET /queue/"+q.Name, s.today(view{Source: "queue", Queued: q.Name}))

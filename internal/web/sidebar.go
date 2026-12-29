@@ -156,7 +156,7 @@ type queueService struct {
 // everyQueue are the sections Queue's sidebar can have, in its order: from A to Z.
 var everyQueue = []queueService{
 	{"BookOrbit", integration.BookOrbit, "", true, (*server).reading, nil},
-	{"Pocket Casts", "podcast", "Up Next & Playlists", false, (*server).listening, (*server).podcastPlaces},
+	{"Pocket Casts", "podcast", "Episodes & Playlists", false, (*server).listening, (*server).podcastPlaces},
 	{"Trakt", integration.Trakt, "", true, (*server).watchlist, nil},
 	{"YouTube", "youtube", "Playlists", false, (*server).watching, (*server).playlistPlaces},
 }
@@ -241,14 +241,20 @@ func (s *server) playlistPlaces(ctx context.Context, v view, lists []store.List)
 	return append([]place{today}, listPlaces(lists, "youtube", v)...), nil
 }
 
-// podcastPlaces are Up Next and then the playlists.
+// podcastPlaces are Up Next, In Progress and Unplayed, and then the playlists.
 func (s *server) podcastPlaces(ctx context.Context, v view, lists []store.List) ([]place, error) {
-	items, err := s.store.UpNext(ctx)
-	if err != nil {
-		return nil, err
+	var places []place
+	for _, each := range []struct {
+		label, source string
+		items         func(context.Context) ([]store.Item, error)
+	}{{"Up Next", "upnext", s.store.UpNext}, {"In Progress", "inprogress", s.store.InProgress}, {"Unplayed", "unplayed", s.store.Unplayed}} {
+		items, err := each.items(ctx)
+		if err != nil {
+			return nil, err
+		}
+		places = append(places, place{option: option{each.label, view{Source: each.source, Sort: v.Sort}.address(), v.Source == each.source}, Count: len(items)})
 	}
-	next := place{option: option{"Up Next", view{Source: "upnext", Sort: v.Sort}.address(), v.Source == "upnext"}, Count: len(items)}
-	return append([]place{next}, listPlaces(lists, "podcast", v)...), nil
+	return append(places, listPlaces(lists, "podcast", v)...), nil
 }
 
 // visit counts opening a followed subreddit's, channel's or show's page, unless it was reached from that
