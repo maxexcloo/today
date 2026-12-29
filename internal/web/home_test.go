@@ -45,6 +45,14 @@ func TestBriefingHasTheDay(t *testing.T) {
 	day := []string{"Daily Briefing <small>1 Minute Ago", "<b>Partly Cloudy, 23°C</b> <span>10:00 am Dentist</span>", "<b>Reminders</b> <span>Water Plants</span>"}
 	expect("/", day...)
 	expect("/reddit", day...)
+	// It heads the page, with the filters beside the stories they are for.
+	for _, path := range []string{"/", "/reddit"} {
+		_, page, _ := strings.Cut(l.Page(path), "<main")
+		briefing, tools := strings.Index(page, `<details class="briefing"`), strings.Index(page, `<div class="tools`)
+		if briefing < 0 || tools < briefing {
+			t.Errorf("%s: the briefing is at %d and the filters at %d", path, briefing, tools)
+		}
+	}
 	if strings.Contains(daily(l.Page("/")), "<ul>") {
 		t.Error("there is an empty list")
 	}

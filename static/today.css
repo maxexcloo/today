@@ -830,7 +830,6 @@ main > h2:first-child {
   width: 14px;
 }
 
-.briefing + .empty,
 .tools + article,
 .tools + form,
 .tools + .empty {
@@ -955,6 +954,7 @@ main > h2:first-child {
   margin: 0;
 }
 
+/* It stays in sight, as a form answers wherever the page is scrolled to. */
 .notice {
   background: var(--raised);
   border: 1px solid var(--line);
@@ -962,6 +962,13 @@ main > h2:first-child {
   border-radius: 5px;
   margin: 0 0 8px;
   padding: 8px 12px;
+  position: sticky;
+  top: 56px;
+  z-index: 1;
+}
+
+.notice.seen {
+  position: static;
 }
 
 .service {
@@ -1061,7 +1068,7 @@ main > h2:first-child {
   border-radius: 0;
 }
 
-.tools + .briefing {
+.briefing + .tools {
   margin-top: 14px;
 }
 
@@ -3244,7 +3251,36 @@ main:has([data-swipe]) {
   color: var(--accent);
 }
 
+/* The next page is taking a while. */
+main[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+body:has(> .page > [aria-busy="true"])::before {
+  background: var(--accent);
+  content: "";
+  height: 2px;
+  inset: 0 0 auto;
+  position: fixed;
+  transform-origin: left;
+  z-index: 3;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  main {
+    transition: opacity 0.15s;
+  }
+
+  body:has(> .page > [aria-busy="true"])::before {
+    animation: busy 1.2s ease-in-out infinite alternate;
+  }
+
+  @keyframes busy {
+    from {
+      scale: 0.15 1;
+    }
+  }
+
   .card:not([data-swipe]),
   .episode:not([data-swipe]),
   .line:not([data-swipe]),

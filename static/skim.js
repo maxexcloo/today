@@ -1,7 +1,6 @@
 // Marking a story as read, loading more, keyboard shortcuts and swipes. Every page works without them.
-const undo = document.querySelector("#undo");
-let skipped;
-let hiding;
+// beginSkimming, at the end, sets what is about the page itself, again for each that takes another's place.
+let undo, skipped, hiding;
 
 async function post(article, change) {
   const response = await fetch(`/item/${article.id}/${change}`, { method: "POST" }).catch(
@@ -13,10 +12,12 @@ async function post(article, change) {
 
 // skip marks a story as read without counting it as opened.
 async function skip(article) {
+  const bar = undo;
   // The server may count it as read from now on, even if its answer is lost.
   for (const each of entries(article)) each.dataset.skipped = true;
   if (!(await post(article, "skip"))) return;
   for (const each of entries(article)) each.classList.add("read");
+  if (bar !== undo) return; // Another page is here since.
   skipped = article;
   undo.querySelector("span").textContent = "1 Story Marked as Read";
   undo.hidden = false;
@@ -24,32 +25,23 @@ async function skip(article) {
   hiding = setTimeout(() => (undo.hidden = true), 10000);
 }
 
-undo?.querySelector("button").addEventListener("click", async () => {
-  const article = skipped;
+async function unskip() {
+  const [article, bar] = [skipped, undo];
   if (!(await post(article, "unskip"))) return;
   for (const each of entries(article)) {
     delete each.dataset.skipped;
     if (!each.dataset.opened) each.classList.remove("read");
   }
-  if (skipped === article) undo.hidden = true;
-});
+  if (skipped === article) bar.hidden = true;
+}
 
 // More's next page is added above it when the end is near or it is pressed.
-const main = document.querySelector("main");
-const more = document.querySelector(".more");
-const news = document.createElement("p");
-news.className = "news";
-news.role = "status";
-more?.after(news);
-const added = new Map(); // The page each added story came from.
-let further = more?.href; // More's address as the server gave it.
-let loading = false;
-let pressed = false;
-// The stories here from the days, or the list, that More carries on, and how many came before them.
-let run = {
-  start: Number(new URLSearchParams(location.search).get("from")),
-  stories: new Set(main.querySelectorAll("article")),
-};
+let main, more;
+let news; // Says how loading goes.
+let added; // The page each added story came from.
+let further; // More's address as the server gave it.
+let loading, pressed;
+let run; // The stories here from the days, or the list, that More carries on, and how many came before them.
 
 const isUnread = (story) => !story.matches(".read, [data-skipped]");
 
@@ -148,6 +140,7 @@ function add(page, address) {
 async function loadMore() {
   if (loading) return;
   loading = true;
+  const { signal } = stay;
   say("Loading…");
   let address, page, unread;
   try {
@@ -155,17 +148,21 @@ async function loadMore() {
     do {
       address = following(further, run);
       unread = [...run.stories].filter(isUnread);
-      const response = await fetch(address, { signal: AbortSignal.timeout(30000) });
+      const response = await fetch(address, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      });
       page = new DOMParser().parseFromString(await response.text(), "text/html");
       // A sign-in page in front of this one may come instead.
       if (!response.ok || !page.querySelector("#undo")) throw new Error("Not a page of stories");
     } while (isShrinking(address) && !unread.every(isUnread));
   } catch {
+    if (signal.aborted) return; // What these are about is another page's by now.
+    loading = false;
     say("Stories Didn't Load. Try Again");
     return;
-  } finally {
-    loading = false;
   }
+  if (signal.aborted) return;
+  loading = false;
   if (!new URL(address).searchParams.has("from")) run = { start: 0, stories: new Set() };
   const before = run.stories.size;
   const found = page.querySelectorAll("main article").length;
@@ -201,7 +198,7 @@ const near = new IntersectionObserver(
 );
 
 // A page that opens with its end in sight stays as it is until the reader goes on.
-let scrolled = false;
+let scrolled;
 
 // watchEnd looks again whether the end is near, even if it was before.
 function watchEnd() {
@@ -209,7 +206,7 @@ function watchEnd() {
   if (scrolled && more?.isConnected && main.querySelector("article")) near.observe(more);
 }
 
-if (more) {
+function followEnd({ signal }) {
   // One too short to scroll still hears of the wheel or finger. The sidebar and menus scroll by themselves.
   const going = new AbortController();
   const start = (event) => {
@@ -218,23 +215,28 @@ if (more) {
     going.abort();
     watchEnd();
   };
-  for (const type of ["scroll", "touchmove", "wheel"])
-    document.addEventListener(type, start, { passive: true, signal: going.signal });
-  document.addEventListener("visibilitychange", watchEnd);
+  const heard = { passive: true, signal: AbortSignal.any([going.signal, signal]) };
+  // Going to a page's place, once it is swapped in, isn't the reader's scrolling.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      for (const type of ["scroll", "touchmove", "wheel"])
+        document.addEventListener(type, start, heard);
+    }),
+  );
+  document.addEventListener("visibilitychange", watchEnd, { signal });
   more.addEventListener("click", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     pressed = true;
     loadMore();
   });
-  new MutationObserver(() => (more.href = following(further, run))).observe(main, {
-    attributeFilter: ["class", "data-skipped"],
-    subtree: true,
-  });
+  const reading = new MutationObserver(() => (more.href = following(further, run)));
+  reading.observe(main, { attributeFilter: ["class", "data-skipped"], subtree: true });
+  signal.addEventListener("abort", () => reading.disconnect());
 }
 
 const titles = ".title, h1 a";
-let last = document.querySelector(".story");
+let last;
 
 function current() {
   return document.activeElement.closest("article") ?? last;
@@ -367,3 +369,29 @@ function endSwipe(event) {
 
 document.addEventListener("pointerup", endSwipe);
 document.addEventListener("pointercancel", endSwipe);
+
+function beginSkimming() {
+  near.disconnect();
+  clearTimeout(hiding);
+  undo = document.querySelector("#undo");
+  undo?.querySelector("button").addEventListener("click", unskip);
+  main = document.querySelector("main");
+  more = document.querySelector(".more");
+  news = document.createElement("p");
+  news.className = "news";
+  news.role = "status";
+  more?.after(news);
+  added = new Map();
+  further = more?.href;
+  loading = pressed = scrolled = false;
+  run = {
+    start: Number(new URLSearchParams(location.search).get("from")),
+    stories: new Set(main.querySelectorAll("article")),
+  };
+  last = document.querySelector(".story");
+  skipped = swipe = null;
+  if (more) followEnd(stay);
+}
+
+beginSkimming();
+document.addEventListener("today:swap", beginSkimming);
