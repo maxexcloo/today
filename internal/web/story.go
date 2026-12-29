@@ -51,6 +51,15 @@ func (i story) Artwork() string {
 	return "https://static.pocketcasts.com/discover/images/webp/480/" + i.Show + ".webp"
 }
 
+// Sound is the address of an episode's audio for the player, or "" when it has none that is safe to play.
+func (i story) Sound() string {
+	link, err := url.Parse(i.Audio)
+	if err != nil || i.Source != "podcast" || link.Scheme != "https" || link.Hostname() == "" || link.User != nil {
+		return ""
+	}
+	return link.String()
+}
+
 // Reading is a book's status and how far the reader is in it, such as Reading · 42%, or "" when neither says much.
 func (i story) Reading() string {
 	var parts []string

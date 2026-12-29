@@ -15,6 +15,7 @@ const columns = `id, source, external_id, title, url, discussion_url, section, p
   IFNULL(kind, ''), IFNULL(width, 0), IFNULL(height, 0), IFNULL(hls, ''), IFNULL(mp4, ''),
   COALESCE((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0), ` + isListed + `,
   IFNULL((SELECT show FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT length FROM episodes WHERE episodes.item_id = items.id), 0),
+  IFNULL((SELECT audio FROM episodes WHERE episodes.item_id = items.id), ''), IFNULL((SELECT position FROM episodes WHERE episodes.item_id = items.id), 0),
   CASE source WHEN 'youtube' THEN IFNULL((SELECT channel FROM videos WHERE videos.url = items.url), '') ELSE '' END,
   IFNULL((SELECT status FROM books WHERE books.item_id = items.id), ''), IFNULL((SELECT progress FROM books WHERE books.item_id = items.id), 0)`
 
@@ -46,6 +47,8 @@ type Item struct {
 	Media         Media
 	Show          string // The ID of an episode's show.
 	Length        int    // An episode's, in seconds, or 0 when it isn't known.
+	Audio         string // Where an episode's audio is, as its show gave it, or "".
+	Position      int    // How far the reader is in an episode, in seconds.
 	Channel       string // The ID of a video's channel on YouTube, or "" when it isn't known.
 	BookStatus    string // BookOrbit's name for a book's, such as reading, or "".
 	BookProgress  int    // How far the reader is in a book, from 0 to 100.
@@ -216,7 +219,7 @@ func (s *Store) items(ctx context.Context, where string, args ...any) ([]Item, e
 		var at int64
 		if err := rows.Scan(&i.ID, &i.Source, &i.ExternalID, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &i.Points,
 			&i.Comments, &i.Picture, &at, &i.Rating, &i.Read, &i.Watch, &i.PlaylistItem, &i.Score,
-			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Channel,
+			&i.Media.Kind, &i.Media.Width, &i.Media.Height, &i.Media.HLS, &i.Media.MP4, &i.Bookmarked, &i.Listed, &i.Show, &i.Length, &i.Audio, &i.Position, &i.Channel,
 			&i.BookStatus, &i.BookProgress); err != nil {
 			return nil, err
 		}

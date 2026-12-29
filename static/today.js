@@ -128,11 +128,11 @@ for (const details of [side, ...side.querySelectorAll("details")])
   });
 showPlace(side);
 
-// Only one video plays at a time. YouTube's player gives way to its still when another starts.
+// Only one video or episode plays at a time. YouTube's player gives way to its still when another starts.
 let player, still;
 
 function stopOthers(playing) {
-  for (const video of document.querySelectorAll("video")) if (video !== playing) video.pause();
+  for (const each of document.querySelectorAll("audio, video")) if (each !== playing) each.pause();
   player?.replaceWith(still);
   player = null;
 }
@@ -142,7 +142,8 @@ document.addEventListener(
   "play",
   (event) => {
     stopOthers(event.target);
-    markRead(event.target.closest("article"));
+    const story = event.target.closest("article"); // The player at the bottom is in none.
+    if (story) markRead(story);
   },
   true,
 );

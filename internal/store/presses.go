@@ -31,7 +31,7 @@ type Press struct {
 	Kind   string
 	Entry  int64 // Its ID in Miniflux, or 0.
 	Video  string
-	Value  int  // What is chosen now.
+	Value  int  // What is chosen now, or an episode's position in seconds.
 	Held   bool // Whether the service already has it so.
 }
 
@@ -95,15 +95,16 @@ func (s *Store) Unskip(ctx context.Context, id int64) error {
 }
 
 // Presses are those of the kinds still to be sent, the oldest first. An episode Pocket Casts said nothing
-// of has none of what can be chosen for it.
+// of has none of what can be chosen for it. A position is always sent, as it may have moved there since.
 func (s *Store) Presses(ctx context.Context, kinds ...string) ([]Press, error) {
 	encoded, err := array(kinds)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
+	rows, err := s.db.QueryContext(ctx, `SELECT number, id, u.kind, external_id, url, chosen, u.kind != 'position' AND IFNULL(value = chosen, u.kind IN ('played', 'starred', 'upnext') AND chosen = 0) FROM
 		(SELECT number, id, kind, external_id, url, CASE kind WHEN 'read' THEN read WHEN 'like' THEN rating
-			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN rating = 1 WHEN 'upnext' THEN watch = 'later' ELSE `+isStarrable+` END AS chosen
+			WHEN 'played' THEN watch = 'watched' WHEN 'starred' THEN rating = 1 WHEN 'upnext' THEN watch = 'later'
+			WHEN 'position' THEN IFNULL((SELECT position FROM episodes WHERE item_id = id), 0) ELSE `+isStarrable+` END AS chosen
 		FROM unsent JOIN items ON id = item_id WHERE kind IN (SELECT value FROM json_each(?))) u
 		LEFT JOIN synced ON synced.item_id = id AND synced.kind = u.kind ORDER BY number`, encoded)
 	if err != nil {

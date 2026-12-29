@@ -2,8 +2,15 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
+
+// placedHere is whether an episode's position is the reader's from here, and still to be sent or sent after a time.
+func placedHere(sent string) string {
+	return `(EXISTS (SELECT 1 FROM unsent WHERE unsent.item_id = episodes.item_id AND kind = 'position')
+	OR EXISTS (SELECT 1 FROM synced WHERE synced.item_id = episodes.item_id AND kind = 'position' AND sent > ` + sent + `))`
+}
 
 const inPodcasts = `(SELECT url FROM ` + held + ` JOIN lists ON lists.id = list_id WHERE service = 'podcast')`
 
@@ -16,9 +23,10 @@ type Episode struct {
 	At        time.Time
 	Length    int64 // In seconds, or 0.
 	Audio     string
-	Position  int64 // How far the reader is, in seconds.
-	Placed    bool  // Whether the position is known.
-	Asked     bool  // Whether its own state was just asked for, so that its length isn't missing for want of that.
+	Position  int64         // How far the reader is, in seconds.
+	Placed    bool          // Whether the position is known.
+	Grace     time.Duration // How long a position sent from here is believed over this one.
+	Asked     bool          // Whether its own state was just asked for, so that its length isn't missing for want of that.
 }
 
 // KeepEpisode stores an episode, or adds to what is known of one. One whose length isn't known yet is
@@ -40,9 +48,9 @@ func (s *Store) KeepEpisode(ctx context.Context, e Episode) error {
 		_, err := exec(`INSERT INTO episodes (item_id, show, length, position, audio, asked) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM items WHERE source = 'podcast' AND external_id = ?1
 			ON CONFLICT (item_id) DO UPDATE SET show = CASE excluded.show WHEN '' THEN show ELSE excluded.show END,
 			length = CASE excluded.length WHEN 0 THEN length ELSE excluded.length END,
-			position = CASE WHEN ?7 THEN excluded.position ELSE position END,
+			position = CASE WHEN ?7 AND NOT `+placedHere("?8")+` THEN excluded.position ELSE position END,
 			audio = CASE excluded.audio WHEN '' THEN audio ELSE excluded.audio END`,
-			e.ID, e.Show, e.Length, e.Position, e.Audio, asked, e.Placed)
+			e.ID, e.Show, e.Length, e.Position, e.Audio, asked, e.Placed, time.Now().Add(-e.Grace).Unix())
 		return err
 	})
 }
@@ -70,10 +78,36 @@ func (s *Store) ShowTitles(ctx context.Context) (map[string]string, error) {
 	return shows, rows.Err()
 }
 
-// Playback is where an episode's audio is and how far the reader is in it, in seconds.
-func (s *Store) Playback(ctx context.Context, id int64) (audio string, position int64, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT audio, position FROM episodes WHERE item_id = ?`, id).Scan(&audio, &position)
-	return audio, position, err
+// SetPosition keeps how far the reader is in an episode, in seconds, for Pocket Casts to be sent. At its end, it
+// is played too. It gives sql.ErrNoRows for anything but an episode.
+func (s *Store) SetPosition(ctx context.Context, id, position int64, ended bool) error {
+	return s.together(ctx, func(exec execute) error {
+		placed, err := exec(`UPDATE episodes SET position = ? WHERE item_id = ? AND item_id IN (SELECT id FROM items WHERE `+isPodcast+`)`, position, id)
+		if err != nil {
+			return err
+		}
+		if placed == 0 {
+			return sql.ErrNoRows
+		}
+		statements := []string{unsent("position", isPodcast)}
+		if ended {
+			statements = append(statements, `UPDATE items SET watch = 'watched' WHERE id = ?1`, unsent("played", isPodcast), unsent("upnext", isPodcast))
+		}
+		for _, statement := range statements {
+			if _, err := exec(statement, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Playback is where an episode's audio is and how far the reader is in it, in seconds. Ours is whether that is
+// from here, and still to be sent or sent within grace.
+func (s *Store) Playback(ctx context.Context, id int64, grace time.Duration) (audio string, position int64, ours bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT audio, position, `+placedHere("?2")+` FROM episodes WHERE item_id = ?1`,
+		id, time.Now().Add(-grace).Unix()).Scan(&audio, &position, &ours)
+	return audio, position, ours, err
 }
 
 // AskSoon has the episodes' own states asked for with the next, unless that was done lately.

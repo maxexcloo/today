@@ -697,3 +697,107 @@ func TestDisconnectKeepsEverythingButTheSignIn(t *testing.T) {
 		t.Errorf("got %v after asking for %q", err, l.Casts.Asked[asked:])
 	}
 }
+
+// at is what is sent for how far the reader is in the first episode.
+func at(position, status int) string {
+	return fmt.Sprintf(`/sync/update_episode {"duration":3720,"podcast":"%s","position":%d,"status":%d,"uuid":"%s"}`, apptest.UUID(100), position, status, apptest.UUID(1))
+}
+
+func place(l apptest.Podcasts, position string, ended string) {
+	l.Helper()
+	l.Presses("/item/3/position", url.Values{"position": {position}, "ended": {ended}})
+}
+
+func placed(l apptest.Podcasts, want int) {
+	l.Helper()
+	if got := l.Item(3).Position; got != want {
+		l.Errorf("at %d, want %d", got, want)
+	}
+}
+
+func TestPositionBothWays(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Casts.Set(1, "playedUpTo", 100)
+	l.Again(false)
+	placed(l, 100)
+
+	// Until it is sent, no reading changes it, whether or not sending works.
+	place(l, "130", "")
+	place(l, "160", "")
+	l.Casts.Say("/sync/update_episode", "", http.StatusBadGateway)
+	l.Casts.Played = []string{apptest.UUID(1)}
+	l.Do(`UPDATE episodes SET asked = 0`)
+	l.Again(true)
+	placed(l, 160)
+	l.Changed()
+	l.Casts.Say("/sync/update_episode", "", 0)
+	l.Send(false)
+	l.Changed(at(160, pocketcasts.StatusInProgress)) // Only the last.
+	l.Send(false)
+	l.Changed()
+
+	// Pocket Casts can take a while to say so itself.
+	l.Again(false)
+	placed(l, 160)
+	l.Settle()
+	l.Casts.Set(1, "playedUpTo", nil)
+	l.Again(false)
+	placed(l, 160)
+	l.Casts.Set(1, "playedUpTo", 900)
+	l.Casts.Fresh = []string{apptest.UUID(2)} // Only what was listened to has it now.
+	l.Again(false)
+	placed(l, 900)
+
+	// The same place as was last sent is news when it moved there since.
+	place(l, "160", "")
+	l.Send(false)
+	l.Changed(at(160, pocketcasts.StatusInProgress))
+	placed(l, 160)
+}
+
+func TestPlayingToTheEnd(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Watch("3", "later")
+	l.Send(false)
+	l.Casts.Lock()
+	l.Casts.Changes = nil
+	l.Casts.UpNext = []string{apptest.UUID(1)}
+	l.Casts.Unlock()
+	place(l, "3719", "1")
+	l.IsWatch(3, "watched")
+	l.Send(false)
+	// It still says how it was, which must not bring the old position back.
+	l.Changed(at(3719, pocketcasts.StatusPlayed), at(3719, pocketcasts.StatusPlayed), fmt.Sprintf(`/up_next/remove {"uuids":["%s"],"version":2}`, apptest.UUID(1)))
+	l.Again(false)
+	l.IsWatch(3, "watched")
+	placed(l, 3719)
+
+	// Listening again leaves it played.
+	place(l, "30", "")
+	l.Send(false)
+	l.Changed(at(30, pocketcasts.StatusPlayed))
+	l.IsWatch(3, "watched")
+}
+
+func TestPositionPastTheLengthKnown(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	place(l, "3800", "")
+	l.Send(false)
+	l.Changed(fmt.Sprintf(`/sync/update_episode {"podcast":"%s","position":3800,"status":2,"uuid":"%s"}`, apptest.UUID(100), apptest.UUID(1)))
+}
+
+func TestRefusedPositionIsNotSentAgain(t *testing.T) {
+	l := apptest.WithPodcasts(t)
+	l.Again(false)
+	l.Casts.Say("/sync/update_episode", "", http.StatusBadRequest)
+	place(l, "50", "")
+	l.Send(false)
+	asked := len(l.Casts.Asked)
+	l.Send(false)
+	if len(l.Casts.Asked) != asked {
+		t.Errorf("asked for %q", l.Casts.Asked[asked:])
+	}
+	placed(l, 50)
+}
