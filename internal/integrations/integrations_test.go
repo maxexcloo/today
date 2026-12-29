@@ -13,6 +13,7 @@ import (
 	"github.com/maxexcloo/today/internal/apptest"
 	"github.com/maxexcloo/today/internal/config"
 	"github.com/maxexcloo/today/internal/integration"
+	"github.com/maxexcloo/today/internal/store"
 )
 
 func TestOnlyWhatIsSetUpIsConfigured(t *testing.T) {
@@ -134,6 +135,7 @@ func TestRedirectsFromServicesWithAKeyAreNotFollowed(t *testing.T) {
 	}))
 	defer proxy.Close()
 	l.Config.Karakeep.URL, l.YouTubeAPI = proxy.URL, proxy.URL
+	l.SetModel(proxy.URL)
 	l.SetMiniflux(proxy.URL)
 	l.Do(`INSERT INTO unsent (item_id, kind) VALUES (3, 'read')`)
 	l.Do(`INSERT INTO bookmarks (item_id, wanted, at, bookmark_id, created) VALUES (3, 0, 1, 'one', 1)`)
@@ -151,6 +153,9 @@ func TestRedirectsFromServicesWithAKeyAreNotFollowed(t *testing.T) {
 	}
 	if _, err := l.App.YouTube.Lists(t.Context()); err == nil {
 		t.Error("YouTube worked")
+	}
+	if _, err := l.App.AI.Summarise(t.Context(), store.Item{Title: "A story"}, integration.Thread{Replies: []integration.Comment{{Body: "A comment"}}}); err == nil {
+		t.Error("the AI model worked")
 	}
 	if len(followed) > 0 {
 		t.Errorf("a redirect was followed: %s", <-followed)
