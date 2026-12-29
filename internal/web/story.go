@@ -20,7 +20,7 @@ type card struct {
 	story
 	Again  bool     // Whether the page has the item already, in another group.
 	Files  bool     // Whether its menu is Add to List, for Karakeep's lists.
-	Lists  []choice // Those its menu shows: a video's playlists, those that hold an episode or, on Saved, Karakeep's.
+	Lists  bool     // Whether it has a menu of lists, which has them once it is opened.
 	Eager  bool     // Whether its thumbnail is likely in sight when the page opens.
 	From   int64    // The list shown, when the card can move from it.
 	Held   bool     // Whether a Karakeep list holds its link, so that it stays saved.
@@ -66,6 +66,15 @@ func (c card) Extras(karakeep bool) bool {
 		return true
 	}
 	return c.Leaves() || c.Source != "youtube" && (karakeep || c.Queues())
+}
+
+// Filing is where its menu's lists come from, which is a page of them without the script.
+func (c card) Filing() string {
+	address := "/item/" + itoa(c.ID) + "/lists"
+	if c.ID == 0 {
+		address += "?" + url.Values{"source": {c.Source}, "url": {c.URL}}.Encode()
+	}
+	return address
 }
 
 // Leaves is whether it is a video still in Queue from before YouTube was connected, or starred in Miniflux, which
@@ -247,4 +256,15 @@ var sourceNames = map[string]string{"book": "Book", "feed": "Feed", "hn": "Hacke
 type choice struct {
 	store.List
 	In bool
+}
+
+// listsFor are the lists in an item's menu: every playlist for a video, only those that hold it for an episode, and
+// Karakeep's for anything else.
+func listsFor(lists []store.List, in map[store.Filing]bool, i store.Item) (found []choice) {
+	for _, l := range lists {
+		if in := in[store.Filing{List: l.ID, URL: i.URL}]; l.Service == i.Shelf() && (l.Editable || l.Service == "youtube" || in && l.Service == "podcast") {
+			found = append(found, choice{l, in})
+		}
+	}
+	return found
 }

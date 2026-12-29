@@ -25,6 +25,19 @@ func (t *Test) Page(path string) string {
 	return response.Body.String()
 }
 
+// Menu is what the script gets to fill in an item's menu of lists.
+func (t *Test) Menu(path string) string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.Header.Set("Sec-Fetch-Dest", "empty")
+	response := httptest.NewRecorder()
+	t.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("%s: got %d", path, response.Code)
+	}
+	return response.Body.String()
+}
+
 // Code is the status an address gives.
 func (t *Test) Code(path string) int {
 	response := httptest.NewRecorder()

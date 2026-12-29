@@ -482,9 +482,8 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 	return empty{Title: "No Stories Yet"}
 }
 
-// file gives cards whether they are saved, and the lists their menus show: every playlist for a video, or for an
-// episode only those that hold it. A story has Karakeep's only on Saved, as Save only saves it elsewhere. Those in the
-// list shown also get the ones they can move to.
+// file gives cards whether they are saved, and whether they have a menu of lists and any holds them. A story has
+// Karakeep's only on Saved, as Save only saves it elsewhere. Those in the list shown also get the ones they can move to.
 func (s *server) file(ctx context.Context, groups []group, shown int64, saved bool) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
@@ -527,18 +526,12 @@ func (s *server) file(ctx context.Context, groups []group, shown int64, saved bo
 			if in[store.Filing{List: store.QueueOwn, URL: c.URL}] && c.Watch == "later" {
 				c.Watch = "" // It is on its way to a playlist.
 			}
-			var choices []choice
 			var holders []int64
-			for _, l := range lists {
-				if in := in[store.Filing{List: l.ID, URL: c.URL}]; l.Service == c.Shelf() && (l.Editable || l.Service == "youtube" || in && l.Service == "podcast") {
-					choices = append(choices, choice{l, in})
-					c.Listed = c.Listed || in
-				}
-			}
-			if c.Files = saved && c.Shelf() == "karakeep"; c.Files || c.Shelf() != "karakeep" {
-				c.Lists = choices
-			}
+			choices := listsFor(lists, in, c.Item)
+			c.Files = saved && c.Shelf() == "karakeep"
+			c.Lists = len(choices) > 0 && (c.Files || c.Shelf() != "karakeep")
 			for _, l := range choices {
+				c.Listed = c.Listed || l.In
 				if l.In && l.Editable && slices.Contains(l.Above, shown) {
 					holders = append(holders, l.ID)
 				}

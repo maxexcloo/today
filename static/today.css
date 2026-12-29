@@ -1923,6 +1923,24 @@ main > .unseen + h2 {
   width: min(300px, 100vw - 24px);
 }
 
+.menu p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+/* On a page of its own. */
+.menu:not([popover]) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  max-height: none;
+  padding: 0;
+  width: auto;
+}
+
 .popup {
   width: min(420px, 100vw - 24px);
 }
@@ -2304,7 +2322,7 @@ main > .unseen + h2 {
 }
 
 .hn .lead button span,
-.hn .tail button span {
+.hn .tail :is(a, button) span {
   clip-path: inset(50%);
   height: 1px;
   overflow: hidden;
@@ -2325,7 +2343,7 @@ main > .unseen + h2 {
 }
 
 .hn .lead button,
-.hn .tail button {
+.hn .tail :is(a, button) {
   border-radius: 5px;
   color: var(--muted);
   display: grid;
@@ -2335,7 +2353,7 @@ main > .unseen + h2 {
   width: 28px;
 }
 
-.hn > .line button svg {
+.hn > .line :is(button, .tail a) svg {
   height: 15px;
   width: 15px;
 }
@@ -3026,12 +3044,12 @@ pre {
   }
 
   .hn .lead button,
-  .hn .tail button {
+  .hn .tail :is(a, button) {
     height: var(--touch);
     width: var(--touch);
   }
 
-  .hn > .line button svg {
+  .hn > .line :is(button, .tail a) svg {
     height: 18px;
     width: 18px;
   }
@@ -3061,7 +3079,7 @@ pre {
     white-space: nowrap;
   }
 
-  .hn > .line:has(.filing) .tail button {
+  .hn > .line:has(.filing) .tail :is(a, button) {
     width: clamp(28px, (100vw - 258px) / 3, var(--touch));
   }
 
@@ -3578,6 +3596,36 @@ body:has(.player:not([hidden])) {
 @media (hover: none), (scripting: none) {
   .round > .help {
     display: none;
+  }
+}
+
+/* A menu of lists is filled in by the script, so a link takes its button's place without it. */
+@media (scripting: none) {
+  noscript {
+    display: contents;
+  }
+
+  noscript .on,
+  .hn .tail noscript .on {
+    color: var(--accent);
+  }
+
+  noscript .on svg {
+    --cut: var(--card);
+    fill: currentColor;
+  }
+
+  .quick .on {
+    color: #ffffff;
+  }
+
+  .quick .on svg {
+    --cut: var(--fill);
+    background: var(--fill);
+  }
+
+  [popovertarget^="lists-"] {
+    display: none !important;
   }
 }
 

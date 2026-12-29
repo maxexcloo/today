@@ -67,6 +67,9 @@ func checkMarkup(t *testing.T, path, page string) {
 
 const thumbs = `(?s)class="votes".*?title="Like"><svg aria-hidden="true"><use href="#icon-thumb-up".*?title="Dislike"><svg aria-hidden="true"><use href="#icon-thumb-down"`
 
+// noscript finds what is there only without scripts.
+var noscript = regexp.MustCompile(`(?s)<noscript>.*?</noscript>`)
+
 func TestTilesHaveTheirActions(t *testing.T) {
 	l := apptest.WithPodcasts(t)
 	l.Again(false)
@@ -84,7 +87,7 @@ func TestTilesHaveTheirActions(t *testing.T) {
 	} {
 		page := inView(l.Test, path, "thumbnails")
 		checkMarkup(t, path, page)
-		tiles := tile.FindAllString(page, -1)
+		tiles := tile.FindAllString(noscript.ReplaceAllString(page, ""), -1)
 		if len(tiles) == 0 {
 			t.Fatalf("%s has no tiles", path)
 		}
@@ -128,7 +131,6 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 	l.Sync(false)
 	l.Do(`UPDATE lists SET editable = 0 WHERE title = 'fixed'`)
 	mine := apptest.Itoa(l.ListOf("youtube", "mine").ID)
-	menu := regexp.MustCompile(`(?s)<div popover id="lists-2".*?</div>`)
 	expect := func(listed, queued bool) {
 		t.Helper()
 		for _, view := range []string{"cards", "list", "thumbnails"} {
@@ -142,7 +144,7 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 			if listed {
 				choice = `name="remove" value="` + mine + `"`
 			}
-			found := menu.FindString(page)
+			found := l.Menu("/item/2/lists")
 			if strings.Count(found, "<button") != 2 || strings.Contains(found, "Today") || strings.Contains(found, "behind-queue") || strings.Contains(found, "/watch") {
 				t.Errorf("%s: got %s", view, found)
 			}
@@ -151,7 +153,7 @@ func TestVideosHaveOnePlaylistMenu(t *testing.T) {
 					t.Errorf("%s has no %s in %s", view, want, found)
 				}
 			}
-			if strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, listed)) {
+			if strings.Contains(page, `value="`+mine+`"`) || !strings.Contains(page, `href="/item/2/lists" title="Playlists">`) || strings.Count(page, `popovertarget="lists-2"`) != 1 || !strings.Contains(page, fmt.Sprintf(`popovertarget="lists-2" aria-pressed="%t" title="Playlists"`, listed)) {
 				t.Errorf("%s: the button is wrong in %s", view, page)
 			}
 			// One queued before YouTube was connected has Queue too, to take it out.
