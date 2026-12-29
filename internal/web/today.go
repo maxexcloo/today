@@ -136,6 +136,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	var groups []group
 	older := ""
+	held, matched := false, false // Whether there is anything on these days, and anything the filter keeps, read or not.
 	if v.List != nil {
 		items, err := s.store.Contents(r.Context(), *v.List)
 		if err != nil {
@@ -170,13 +171,15 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			fail(w, err)
 			return
 		}
-		groups = v.shelves(items)
+		groups, matched = v.shelves(items), len(items) > 0
 	} else {
 		add := func(heading string, items []store.Item, err error) error {
 			if err != nil {
 				return err
 			}
 			likely, unlikely := v.choose(items)
+			held, matched = held || len(items) > 0, matched || len(likely)+len(unlikely) > 0
+			likely, unlikely = v.hide(likely), v.hide(unlikely)
 			shown := []group{{day: heading, Cards: cards(likely, 1)}, {day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)}}
 			if v.Source == "hn" {
 				tiers := tiers(items)
@@ -198,12 +201,12 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, start, start.AddDate(0, 0, 1))
 				err = cmp.Or(err, add(v.heading(start), items, failed))
 			}
-			next, any := last.AddDate(0, 0, -2), true
-			if (v.Name != "" || v.Source == "stremio") && err == nil { // A channel or show can be quiet for weeks, as can TV.
-				next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, next.AddDate(0, 0, 1))
-			}
-			if any {
-				older = v.With("day", next.Format(time.DateOnly))
+			if err == nil { // Days without anything are skipped.
+				var next time.Time
+				var any bool
+				if next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Unread, last.AddDate(0, 0, -1)); any {
+					older = v.With("day", next.Format(time.DateOnly))
+				}
 			}
 		}
 		if err != nil {
@@ -272,7 +275,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	s.render(w, "today.gohtml", map[string]any{
 		"Briefing": briefing,
 		"Connect":  connect,
-		"Empty":    s.empty(v, connect.Name != "", status),
+		"Empty":    s.empty(v, connect.Name != "", held, matched, status),
 		"Creates":  s.edits(r.Context(), service),
 		"Groups":   groups,
 		"List":     v.List,
@@ -341,7 +344,9 @@ type empty struct {
 	Read        string // The address showing read stories too, when those are hidden.
 }
 
-func (s *server) empty(v view, connect bool, status []integration.Status) empty {
+// empty explains a page without cards, given whether it offers to connect a service, and whether there is anything on
+// its days and anything its filter keeps.
+func (s *server) empty(v view, connect, held, matched bool, status []integration.Status) empty {
 	l := v.List
 	switch {
 	case l != nil && l.Service == "youtube":
@@ -374,7 +379,9 @@ func (s *server) empty(v view, connect bool, status []integration.Status) empty 
 		return empty{Title: "Nothing in Queue", Line: "Press Queue on a video to keep it here, or connect YouTube to use your playlists."}
 	case v.Source == "queue" || v.Source == "own":
 		return empty{Title: "Nothing in Queue", Line: "Use Playlists on any video to keep it here until you take it out."}
-	case v.Unread:
+	case v.Top == "homepage" && held && !matched:
+		return empty{Title: "Nothing on the Homepage", Line: "None of these stories are on Hacker News's front page now. Choose All to see them."}
+	case v.Unread && matched:
 		return empty{Title: "All Caught Up", Line: "You have read everything here.", Read: v.With("unread", "")}
 	case v.Source == "book":
 		return empty{Title: "No Books Yet", Line: "Books you read or add in BookOrbit show here."}

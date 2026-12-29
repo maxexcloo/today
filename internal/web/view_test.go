@@ -37,7 +37,7 @@ func TestChooseTakesTheTopOfASource(t *testing.T) {
 	if got, _ := (view{Source: "hn", Sort: "top"}).choose(items); len(got) != 31 || got[0].Points != 30 {
 		t.Errorf("got %d items, first %+v", len(got), got[0])
 	}
-	if got, _ := (view{Source: "hn", Unread: true}).choose(items); len(got) != 30 {
+	if got := (view{Source: "hn", Unread: true}).hide(items); len(got) != 30 || len(items) != 31 {
 		t.Errorf("got %d unread items", len(got))
 	}
 	items[3].Homepage, items[30].Homepage = true, true
@@ -95,6 +95,7 @@ func TestReadingLeavesBalancedOrder(t *testing.T) {
 	before, _ := v.choose(items)
 	items[0].Read, items[3].Read = true, true
 	after, _ := v.choose(items)
+	after = v.hide(after)
 	want := slices.DeleteFunc(before, func(i store.Item) bool { return i.ID == 1 || i.ID == 4 })
 	if !slices.EqualFunc(after, want, func(x, y store.Item) bool { return x.ID == y.ID }) {
 		t.Errorf("got %v, want %v", after, want)

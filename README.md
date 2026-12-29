@@ -9,10 +9,13 @@ person to host themselves.
 - **By Day:** a page for each source, with every Hacker News front page story and each
   subreddit's top posts, and Top 10, Top 20 and Top 50% filters. Hacker News has [hckrnews](https://hckrnews.com)'s
   others too: Homepage is what is on its front page now, and All is every story that was. Reddit's All is every post.
-- **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that.
+- **More While Scrolling:** near the end of a page, the next one is added below, and the days before after that,
+  without those that have nothing.
   Without JavaScript, or when that fails, More does it.
 - **No Reloading:** links, filters, search, the View menu and Settings change the page in place, so an episode plays on.
   They are ordinary links and forms, and work as those without JavaScript.
+- **Hide Read:** the eye at the top leaves out what you have read, and played episodes, until you press it again. It stays on
+  as you go between the sources and from News to Media.
 - **Longer Periods:** Reddit's top posts of the week, month, year or all time, as one list.
 - **For You:** with an AI model, Hacker News, YouTube, Pocket Casts, Feeds and Reddit open with what you will probably like
   first and what you probably won't last, within each day or Reddit's week. Stories with nearly the same score
@@ -53,8 +56,7 @@ person to host themselves.
 - **Subreddits:** each has its own page, and the sidebar lists every one Redlib follows with its unread
   posts. They fold away there, remembered on each device.
 - **Channels & Shows:** each channel you subscribe to on YouTube and each show you follow in Pocket Casts has a page
-  too, and they are listed under YouTube and Pocket Casts in the same way. More there skips the
-  days without anything.
+  too, and they are listed under YouTube and Pocket Casts in the same way.
 - **Most Liked or A–Z:** the top of the sidebar changes the order of subreddits, channels and shows, remembered on
   each device. Most Liked goes by the last 90 days: a like counts most, then saving, adding to a list or playlist, queueing
   and playing, then opening a post or visiting the page. A dislike takes away as much as a like adds. Those

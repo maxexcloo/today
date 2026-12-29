@@ -272,13 +272,13 @@ func (v view) choose(items []store.Item) (likely, unlikely []store.Item) {
 		}
 		ranked = top(ranked, v.Top)
 	}
-	unread := func(items []store.Item) []store.Item {
-		return slices.DeleteFunc(items, func(i store.Item) bool { return v.Unread && i.Seen() })
-	}
-	// Reading one must not move the rest, as it would if they were balanced without it: the next page
-	// would then start past some.
-	likely, unlikely = v.split(ranked)
-	return unread(likely), unread(unlikely)
+	return v.split(ranked)
+}
+
+// hide leaves out what was read, when that is hidden. It is only for items already in order: reading one must not
+// move the rest, as it would if they were balanced without it, as the next page would then start past some.
+func (v view) hide(items []store.Item) []store.Item {
+	return slices.DeleteFunc(slices.Clone(items), func(i store.Item) bool { return v.Unread && i.Seen() })
 }
 
 // pointed leaves out the stories without points, which are in no top.
