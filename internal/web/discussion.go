@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/maxexcloo/today/internal/integration"
@@ -77,15 +76,9 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if visited(r) {
-		if err := s.store.LikeOpened(r.Context(), i.ID); err != nil {
-			fail(w, err)
-			return
-		}
-		if i, err = s.store.Item(r.Context(), i.ID); err != nil {
-			fail(w, err)
-			return
-		}
+	if i, err = s.store.Item(r.Context(), i.ID); err != nil {
+		fail(w, err)
+		return
 	}
 	query := r.URL.Query()
 	summary := ""
@@ -116,12 +109,6 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 		"Replies": remarks(discussion.Replies, 0), "Comments": max(i.Comments, discussion.Count()), "Failed": failed, "Item": shown[0].Cards[0], "Look": look, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
 		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": story{i}.Headline() + " · Today",
 	})
-}
-
-// visited is whether the reader opened the page, rather than something asking for it ahead or for its headers alone.
-func visited(r *http.Request) bool {
-	ahead := r.Header.Get("Sec-Purpose") + r.Header.Get("Purpose") + r.Header.Get("X-Moz")
-	return r.Method == http.MethodGet && !strings.Contains(strings.ToLower(ahead), "prefetch")
 }
 
 // remark is a comment as the page shows it.

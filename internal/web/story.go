@@ -196,9 +196,6 @@ func (i story) Keeps() bool {
 	return slices.Contains([]string{"feed", "hn", "link", "reddit"}, i.Source)
 }
 
-// Likes is whether opening the item's comments likes it.
-func (i story) Likes() bool { return i.Rating == 0 && !i.Unliked && i.Page() != "" }
-
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
 // came from no feed, so it has its site's. What Trakt brought opens in Stremio, which took its place.
 func (i story) Kind() string {

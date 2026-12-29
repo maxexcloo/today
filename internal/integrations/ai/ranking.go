@@ -45,7 +45,7 @@ var signals = []struct {
 }{
 	{store.Disliked, 12, 2, -1},
 	{store.Saved, 12, 2, 1},
-	{store.Liked, 12, 2, 0.8}, // Opening a story's comments likes it too.
+	{store.Liked, 12, 2, 0.8}, // Opening a story's comments once liked it too.
 	{store.Opened, 6, 1, 0.3},
 	{store.Passed, 6, 1, -0.2},
 }
