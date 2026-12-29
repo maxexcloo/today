@@ -46,16 +46,15 @@ type Service struct {
 	open   *http.Client // For Cinemeta, which isn't.
 	store  *store.Store
 
+	episodesRead map[string]time.Time // When each show's were, by its ID.
+
 	mu      sync.Mutex // Guards the sign-in, here and as it is stored.
 	pairing integration.Pairing
 }
 
 // New is one that isn't started yet.
 func New(client *http.Client, st *store.Store) *Service {
-	own := *client
-	// A redirect could carry the password or key elsewhere.
-	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	s := &Service{Signal: integration.NewSignal(), API: "https://api.strem.io", Cinemeta: "https://v3-cinemeta.strem.io", client: &own, open: client, store: st}
+	s := &Service{Signal: integration.NewSignal(), API: "https://api.strem.io", Cinemeta: "https://v3-cinemeta.strem.io", client: integration.KeyClient(client), open: client, store: st}
 	s.Track(integration.Stremio, "Stremio")
 	return s
 }

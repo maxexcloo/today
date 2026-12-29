@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+CREATE INDEX IF NOT EXISTS items_url ON items (url);
 -- The IDs of the libraries in BookOrbit that books are in.
 CREATE TABLE IF NOT EXISTS book_libraries (item_id INTEGER PRIMARY KEY, library_id TEXT NOT NULL) STRICT, WITHOUT ROWID;
 -- What else is known of the books among the items: BookOrbit's name for their status and how far the reader is,

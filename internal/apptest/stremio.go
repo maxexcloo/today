@@ -168,9 +168,10 @@ func (t *Test) SignInToStremio() {
 	}
 }
 
-// Shows reads Stremio.
+// Shows reads Stremio as if all of it were due.
 func (t *Test) Shows(wantError bool) {
 	t.Helper()
+	t.App.Stremio.SyncNow()
 	if err := t.App.Stremio.Sync(t.Context()); (err != nil) != wantError {
 		t.Fatalf("got %v", err)
 	} else if err != nil && (strings.Contains(err.Error(), "hidden-") || strings.Contains(integration.Explain(err), "hidden-")) {

@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,17 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
+
+// KeyClient is a client for a service that is sent a key. It never follows a redirect, as a sign-in proxy's would
+// pass for the service's own answer, and always has a timeout.
+func KeyClient(shared *http.Client) *http.Client {
+	own := *shared
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	own.Timeout = cmp.Or(own.Timeout, 45*time.Second)
+	return &own
+}
 
 // Request sends body as JSON when there is one and returns the response's body. An answer that quotes a
 // credential from the header is kept out of the error's text.

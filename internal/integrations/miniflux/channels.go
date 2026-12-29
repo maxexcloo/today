@@ -81,9 +81,10 @@ func (m *Service) readOldEntries(ctx context.Context) error {
 	}
 }
 
-// KeepChannels removes channels from the category of YouTube's that are no longer subscribed to there. It
-// gives the category, made first if there is none, and the channels that Miniflux has no feed of.
-func (m *Service) KeepChannels(ctx context.Context, subscribed map[string]bool) (category int64, missing []string, err error) {
+// KeepChannels removes channels from the category of YouTube's that are no longer subscribed to there, when the
+// subscriptions are whole. It gives the category, made first if there is none, and the channels that Miniflux has no
+// feed of.
+func (m *Service) KeepChannels(ctx context.Context, subscribed map[string]bool, whole bool) (category int64, missing []string, err error) {
 	type group struct {
 		ID    int64
 		Title string
@@ -120,7 +121,7 @@ func (m *Service) KeepChannels(ctx context.Context, subscribed map[string]bool) 
 		}
 		if lacking[channel] {
 			delete(lacking, channel)
-		} else if feed.Category.ID == owned.ID {
+		} else if whole && feed.Category.ID == owned.ID {
 			if err := m.call(ctx, http.MethodDelete, "/feeds/"+itoa(feed.ID), nil, nil); err != nil {
 				return 0, nil, err
 			}

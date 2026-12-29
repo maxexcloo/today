@@ -81,13 +81,12 @@ type Service struct {
 }
 
 // New is one that isn't started yet.
-func New(st *store.Store) *Service {
+func New(client *http.Client, st *store.Store) *Service {
 	p := &Service{
 		Signal: integration.NewSignal(),
 		API:    "https://api.pocketcasts.com",
 		Least:  5 * time.Second,
-		// A redirect could carry a token elsewhere.
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 45 * time.Second},
+		client: integration.KeyClient(client),
 		store:  st,
 	}
 	p.Track(integration.PocketCasts, "Pocket Casts")

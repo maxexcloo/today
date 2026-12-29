@@ -32,14 +32,60 @@ type Filing struct {
 	URL  string
 }
 
-// Containing are the items that may hold every word, which is for the caller to decide. One kept from Trakt is left
-// out once Stremio has it too.
+// Containing are the items that may hold every word, the newest first, which is for the caller to decide. They have
+// only what that and choosing between them takes, and Whole gives the rest. One kept from Trakt is left out once
+// Stremio has it too.
 func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) {
 	var patterns []any
 	for _, word := range words {
 		patterns = append(patterns, pattern(word))
 	}
-	return s.items(ctx, `NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, at, IFNULL((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)
+		FROM items WHERE NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words))+`
+		ORDER BY at DESC, id DESC`, patterns...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Item
+	for rows.Next() {
+		var i Item
+		var at int64
+		if err := rows.Scan(&i.ID, &i.Source, &i.Title, &i.URL, &i.DiscussionURL, &i.Section, &at, &i.Bookmarked); err != nil {
+			return nil, err
+		}
+		i.At = time.Unix(at, 0)
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+// Whole are the same items in the same order with all that is known of them. Entries that aren't items stay as they are.
+func (s *Store) Whole(ctx context.Context, items []Item) ([]Item, error) {
+	var ids []int64
+	for _, i := range items {
+		ids = append(ids, i.ID)
+	}
+	encoded, err := array(ids)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.items(ctx, `id IN (SELECT value FROM json_each(?))`, encoded)
+	if err != nil {
+		return nil, err
+	}
+	known := map[int64]Item{}
+	for _, i := range found {
+		known[i.ID] = i
+	}
+	var whole []Item
+	for _, i := range items {
+		if found, ok := known[i.ID]; ok {
+			i = found
+		}
+		whole = append(whole, i)
+	}
+	return whole, nil
 }
 
 // Filings are what every list holds, without those nested in it.
@@ -68,13 +114,13 @@ type Stray struct {
 	Length         int // A video's, in seconds, or 0 when it isn't known.
 }
 
-// Strays are every list's. Joining these to the items found would take seconds, as entries have no index by
-// address.
+// Strays are every list's, in the order they were read, and then those of all Karakeep's bookmarks. Search keeps the
+// first of several for an address, so the order is fixed by the join.
 func (s *Store) Strays(ctx context.Context) ([]Stray, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT list_id, url, title, section, at, CASE service WHEN 'youtube' THEN IFNULL((SELECT length FROM video_lengths WHERE video_lengths.url = held.url), 0) ELSE 0 END
-		FROM (SELECT list_id, url, entries.title, section, at, service FROM entries JOIN lists ON lists.id = list_id
+		FROM (SELECT list_id, url, entries.title, section, at, service FROM entries CROSS JOIN lists ON lists.id = list_id
 		UNION ALL SELECT 0, url, title, section, at, 'karakeep' FROM `+stillKept+`) held
-		WHERE CASE WHEN service IN ('podcast', 'youtube') THEN (service, url) NOT IN (SELECT source, url FROM items) ELSE url NOT IN (SELECT url FROM items WHERE NOT `+isMedia+`) END`)
+		WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.url = held.url AND CASE WHEN service IN ('podcast', 'youtube') THEN source = service ELSE NOT `+isMedia+` END)`)
 	if err != nil {
 		return nil, err
 	}

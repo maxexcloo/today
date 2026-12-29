@@ -7,6 +7,11 @@ import (
 
 const RetryEvery = retryEvery
 
+var ErrConnect = errConnect
+
+// SetTokenURL sets where Google refreshes the sign-in.
+func (y *Service) SetTokenURL(address string) { y.oauth.Endpoint.TokenURL = address }
+
 // ForgetQueue has the Today playlist read the next time.
 func (y *Service) ForgetQueue() { y.queue.at = time.Time{} }
 
@@ -36,6 +41,6 @@ func (y *Service) Pass(d time.Duration, read bool) {
 
 // ReadSubscriptions reads them as if that were due.
 func (y *Service) ReadSubscriptions(ctx context.Context) error {
-	_, _, err := y.readSubscriptions(ctx)
+	_, _, _, err := y.readSubscriptions(ctx)
 	return err
 }

@@ -16,6 +16,8 @@ import (
 
 const minComments = 10 // Fewer than these are quicker read than summarised.
 
+var threadWait = 10 * time.Second // How long the page waits for comments before it shows without them.
+
 // discussed is the item whose comments an address is for, with the original thread's address when
 // that is in the same form.
 func (s *server) discussed(r *http.Request) (i store.Item, original string, err error) {
@@ -182,5 +184,7 @@ func (s *server) thread(ctx context.Context, i store.Item) (integration.Thread, 
 	if !ok {
 		return integration.Thread{}, errors.New("nothing gives this item's comments")
 	}
+	ctx, cancel := context.WithTimeout(ctx, threadWait)
+	defer cancel()
 	return discusser.Thread(ctx, i)
 }

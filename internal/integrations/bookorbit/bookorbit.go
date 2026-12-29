@@ -35,10 +35,7 @@ type Service struct {
 
 // New is one that isn't started yet.
 func New(conf config.BookOrbit, client *http.Client, st *store.Store) *Service {
-	own := *client
-	// BookOrbit has no reason to send the key anywhere else.
-	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	s := &Service{client: &own, conf: conf, store: st}
+	s := &Service{client: integration.KeyClient(client), conf: conf, store: st}
 	s.Job = integration.NewJob(integration.BookOrbit, "BookOrbit", every, s.Update)
 	return s
 }

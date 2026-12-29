@@ -106,9 +106,9 @@ func (s *server) showManage(w http.ResponseWriter, r *http.Request, code int, l 
 	var places []sideSection
 	lists, err := s.lists(r.Context())
 	if err == nil && l.Service != "karakeep" {
-		places, err = s.queuePlaces(r, view{List: &l}, lists)
+		places, _, err = s.queuePlaces(r, view{List: &l}, lists)
 	} else if err == nil {
-		places, err = s.savedPlaces(r, view{List: &l}, lists)
+		places, _, err = s.savedPlaces(r, view{List: &l}, lists)
 	}
 	if err != nil {
 		fail(w, err)

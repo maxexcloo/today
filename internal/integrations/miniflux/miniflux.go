@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/today/internal/config"
@@ -27,12 +28,13 @@ type Service struct {
 	starred func() // Runs when something was starred there, or no longer is.
 	store   *store.Store
 
-	reading sync.Mutex // Held while Miniflux is told or read, so an answer can't undo what it is being sent.
+	sending atomic.Bool // Whether a send is waiting to start.
+	reading sync.Mutex  // Held while Miniflux is told or read, so an answer can't undo what it is being sent.
 }
 
 // New is one that isn't started yet.
 func New(conf config.Service, client *http.Client, st *store.Store, starred func()) *Service {
-	m := &Service{client: client, conf: conf, starred: starred, store: st}
+	m := &Service{client: integration.KeyClient(client), conf: conf, starred: starred, store: st}
 	m.Job = integration.NewJob(integration.Miniflux, "Feeds", 5*time.Minute, m.Update)
 	return m
 }
@@ -45,8 +47,12 @@ func (m *Service) Meta() integration.Meta {
 // Connected is whether it is set up, as its key is its sign-in.
 func (m *Service) Connected(context.Context) bool { return m.conf.URL != "" }
 
-// SendNow sends what the reader pressed in the background, without waiting for an update.
-func (m *Service) SendNow() { go m.Send() }
+// SendNow sends what the reader pressed in the background, without waiting for an update. One still to start covers it.
+func (m *Service) SendNow() {
+	if m.sending.CompareAndSwap(false, true) {
+		go m.Send()
+	}
+}
 
 func (m *Service) call(ctx context.Context, method, path string, body, into any) error {
 	content, err := integration.Request(ctx, m.client, method, m.conf.URL+"/v1"+path, http.Header{"X-Auth-Token": {m.conf.Key}}, body)
@@ -264,6 +270,7 @@ func (m *Service) tell(ctx context.Context) error {
 func (m *Service) Send() {
 	m.reading.Lock()
 	defer m.reading.Unlock()
+	m.sending.Store(false) // Before the presses are read, so that a later one is sent too.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := m.tell(ctx); err != nil {

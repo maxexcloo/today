@@ -114,3 +114,41 @@ func TestSubscriptionsAreListed(t *testing.T) {
 		l.ExpectUnder("/youtube", want...)
 	}
 }
+
+func TestOnlyWholeSubscriptionsRemoveFeeds(t *testing.T) {
+	const one, two, unread = `{"snippet":{"resourceId":{"channelId":"UCone"}}}`, `{"snippet":{"resourceId":{"channelId":"UCtwo"}}}`, `{"snippet":{}}`
+	for name, test := range map[string]struct {
+		answer  string
+		failed  bool
+		changes []string
+	}{
+		"whole":        {`{"items":[` + one + `,` + two + `],"pageInfo":{"totalResults":2}}`, false, []string{"DELETE /v1/feeds/9", "POST /v1/feeds"}},
+		"no total":     {`{"items":[` + one + `,` + two + `]}`, false, []string{"DELETE /v1/feeds/9", "POST /v1/feeds"}},
+		"one unread":   {`{"items":[` + two + `,` + unread + `],"pageInfo":{"totalResults":2}}`, true, []string{"POST /v1/feeds"}},
+		"some missing": {`{"items":[` + two + `],"pageInfo":{"totalResults":2}}`, true, []string{"POST /v1/feeds"}},
+		"none":         {`{"items":[],"pageInfo":{"totalResults":2}}`, true, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := apptest.WithLists(t)
+			subscribed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, test.answer) }))
+			defer subscribed.Close()
+			l.YouTubeAPI = subscribed.URL
+			var changes []string
+			feeds := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method != http.MethodGet:
+					changes = append(changes, r.Method+" "+r.URL.Path)
+				case r.URL.Path == "/v1/categories":
+					io.WriteString(w, `[{"id":7,"title":"YouTube Subscriptions"}]`)
+				default:
+					fmt.Fprintf(w, `[{"id":8,"feed_url":"%[1]sUCone","category":{"id":7}},{"id":9,"feed_url":"%[1]sUCold","category":{"id":7}}]`, store.ChannelFeed)
+				}
+			}))
+			defer feeds.Close()
+			l.SetMiniflux(feeds.URL)
+			if err := l.App.YouTube.SyncSubscriptions(t.Context()); (err != nil) != test.failed || !slices.Equal(changes, test.changes) {
+				t.Errorf("got %v after %q", err, changes)
+			}
+		})
+	}
+}

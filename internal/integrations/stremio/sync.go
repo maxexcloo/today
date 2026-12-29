@@ -24,6 +24,7 @@ import (
 const (
 	atOnce     = 4 // Shows asked for together.
 	maxShows   = 50
+	showsEvery = 3 * time.Hour // Each show's episodes, as few have a new one each day.
 	newFor     = 30 * 24 * time.Hour
 	stremioWeb = "https://web.stremio.com/#/detail/"
 )
@@ -86,10 +87,10 @@ func (k kept) recent() time.Time {
 	return k.changed()
 }
 
-// watching is whether it is in progress. One played without being added to the library is both removed and
+// watching is whether it is in progress. A show's next episode has no length until it is played. One played without being added to the library is both removed and
 // temporary, and is still among what Stremio itself offers to continue. Only removed is deleted.
 func (k kept) watching() bool {
-	return (!k.Removed || k.Temp) && k.State.TimeOffset > 0 && k.State.TimeOffset < k.State.Duration
+	return (!k.Removed || k.Temp) && k.State.TimeOffset > 0 && (k.State.Duration == 0 || k.State.TimeOffset < k.State.Duration)
 }
 
 // waiting is whether it was added to the library and not watched yet.
@@ -147,6 +148,16 @@ func (s *Service) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if len(rows) == 0 {
+		held, err := s.store.Since(ctx, "stremio", time.Time{})
+		if err == nil && len(held) > 0 {
+			err = errors.New("kept the shows and films here, as Stremio gave none")
+		}
+		return err
+	}
+	if s.episodesRead == nil || s.Everything() {
+		s.episodesRead = map[string]time.Time{}
+	}
 	var titles []store.Title
 	var shows []kept
 	readable := 0
@@ -174,9 +185,11 @@ func (s *Service) Sync(ctx context.Context) error {
 	return s.readEpisodes(ctx, shows[:min(len(shows), maxShows)])
 }
 
-// readEpisodes stores the new episodes of shows. One that Cinemeta can't give is left for next time, and only all of
-// several failing is worth telling the reader.
+// readEpisodes stores the new episodes of the shows that are due. One that Cinemeta can't give is left for next time, and the reader
+// is told. It not having a show is no failure, unless it has none of several.
 func (s *Service) readEpisodes(ctx context.Context, shows []kept) error {
+	all := len(shows)
+	shows = slices.DeleteFunc(shows, func(k kept) bool { return time.Since(s.episodesRead[k.ID]) < showsEvery })
 	found, failures := make([][]store.Title, len(shows)), make([]error, len(shows))
 	var group errgroup.Group
 	group.SetLimit(atOnce)
@@ -190,18 +203,24 @@ func (s *Service) readEpisodes(ctx context.Context, shows []kept) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	failed := 0
-	for n, err := range failures {
-		if err != nil {
-			failed++
-			log.Printf("Stremio: %s: %v", shows[n].ID, err)
-		}
-	}
 	if err := s.store.SaveEpisodes(ctx, slices.Concat(found...)); err != nil {
 		return err
 	}
-	if failed > 1 && failed == len(shows) {
-		return fmt.Errorf("Cinemeta gave the episodes of none of %d shows", failed)
+	unknown := func(err error) bool { return integration.IsStatus(err, http.StatusNotFound) }
+	none := all > 1 && len(shows) == all && !slices.ContainsFunc(failures, func(err error) bool { return !unknown(err) })
+	failed := 0
+	for n, err := range failures {
+		if err != nil {
+			log.Printf("Stremio: %s: %v", shows[n].ID, err)
+		}
+		if err == nil || unknown(err) && !none {
+			s.episodesRead[shows[n].ID] = time.Now()
+		} else {
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("Cinemeta didn't give the episodes of %d of %d shows", failed, len(shows))
 	}
 	return nil
 }

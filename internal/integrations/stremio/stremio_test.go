@@ -227,13 +227,13 @@ func TestOnlyAWholeLibraryClearsAny(t *testing.T) {
 	watchLog(t)
 	l.Shows(false)
 	before := titles(t, l)
-	other := apptest.StremioTitle("series", "tt200", "A Series", 3)
+	other := c.Library[1]
 	for _, test := range []struct {
 		answer string
 		code   int
 		failed bool
 	}{
-		{`{"result":[]}`, 0, false}, {`{"result":null}`, 0, true}, {`{}`, 0, true}, {`[]`, 0, true}, {"not JSON", 0, true}, {" ", 0, true}, {"hidden-key", 502, true}, {`{"result":[]}`, 403, true},
+		{`{"result":[]}`, 0, true}, {`{"result":null}`, 0, true}, {`{}`, 0, true}, {`[]`, 0, true}, {"not JSON", 0, true}, {" ", 0, true}, {"hidden-key", 502, true}, {`{"result":[]}`, 403, true},
 		{`{"error":{"code":99,"message":"hidden-key"}}`, 0, true}, {`{"error":"hidden-key"}`, 0, true}, {`{"result":[7,null,{}]}`, 0, true}, {`{"result":[` + other + `,"text"]}`, 0, false},
 	} {
 		c.Say("/api/datastoreGet", test.answer, test.code)
@@ -266,19 +266,23 @@ func TestCinemetaFailingLeavesTheRest(t *testing.T) {
 	for _, test := range []struct {
 		answer string
 		code   int
-	}{{"", 500}, {"", 404}, {"not JSON", 0}, {"{}", 0}, {`{"meta":null}`, 0}, {`{"meta":{"videos":[]}}`, 0}} {
+		failed bool
+	}{{"", 500, true}, {"", 404, false}, {"not JSON", 0, true}, {"{}", 0, true}, {`{"meta":null}`, 0, true}, {`{"meta":{"videos":[]}}`, 0, false}} {
 		c.Say("/meta/series/tt100.json", test.answer, test.code)
-		l.Shows(false)
+		l.Shows(test.failed)
 		if found := titles(t, l); found["episode:tt100:1:1"].Title == "" || found["episode:tt200:1:1"].Title == "" || len(found) != 5 {
 			t.Errorf("%q: got %+v", test.answer, found)
 		}
 	}
-	// With none of them the library is still read, and the reader is told.
+	// With none of them the library is still read.
 	c.Say("/meta/series/tt100.json", "", 500)
 	c.Say("/meta/series/tt200.json", "", 500)
 	c.Library = c.Library[:2]
 	l.Shows(true)
 	expectQueue(t, l, "series:tt200")
+	c.Say("/meta/series/tt100.json", "", 404)
+	c.Say("/meta/series/tt200.json", "", 404)
+	l.Shows(true)
 	if len(titles(t, l)) != 5 {
 		t.Errorf("got %+v", titles(t, l))
 	}
@@ -368,4 +372,56 @@ func TestDisconnectKeepsEverythingButTheSignIn(t *testing.T) {
 	if err := s.Sync(t.Context()); err == nil || errors.Is(err, stremio.ErrConnect) || len(c.Asked) != asked {
 		t.Errorf("got %v after asking for %q", err, c.Asked[asked:])
 	}
+}
+
+func TestAnEmptyLibraryIsFineBeforeThereIsAny(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	c.Library = nil
+	l.Shows(false)
+}
+
+func TestAShowWhoseNextEpisodeHasNoLengthIsInQueue(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	c.Library = []string{
+		apptest.StremioTitle("series", "tt500", "On to the Next", 1, integration.Object{"timeOffset": 1, "duration": 0, "timesWatched": 4, "video_id": "tt500:1:5"}),
+		apptest.StremioTitle("series", "tt501", "Not Started", 1, integration.Object{"timesWatched": 4}),
+	}
+	c.Videos["tt500"], c.Videos["tt501"] = []string{}, []string{}
+	l.Shows(false)
+	expectQueue(t, l, "series:tt500")
+	if i := titles(t, l)["series:tt500"]; i.Section != "Watching" || !strings.HasSuffix(i.Resume, "/tt500:1:5") {
+		t.Errorf("got %+v", i)
+	}
+}
+
+func TestEpisodesAreReadLessOftenThanTheLibrary(t *testing.T) {
+	l, c := apptest.WithStremio(t)
+	watchLog(t)
+	asked := func(when string, want ...string) {
+		t.Helper()
+		c.Asked = nil
+		l.App.Stremio.Sync(t.Context())
+		var shows []string
+		for _, address := range c.Asked {
+			if show, ok := strings.CutPrefix(address, "GET /meta/series/"); ok {
+				shows = append(shows, strings.TrimSuffix(show, ".json"))
+			}
+		}
+		slices.Sort(shows)
+		if len(c.Asked) != len(shows)+1 || !slices.Equal(shows, want) {
+			t.Errorf("%s: asked for %q", when, c.Asked)
+		}
+	}
+	c.Say("/meta/series/tt200.json", "", 500)
+	asked("at first", "tt100", "tt200")
+	asked("after one failed", "tt200")
+	c.Say("/meta/series/tt200.json", "", 0)
+	asked("once it works", "tt200")
+	asked("soon after")
+	c.Library, c.Videos["tt600"] = append(c.Library, apptest.StremioTitle("series", "tt600", "Just Added", 0)), []string{}
+	asked("with a new show", "tt600")
+	l.App.Stremio.Pass(3 * time.Hour)
+	asked("hours later", "tt100", "tt200", "tt600")
+	l.App.Stremio.SyncNow()
+	asked("when asked to sync", "tt100", "tt200", "tt600")
 }

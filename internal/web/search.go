@@ -22,10 +22,10 @@ const (
 	maxQuery      = 200
 )
 
+var straight = strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`)
+
 // fold is text as searches compare it. Phones type curly quotes, and stories have either.
-func fold(text string) string {
-	return strings.NewReplacer("‘", "'", "’", "'", "“", `"`, "”", `"`).Replace(strings.ToLower(text))
-}
+func fold(text string) string { return straight.Replace(strings.ToLower(text)) }
 
 // fit is how well a word fits the text: 0 when it isn't there, 1 inside a word, 2 at the start of
 // one and 3 as a whole one.
@@ -80,7 +80,8 @@ func match(i store.Item, words []string) int {
 }
 
 // search finds the items holding every word, best first and then newest, with entries of the lists
-// that aren't items here. It also gives what the lists hold, with those nested in them.
+// that aren't items here. They are as Containing gives them, for Whole once some are chosen. It also gives what the
+// lists hold, with those nested in them.
 func (s *server) search(ctx context.Context, words []string, lists []store.List) ([]store.Item, map[store.Filing]bool, error) {
 	found, err := s.store.Containing(ctx, words)
 	if err != nil {
@@ -120,21 +121,21 @@ func (s *server) search(ctx context.Context, words []string, lists []store.List)
 	}
 
 	type scored struct {
-		store.Item
+		*store.Item
 		score int
 	}
 	var ranked []scored
-	for _, i := range found {
-		if score := match(i, words); score > 0 {
-			ranked = append(ranked, scored{i, score})
+	for n := range found {
+		if score := match(found[n], words); score > 0 {
+			ranked = append(ranked, scored{&found[n], score})
 		}
 	}
 	slices.SortStableFunc(ranked, func(x, y scored) int { return cmp.Or(cmp.Compare(y.score, x.score), y.At.Compare(x.At)) })
-	found = nil
-	for _, r := range ranked {
-		found = append(found, r.Item)
+	best := make([]store.Item, len(ranked))
+	for n, r := range ranked {
+		best[n] = *r.Item
 	}
-	return found, filed, nil
+	return best, filed, nil
 }
 
 // typedQuery is what was typed to search for, up to maxQuery long, and its words.
@@ -204,17 +205,25 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 	known := in == allHackerNews
 	// scope offers a place to search with how many matches it has, and shows them if it was chosen.
 	scope := func(places []place, label, path, name string, holds func(store.Item) bool) []place {
-		matches := slices.DeleteFunc(slices.Clone(found), func(i store.Item) bool { return !holds(i) })
+		matches := 0
+		for _, i := range found {
+			if holds(i) {
+				matches++
+				if name == in {
+					shown = append(shown, i)
+				}
+			}
+		}
 		if name == in {
-			shown, known = matches, true
-		} else if len(matches) == 0 && name != "" {
+			known = true
+		} else if matches == 0 && name != "" {
 			return places
 		}
 		link := url.Values{"q": {q}}
 		if name != "" {
 			link.Set("in", name)
 		}
-		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: len(matches), Path: path})
+		return append(places, place{option: option{label, "/search?" + link.Encode(), name == in}, Count: matches, Path: path})
 	}
 	var sources, holders []place
 	for _, each := range s.scopes(lists, filed) {
@@ -232,14 +241,17 @@ func (s *server) searchPage(w http.ResponseWriter, r *http.Request) {
 
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
-	groups, further := page([]group{{Cards: cards(shown, 1)}}, from)
+	further := len(shown) > from+pageSize
 	if library, ok := integration.Find[integration.Library](s.registry, integration.HackerNews); ok && in == allHackerNews && q != "" {
 		if shown, further, err = library.Search(r.Context(), q, from/pageSize, pageSize); err != nil {
 			fail(w, err)
 			return
 		}
-		groups, _ = page([]group{{Cards: cards(shown, from+1)}}, 0)
+	} else if shown, err = s.store.Whole(r.Context(), shown[min(from, len(shown)):min(from+pageSize, len(shown))]); err != nil {
+		fail(w, err)
+		return
 	}
+	groups, _ := page([]group{{Cards: cards(shown, from+1)}}, 0)
 	if err := s.file(r.Context(), groups, store.NoList); err != nil {
 		fail(w, err)
 		return

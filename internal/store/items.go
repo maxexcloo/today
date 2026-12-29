@@ -310,10 +310,12 @@ type Tally struct {
 
 // Tallies count the items of each source and subreddit, ignoring its case, channel, show or library, between two
 // times. Reddit's are those of a longer period when there is one, and books are every one held, as on their page.
+// An origin with several cases is as in the item whose ID there sorts first, whose row MIN picks.
 func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) ([]Tally, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0) FROM items
-		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1)
-			WHEN source = 'book' THEN TRUE ELSE at >= ?2 AND at < ?3 AND `+isDated+` END
+	rows, err := s.db.QueryContext(ctx, `SELECT source, `+itsOrigin+` AS origin, SUM(read = 0), MIN(external_id) FROM items
+		WHERE id IN (SELECT id FROM items WHERE source = 'book'
+			UNION ALL SELECT id FROM items WHERE at >= ?2 AND at < ?3 AND NOT (source = 'reddit' AND ?1 != '') AND `+isDated+`
+			UNION ALL SELECT id FROM listed JOIN items ON id = item_id WHERE period = ?1 AND period != '' AND source = 'reddit')
 		GROUP BY source, origin COLLATE NOCASE`, period, from.Unix(), to.Unix())
 	if err != nil {
 		return nil, err
@@ -322,7 +324,7 @@ func (s *Store) Tallies(ctx context.Context, from, to time.Time, period string) 
 	var tallies []Tally
 	for rows.Next() {
 		var t Tally
-		if err := rows.Scan(&t.Source, &t.Origin, &t.Unread); err != nil {
+		if err := rows.Scan(&t.Source, &t.Origin, &t.Unread, new(any)); err != nil {
 			return nil, err
 		}
 		tallies = append(tallies, t)
