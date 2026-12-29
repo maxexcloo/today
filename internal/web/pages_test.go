@@ -534,3 +534,57 @@ func TestOldAddressesAreGone(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryPageHasOneHeading(t *testing.T) {
+	l := apptest.WithPages(t)
+	mine := "/lists/" + apptest.Itoa(l.ListOf("karakeep", "mine").ID)
+	heading := regexp.MustCompile(`(?s)<h1([^>]*)>(.*?)</h1>`)
+	for path, want := range map[string]string{
+		"/": "Hacker News", "/feeds": "Feeds", "/item?id=99999": "Not Found", "/podcasts": "Podcasts", "/queue": "Queue", "/queue/playlist": "Today",
+		"/queue/unplayed": "Unplayed", "/r/one": "r/one", "/reddit": "Reddit", "/saved": "Saved", "/search": "Search", "/search?q=story": "Search: story",
+		"/settings": "Settings", "/youtube": "YouTube", mine: "mine", mine + "/delete": "Delete mine", mine + "/rename": "Rename mine",
+	} {
+		_, page, _ := strings.Cut(l.Page(path), "<main")
+		found := heading.FindAllStringSubmatch(page, -1)
+		if len(found) != 1 || found[0][2] != want {
+			t.Errorf("%s: got %q, want %q", path, found, want)
+		}
+	}
+}
+
+func TestStoriesAreFoundWhereverTheyAre(t *testing.T) {
+	l := apptest.New(t)
+	var items []store.Item
+	for n := range 250 {
+		id := apptest.Itoa(int64(n))
+		items = append(items, store.Item{Source: "reddit", ExternalID: id, Title: "A post", Section: "one", URL: "https://example.com/" + id, Points: 1000 - n, At: store.Midnight(time.Now())})
+	}
+	if err := l.Store.Save(t.Context(), items...); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := l.Items(t.Context(), "points = 780 OR points = 995") // The 221st and the sixth.
+	if err != nil || len(posts) != 2 {
+		t.Fatal(len(posts), err)
+	}
+	late, early := posts[0], posts[1]
+	if late.Points > early.Points {
+		late, early = early, late
+	}
+	leads := func(from, want string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		l.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, from, nil))
+		if got := response.Header().Get("Location"); response.Code != http.StatusSeeOther || got != want {
+			t.Errorf("%s: got %d to %s, want %s", from, response.Code, got, want)
+		}
+	}
+	leads("/reddit?at="+apptest.Itoa(late.ID), "/reddit?from=200")
+	leads("/reddit?from=100&at="+apptest.Itoa(early.ID), "/reddit")
+	leads("/reddit?from=100&at=nothing", "/reddit?from=100")
+	// Reading most of those before it moves it to an earlier page of what is unread.
+	if err := l.Exec(t.Context(), `UPDATE items SET read = 1 WHERE points > 850`); err != nil {
+		t.Fatal(err)
+	}
+	leads("/reddit?unread=1&from=200&at="+apptest.Itoa(late.ID), "/reddit?unread=1")
+	leads("/reddit?from=100&at="+apptest.Itoa(late.ID), "/reddit?from=200")
+}

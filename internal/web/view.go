@@ -367,6 +367,18 @@ func page(groups []group, first int) (shown []group, further bool) {
 	return shown, further
 }
 
+// position is how many cards come before an item's, or -1 when it has none.
+func position(groups []group, id string) int {
+	before := 0
+	for _, g := range groups {
+		if n := slices.IndexFunc(g.Cards, func(c card) bool { return c.ID != 0 && itoa(c.ID) == id }); n >= 0 {
+			return before + n
+		}
+		before += len(g.Cards)
+	}
+	return -1
+}
+
 func cards(items []store.Item, first int) []card {
 	var cards []card
 	for n, i := range items {

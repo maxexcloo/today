@@ -4,6 +4,9 @@
 // Aborted once another page takes the place of this one, and then made again for that.
 let stay = new AbortController();
 
+// The last pages this one took the place of, by their numbers in the history. Going back puts them back as they were.
+const kept = new Map();
+
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (event.target.matches('.menu [action$="/lists"]')) {
@@ -11,12 +14,7 @@ document.addEventListener("submit", async (event) => {
     file(button);
     return;
   }
-  if (!button.dataset.on) {
-    // The server goes back to the address this came from, which an added story isn't at.
-    const page = pageOf(event.target.closest("article"));
-    if (page) history.replaceState(null, "", page);
-    return;
-  }
+  if (!button.dataset.on) return;
   event.preventDefault();
   const response = await fetch(event.target.action, {
     body: new URLSearchParams(new FormData(event.target, button)),
@@ -35,12 +33,15 @@ document.addEventListener("submit", async (event) => {
   else if (button.matches('[data-keeps] [data-on="1"]')) showToo(story, saved);
 });
 
-// turn puts a button on or off, and the others in its form off. A thumbnail has some in its menu too.
+// turn puts a button on or off, and the others in its form off. A thumbnail has some in its menu too, as does the
+// story on a page that is kept.
 function turn(button, on) {
   const action = button.form.getAttribute("action");
-  button.form.removeAttribute("data-unrated");
-  const same = button.closest("article").querySelectorAll(`form[action="${action}"] [data-on]`);
+  const same = copies(button.closest("article")).flatMap((each) => [
+    ...each.querySelectorAll(`form[action="${action}"] [data-on]`),
+  ]);
   for (const each of same) {
+    each.form.removeAttribute("data-unrated");
     const pressed = each.dataset.on === button.dataset.on && on;
     each.setAttribute("aria-pressed", pressed);
     each.value = pressed ? (each.dataset.on.match(/\d/) ? "0" : "") : each.dataset.on;
@@ -69,12 +70,17 @@ async function file(button) {
     alert("That didn't save. Try again.");
     return;
   }
-  button.name = adding ? "remove" : "add";
-  button.setAttribute("aria-pressed", adding);
-  // Playlists is on while any of them has it.
-  const isListed = !!menu.querySelector('[aria-pressed="true"]');
-  menu.closest("article").querySelector(".playlists").setAttribute("aria-pressed", isListed);
-  if (adding) showToo(menu.closest("article"), liked); // Removing it leaves the like.
+  const story = menu.closest("article");
+  for (const each of copies(story)) {
+    const same = each.querySelector(`.menu [action$="/lists"] [value="${button.value}"]`);
+    if (!same) continue;
+    same.name = adding ? "remove" : "add";
+    same.setAttribute("aria-pressed", adding);
+    // Playlists is on while any of them has it.
+    const isListed = !!same.form.querySelector('[aria-pressed="true"]');
+    each.querySelector(".playlists")?.setAttribute("aria-pressed", isListed);
+  }
+  if (adding) showToo(story, liked); // Removing it leaves the like.
 }
 
 // A thumbnail's menu stays open for its buttons, but not once a link in it is followed.
@@ -103,12 +109,16 @@ function opened(event) {
     if (each.querySelector(".votes[data-unrated]")) showToo(each, liked);
 }
 
-// A story in the briefing can have a card here too.
+// A story in the briefing can have a card here too, and either can be on a page that is kept.
 function entries({ dataset, id }) {
-  return document.querySelectorAll(
-    `article[id="${id || dataset.id}"], .briefing [data-id="${id || dataset.id}"]`,
-  );
+  const name = id || dataset.id;
+  return [document, ...[...kept.values()].map((page) => page.main)].flatMap((page) => [
+    ...page.querySelectorAll(`article[id="${name}"], .briefing [data-id="${name}"]`),
+  ]);
 }
+
+// A list's entry that isn't stored yet has no ID to find others by.
+const copies = (story) => (story.id ? entries(story) : [story]);
 
 function markRead(story) {
   const id = story.id || story.dataset.id;
@@ -251,7 +261,6 @@ for (const type of ["load", "error"])
     },
     true,
   );
-for (const picture of document.querySelectorAll(stills)) if (picture.complete) checkStill(picture);
 
 // Reddit's MP4s are silent; the sound is in the HLS source, which not every browser can play.
 document.addEventListener(
@@ -322,10 +331,16 @@ function begin() {
   const { signal } = stay;
   // The player at the bottom is in no page, so its episode plays on.
   signal.addEventListener("abort", () => {
-    for (const each of document.querySelectorAll("main video")) each.pause();
-    player?.remove();
+    for (const each of document.querySelectorAll("main video")) {
+      if (each.paused && !each.readyState) continue;
+      each.pause();
+      each.load(); // Which lets go of what was loaded.
+    }
+    player?.replaceWith(still);
     player = null;
   });
+  // Some loaded before this listened, or while their page was kept.
+  for (const each of document.querySelectorAll(stills)) if (each.complete) checkStill(each);
   showPlace(document.querySelector(".side"));
   const [unsummarised, signIn, copy] = [
     ".summary [data-fetch]",

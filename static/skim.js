@@ -67,9 +67,9 @@ function pageOf(story) {
   return following(page.address, { start: page.run.start, stories });
 }
 
-// topStory is the first in sight that will still be here when the page is loaded again.
-function topStory() {
-  const hides = new URLSearchParams(location.search).has("unread");
+// topStory is the first in sight that will still be there when an address is loaded.
+function topStory(address = location) {
+  const hides = new URL(address).searchParams.has("unread");
   return [...document.querySelectorAll("article")].find(
     (story) => story.getBoundingClientRect().bottom > 58 && (!hides || isUnread(story)),
   );
@@ -224,12 +224,13 @@ function followEnd({ signal }) {
     }),
   );
   document.addEventListener("visibilitychange", watchEnd, { signal });
-  more.addEventListener("click", (event) => {
+  const go = (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     pressed = true;
     loadMore();
-  });
+  };
+  more.addEventListener("click", go, { signal });
   const reading = new MutationObserver(() => (more.href = following(further, run)));
   reading.observe(main, { attributeFilter: ["class", "data-skipped"], subtree: true });
   signal.addEventListener("abort", () => reading.disconnect());
@@ -369,27 +370,42 @@ function endSwipe(event) {
 document.addEventListener("pointerup", endSwipe);
 document.addEventListener("pointercancel", endSwipe);
 
+// What is about a page that another took the place of, for when it is put back.
+const states = new WeakMap();
+
 function beginSkimming() {
+  const { signal } = stay;
   near.disconnect();
   clearTimeout(hiding);
   undo = document.querySelector("#undo");
-  undo?.querySelector("button").addEventListener("click", unskip);
+  if (undo) undo.hidden = true;
+  undo?.querySelector("button").addEventListener("click", unskip, { signal });
   main = document.querySelector("main");
   more = document.querySelector(".more");
-  news = document.createElement("p");
+  news = main.querySelector(".news") ?? document.createElement("p");
   news.className = "news";
   news.role = "status";
   more?.after(news);
-  added = new Map();
-  further = more?.href;
   loading = pressed = scrolled = false;
-  run = {
-    start: Number(new URLSearchParams(location.search).get("from")),
-    stories: new Set(main.querySelectorAll("article")),
-  };
-  last = document.querySelector(".story");
+  ({ added, further, last, run } = states.get(main) ?? {
+    added: new Map(),
+    further: more?.href,
+    last: document.querySelector(".story"),
+    run: {
+      start: Number(new URLSearchParams(location.search).get("from")),
+      stories: new Set(main.querySelectorAll("article")),
+    },
+  });
   skipped = swipe = null;
-  if (more) followEnd(stay);
+  signal.addEventListener("abort", () => {
+    states.set(main, { added, further, last, run });
+    delete swipe?.article.dataset.swipe;
+    swipe?.article.classList.remove("ready");
+  });
+  if (!more) return;
+  say("");
+  more.href = following(further, run); // Some may have been read on another page.
+  followEnd(stay);
 }
 
 beginSkimming();

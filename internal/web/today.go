@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,7 +117,10 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 		v.Top = ""
 	}
 	service := v.service()
-	s.visit(r, v)
+	at := query.Get("at")
+	if at == "" { // Otherwise the page it leads to counts.
+		s.visit(r, v)
+	}
 	var places []sideSection
 	if v.inQueue() {
 		places, err = s.queuePlaces(r, v, lists)
@@ -220,6 +224,18 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	from, _ := strconv.Atoi(query.Get("from"))
 	from = max(from, 0)
+	if at != "" {
+		// It leads to the page with a story, wherever that is by now, or else to the one asked for.
+		query.Del("at")
+		if n := position(groups, at); n >= 0 {
+			query.Del("from")
+			if first := n - n%pageSize; first > 0 {
+				query.Set("from", strconv.Itoa(first))
+			}
+		}
+		http.Redirect(w, r, (&url.URL{Path: r.URL.Path, RawQuery: query.Encode()}).String(), http.StatusSeeOther)
+		return
+	}
 	groups, further := page(groups, from)
 	shown := store.NoList
 	if v.List != nil {

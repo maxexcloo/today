@@ -208,6 +208,13 @@ function drawQueue(rows) {
   queue.replaceChildren(heading, list);
 }
 
+// buttonOf is one of an episode's buttons, on this page or one that is kept.
+function buttonOf(id, name) {
+  return entries({ id })
+    .map((each) => each.querySelector(`[data-on="${name}"]`))
+    .find(Boolean);
+}
+
 async function takeOut(id, row, button) {
   button.disabled = true;
   const response = await fetch(`/item/${id}/watch`, {
@@ -219,8 +226,8 @@ async function takeOut(id, row, button) {
     alert("That didn't save. Try again.");
     return;
   }
-  const later = document.getElementById(id)?.querySelector('[data-on="later"]');
-  if (later) show(later, false);
+  const later = buttonOf(id, "later");
+  if (later) turn(later, false);
   if (!row.isConnected) return; // The queue was opened again since.
   const beside = row.nextElementSibling ?? row.previousElementSibling;
   drawQueue([...queue.querySelectorAll("li")].filter((each) => each !== row));
@@ -304,8 +311,8 @@ audio.addEventListener("ended", async () => {
     alert("That didn't save. Mark the episode as played yourself.");
     return;
   }
-  const button = document.getElementById(id)?.querySelector('[data-on="watched"]');
-  if (button) show(button, true);
+  const button = buttonOf(id, "watched");
+  if (button) turn(button, true);
 });
 
 audio.addEventListener("error", () => {

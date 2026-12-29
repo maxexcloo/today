@@ -1,5 +1,6 @@
 {{template "head" .}}
 <main>
+  {{template "heading" .}}
   <section class="card empty">
     {{with .Failed}}<p class="error" role="alert">{{.}}</p>{{end}}
     {{with .List}}

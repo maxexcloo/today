@@ -547,6 +547,12 @@ h1 {
   margin: 4px 0 8px;
 }
 
+.unseen {
+  clip-path: inset(50%);
+  position: absolute;
+  width: 1px;
+}
+
 .list h1 {
   font-size: 18px;
   font-weight: 400;
@@ -564,7 +570,7 @@ h2 {
 }
 
 /* With no filters above it, the first heading lines up with the sidebar. */
-main > h2:first-child {
+main > .unseen + h2 {
   margin-top: 0;
 }
 

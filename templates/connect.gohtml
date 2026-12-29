@@ -1,5 +1,6 @@
 {{template "head" .}}
 <main>
+  {{template "heading" .}}
   <section class="card empty connect" aria-live="polite" {{if eq .Pairing.State "waiting"}}data-waiting{{end}}>
     {{with .Pairing}}
       {{if eq .State "waiting"}}
