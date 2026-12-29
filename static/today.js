@@ -9,7 +9,7 @@ const kept = new Map();
 
 document.addEventListener("submit", async (event) => {
   const button = event.submitter;
-  if (event.target.matches('.menu [action$="/lists"]')) {
+  if (event.target.matches('[popover] [action$="/lists"]')) {
     event.preventDefault();
     file(button);
     return;
@@ -80,10 +80,82 @@ function hold(story, isHeld) {
   }
 }
 
+// What each menu of lists is asking for, by its form.
+const loads = new WeakMap();
+
+// sayIn puts a line at the end of a menu of lists, or takes it away.
+function sayIn(menu, text) {
+  let line = menu.querySelector("p");
+  if (!line) {
+    line = document.createElement("p");
+    line.role = "status";
+    menu.append(line);
+  }
+  line.hidden = !text;
+  line.textContent = text;
+}
+
+// showListed has the button of a menu of lists, and of its copies, on while any of them has the story.
+function showListed(form) {
+  const isListed = !!form.querySelector('[aria-pressed="true"]');
+  for (const each of copies(form.closest("article")))
+    each.querySelector('[popovertarget^="lists-"]')?.setAttribute("aria-pressed", isListed);
+  return isListed;
+}
+
+// loadLists fills in a menu of lists as it opens. Those it has already stay where they are, as one may be about to be
+// pressed: new ones go below, and any that are gone can't be pressed, and go the next time.
+async function loadLists(menu) {
+  const form = menu.querySelector("form");
+  loads.get(form)?.abort();
+  const load = new AbortController();
+  loads.set(form, load);
+  for (const each of form.querySelectorAll("[data-gone]")) each.remove();
+  sayIn(menu, form.querySelector("button") ? "" : "Loading…");
+  let found = null;
+  try {
+    const response = await fetch(`${form.action}?${new URLSearchParams(new FormData(form))}`, {
+      signal: load.signal,
+    });
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (response.ok) found = page.querySelector('form[action$="/lists"]');
+  } catch {
+    // It says so below.
+  }
+  if (load.signal.aborted) return;
+  if (!found) {
+    sayIn(menu, "The lists didn't load. Open this again to retry.");
+    return;
+  }
+  const next = new Map([...found.querySelectorAll("button")].map((each) => [each.value, each]));
+  for (const button of form.querySelectorAll("button")) {
+    const now = next.get(button.value);
+    next.delete(button.value);
+    button.disabled = !now || now.disabled;
+    button.setAttribute("aria-pressed", now?.getAttribute("aria-pressed") ?? false);
+    if (now) {
+      button.name = now.name;
+      button.textContent = button.title = now.title;
+    } else button.dataset.gone = "";
+  }
+  form.append(...next.values());
+  sayIn(menu, found.querySelector("p")?.textContent ?? "");
+  showListed(form);
+}
+
+document.addEventListener(
+  "beforetoggle",
+  ({ newState, target }) => {
+    if (newState === "open" && target.matches('[id^="lists-"]')) loadLists(target);
+  },
+  true,
+);
+
 // file adds a video to a playlist or a saved story to a list, or removes it, keeping the menu open for others.
 async function file(button) {
   const menu = button.form;
   const adding = button.name === "add";
+  loads.get(menu)?.abort(); // What it asked for may be from before this.
   const response = await fetch(menu.action, {
     body: new URLSearchParams(new FormData(menu, button)),
     method: "POST",
@@ -92,17 +164,16 @@ async function file(button) {
     alert("That didn't save. Try again.");
     return;
   }
+  loads.get(menu)?.abort(); // It may have been opened again since.
   const story = menu.closest("article");
-  for (const each of copies(story)) {
+  for (const each of new Set([story, ...copies(story)])) {
     const same = each.querySelector(`.menu [action$="/lists"] [value="${button.value}"]`);
-    if (!same) continue;
+    if (!same) continue; // Its menu hasn't been opened.
     same.name = adding ? "remove" : "add";
     same.setAttribute("aria-pressed", adding);
-    // Playlists or Add to List is on while any of them has it.
-    const isListed = !!same.form.querySelector('[aria-pressed="true"]');
-    each.querySelector(".playlists, .filing")?.setAttribute("aria-pressed", isListed);
-    if (each.querySelector(".filing")) hold(each, isListed);
   }
+  const isListed = showListed(menu);
+  for (const each of copies(story)) if (each.querySelector(".filing")) hold(each, isListed);
   if (adding) showToo(story, liked); // Removing it leaves the like.
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,7 +56,74 @@ func (s *server) fileItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.registry.SendNow(l.Service)
+	// The page of an item's lists leads back to the one before it.
+	if back, err := url.Parse(r.FormValue("back")); err == nil && back.Host == "" && strings.HasPrefix(back.Path, "/") && !strings.HasPrefix(back.Path, "//") {
+		http.Redirect(w, r, (&url.URL{Path: back.Path, RawQuery: back.RawQuery, Fragment: itoa(i.ID)}).String(), http.StatusSeeOther)
+		return
+	}
 	changed(w, r, i.ID)
+}
+
+// itemLists are the lists an item can go in, or for an episode those that hold it: only them for the script, which puts
+// them in the item's menu, or a page of them without it. Asking stores nothing.
+func (s *server) itemLists(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var i store.Item
+	var err error
+	if address := r.FormValue("url"); id == 0 && address != "" {
+		i, err = s.store.EntryOf(r.Context(), address, store.Item{Source: r.FormValue("source")}.Shelf())
+	} else {
+		i, err = s.store.Item(r.Context(), id)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	lists, err := s.lists(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	in, err := s.store.Placed(r.Context(), []string{i.URL})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	c := card{story: story{i}}
+	shown := map[string]any{"Card": c, "Choices": listsFor(lists, in, i)}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Header.Get("Sec-Fetch-Dest") == "empty" {
+		s.render(w, "filing", shown)
+		return
+	}
+	look, done := s.chooseLook(w, r, view{}, "thumbnails", "zoom")
+	if done {
+		return
+	}
+	places, err := s.shelfPlaces(r, view{}, i.Shelf(), lists)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	back := cameFrom(r)
+	shown["Back"] = back.String()
+	if i.ID != 0 {
+		back.Fragment = itoa(i.ID)
+	}
+	name := map[string]string{"karakeep": "Add to List", "podcast": "Lists", "youtube": "Playlists"}[i.Shelf()]
+	shown["Return"], shown["Look"], shown["Name"], shown["Places"] = back.String(), look, name, places
+	shown["Queue"], shown["Saved"], shown["Title"] = i.Shelf() != "karakeep", i.Shelf() == "karakeep", name+": "+c.Headline()+" · Today"
+	s.render(w, "filing.gohtml", shown)
+}
+
+// shelfPlaces is the sidebar of a service's lists: Queue's or Saved's.
+func (s *server) shelfPlaces(r *http.Request, v view, service string, lists []store.List) (places []sideSection, err error) {
+	if service == "karakeep" {
+		places, _, err = s.savedPlaces(r, v, lists)
+	} else {
+		places, _, err = s.queuePlaces(r, v, lists)
+	}
+	return places, err
 }
 
 // renameList gives a list the title posted.
@@ -105,10 +173,8 @@ func (s *server) showManage(w http.ResponseWriter, r *http.Request, code int, l 
 	}
 	var places []sideSection
 	lists, err := s.lists(r.Context())
-	if err == nil && l.Service != "karakeep" {
-		places, _, err = s.queuePlaces(r, view{List: &l}, lists)
-	} else if err == nil {
-		places, _, err = s.savedPlaces(r, view{List: &l}, lists)
+	if err == nil {
+		places, err = s.shelfPlaces(r, view{List: &l}, l.Service, lists)
 	}
 	if err != nil {
 		fail(w, err)

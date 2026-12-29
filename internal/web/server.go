@@ -110,6 +110,7 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 		mux.HandleFunc("POST /item/{id}/save", s.saveItem)
 	}
 	mux.HandleFunc("GET /lists/{id}", s.today(view{Source: "list"}))
+	mux.HandleFunc("GET /item/{id}/lists", s.itemLists)
 	mux.HandleFunc("POST /item/{id}/lists", s.fileItem)
 	mux.HandleFunc("POST /lists", s.createList)
 	mux.HandleFunc("GET /lists/{id}/delete", s.manageList(true))

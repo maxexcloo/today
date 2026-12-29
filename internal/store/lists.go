@@ -534,6 +534,15 @@ func (s *Store) Placed(ctx context.Context, addresses []string) (map[Filing]bool
 // EntryItem is the item for an entry of a service's list, stored first if there is none. It keeps the entry's
 // address, as another would make a second bookmark. One in Karakeep or a YouTube playlist starts liked.
 func (s *Store) EntryItem(ctx context.Context, url, service string) (Item, error) {
+	i, err := s.EntryOf(ctx, url, service)
+	if err != nil || i.ID != 0 {
+		return i, err
+	}
+	return s.Keep(ctx, i)
+}
+
+// EntryOf is the same without storing it, so it has no ID if there is none.
+func (s *Store) EntryOf(ctx context.Context, url, service string) (Item, error) {
 	items, err := s.items(ctx, "CASE WHEN "+isMedia+" THEN source ELSE 'karakeep' END = ? AND url = ?", service, url)
 	if err != nil || len(items) > 0 {
 		return lastBookmarked(items, err)
@@ -551,5 +560,5 @@ func (s *Store) EntryItem(ctx context.Context, url, service string) (Item, error
 		return Item{}, err
 	}
 	i.At = time.Unix(at, 0)
-	return s.Keep(ctx, i)
+	return i, nil
 }

@@ -180,26 +180,28 @@
 
 {{define "later"}}<button name="value" value="{{if ne .Watch "later"}}later{{end}}" data-on="later" aria-pressed="{{eq .Watch "later"}}" title="Queue">{{template "icon" "queue"}}<span><span class="past">In </span>Queue</span></button>{{end}}
 
-{{/* A video's playlists, the ones in Pocket Casts that hold an episode, or Karakeep's lists for a story on Saved. */}}
+{{/* A video's playlists, the ones in Pocket Casts that hold an episode, or Karakeep's lists for a story on Saved.
+   Without scripts a link to a page of them takes the place of each button, which the styles hide. */}}
 {{define "lists"}}
 {{if and .Picks .Lists}}
+  <noscript><a {{if .Listed}}class="on" {{end}}href="{{.Filing}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></a></noscript>
   <button type="button" class="playlists" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Playlists">{{template "icon" "queue"}}<span>Playlists</span></button>
 {{else if and .Files .Lists}}
+  <noscript><a {{if .Listed}}class="on" {{end}}href="{{.Filing}}" title="Add to List">{{template "icon" "folder"}}<span>Add to List</span></a></noscript>
   <button type="button" class="filing" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Add to List">{{template "icon" "folder"}}<span>Add to List</span></button>
 {{else if .Lists}}
+  <noscript><a {{if .Listed}}class="on" {{end}}href="{{.Filing}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></a></noscript>
   <button type="button" popovertarget="lists-{{template "key" .}}" aria-pressed="{{.Listed}}" title="Lists">{{template "icon" "folder"}}<span>Lists</span></button>
 {{end}}
 {{end}}
 
 {{define "key"}}{{if .Again}}again-{{.ID}}{{else if .ID}}{{.ID}}{{else}}{{.Entry}}{{end}}{{end}}
 
+{{/* The script fills it in each time it is opened. */}}
 {{define "menu"}}
 {{if .Lists}}
   <div popover id="lists-{{template "key" .}}" class="menu" role="group" aria-label="{{if .Picks}}Playlists{{else if .Files}}Add to List{{else}}Lists{{end}}">
-    <form method="post" action="/item/{{.ID}}/lists">
-      {{template "entry" .}}
-      {{range .Lists}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{end}}
-    </form>
+    <form method="post" action="/item/{{.ID}}/lists">{{template "entry" .}}</form>
   </div>
 {{end}}
 {{end}}

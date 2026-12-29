@@ -164,8 +164,21 @@ func TestAddToListOnSaved(t *testing.T) {
 	l := withSaved(t)
 	mine, smart := l.ListOf("karakeep", "mine"), l.ListOf("karakeep", "smart")
 	page := l.Page("/saved/reddit")
-	if strings.Count(page, `title="Add to List"`) != 3 || strings.Contains(page, `value="`+apptest.Itoa(smart.ID)+`"`) {
+	if strings.Count(page, `title="Add to List">`) != 6 || strings.Count(page, `popovertarget="lists-`) != 3 || strings.Contains(page, `value="`+apptest.Itoa(mine.ID)+`"`) {
 		t.Errorf("got %s", page)
+	}
+	// Opening the menu of a bookmark that is no item doesn't make it one.
+	items := l.Count(`SELECT COUNT(*) FROM items`)
+	address := "/item/0/lists?" + url.Values{"source": {"feed"}, "url": {savedPost}}.Encode()
+	if !strings.Contains(page, `<a href="`+html.EscapeString(address)+`"`) {
+		t.Errorf("no %s in %s", address, page)
+	}
+	found := l.Menu(address)
+	if strings.Contains(found, "<main") || !strings.Contains(found, `name="add" value="`+apptest.Itoa(mine.ID)+`" aria-pressed="false"`) || strings.Contains(found, `value="`+apptest.Itoa(smart.ID)+`"`) {
+		t.Errorf("got %s", found)
+	}
+	if now := l.Count(`SELECT COUNT(*) FROM items`); now != items {
+		t.Errorf("there are %d items, not %d", now, items)
 	}
 	if page := l.Page("/reddit"); strings.Contains(page, "Add to List") {
 		t.Error("it is on Reddit's own page")
@@ -177,8 +190,11 @@ func TestAddToListOnSaved(t *testing.T) {
 	if !slices.Contains(l.Karakeep.Lists["mine"], "away") || len(l.Karakeep.Bookmarks) != 8 {
 		t.Errorf("Karakeep has %v and %v", l.Karakeep.Lists, l.Karakeep.Bookmarks)
 	}
-	if page := l.Page("/saved/reddit"); strings.Count(page, "<article") != 3 || !strings.Contains(page, `name="remove" value="`+apptest.Itoa(mine.ID)+`" aria-pressed="true"`) {
+	if page := l.Page("/saved/reddit"); strings.Count(page, "<article") != 3 || !strings.Contains(page, `aria-pressed="true" title="Add to List"`) {
 		t.Errorf("got %s", page)
+	}
+	if found := l.Menu(address); !strings.Contains(found, `name="remove" value="`+apptest.Itoa(mine.ID)+`" aria-pressed="true"`) {
+		t.Errorf("got %s", found)
 	}
 	form.Del("add")
 	form.Set("remove", apptest.Itoa(mine.ID))

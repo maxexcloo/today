@@ -1,0 +1,19 @@
+{{template "head" .}}
+<main>
+  {{template "heading" .}}
+  <section class="card empty">
+    <h2>{{.Name}}</h2>
+    <p>{{.Card.Headline}}</p>
+    <div class="menu">{{template "filing" .}}</div>
+    <div class="buttons"><a href="{{.Return}}">Back</a></div>
+  </section>
+</main>
+{{template "foot"}}
+
+{{define "filing"}}
+<form method="post" action="/item/{{.Card.ID}}/lists">
+  {{template "entry" .Card}}
+  {{with .Back}}<input type="hidden" name="back" value="{{.}}" />{{end}}
+  {{range .Choices}}<button name="{{if .In}}remove{{else}}add{{end}}" value="{{.ID}}" aria-pressed="{{.In}}" title="{{.Name}}" {{if not .Editable}}disabled{{end}}>{{.Name}}</button>{{else}}<p>{{if eq .Card.Source "podcast"}}No playlist holds this now.{{else}}There are none to add this to.{{end}}</p>{{end}}
+</form>
+{{end}}
