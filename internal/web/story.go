@@ -119,6 +119,18 @@ func (i story) Duration() string {
 	return fmt.Sprintf("%d Hr %d Min", minutes/60, minutes%60)
 }
 
+// Stamp is a video's or episode's length as a clock (such as 12:34 or 1:02:03), or "" when it isn't known.
+func (i story) Stamp() string {
+	if i.Length <= 0 {
+		return ""
+	}
+	hours, minutes, seconds := i.Length/3600, (i.Length%3600)/60, i.Length%60
+	if hours > 0 {
+		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, seconds)
+	}
+	return fmt.Sprintf("%d:%02d", minutes, seconds)
+}
+
 // Large is whether the item's picture or video is shown large.
 func (i story) Large() bool { return i.Source == "youtube" || i.Media.Kind != "" }
 
