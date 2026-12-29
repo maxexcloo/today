@@ -2181,6 +2181,11 @@ main > .unseen + h2 {
   width: 28px;
 }
 
+/* Saved has no day above its first, so that has the room a day would. */
+.hn > .tools + .line {
+  margin-top: 14px;
+}
+
 /* The whole height of the line can be pressed. */
 .hn .lead .comments {
   align-content: center;
@@ -2975,6 +2980,50 @@ pre {
   .hn > .line button svg {
     height: 18px;
     width: 18px;
+  }
+
+  /* With Add to List too, on Saved, all but the title share one row whose columns line up down the page. Its buttons
+     are as wide as the longest time leaves room for. */
+  .hn > .line:has(.filing) {
+    gap: 0 4px;
+    position: relative;
+  }
+
+  .hn > .line:has(.filing) .numbers {
+    gap: 4px;
+    grid-template-columns: repeat(2, minmax(54px, auto));
+    padding: 0 2px;
+  }
+
+  .hn > .line:has(.filing) .tail {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .hn > .line:has(.filing) .tail time {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hn > .line:has(.filing) .tail button {
+    width: clamp(28px, (100vw - 258px) / 3, var(--touch));
+  }
+
+  /* A video's Queue is beside its title, as the row has no room for it. */
+  .hn > .line:has(.filing) .tail [action$="/watch"] {
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+
+  .hn > .line:has(.filing) .tail [action$="/watch"] button {
+    height: 30px;
+  }
+
+  .hn > .line:has(.filing):has([action$="/watch"]) > .name {
+    padding-right: var(--touch);
   }
 
   /* Filled in already, so the shorter word leaves room for a video's other links. */
