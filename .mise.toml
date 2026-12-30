@@ -1,6 +1,6 @@
 [tools]
 go = "1.27.5"
-oxlint = "latest"
+oxlint = "1.100.0"
 
 # Development
 [tasks.check]
