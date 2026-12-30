@@ -22,6 +22,7 @@ import (
 
 const (
 	every      = 10 * time.Minute
+	maxPages   = 200              // Of 50 each, and a playlist holds 5,000 videos at most.
 	retryEvery = 30 * time.Minute // Of channels Miniflux couldn't add.
 )
 
@@ -31,6 +32,7 @@ const tokenSetting = "youtube-token"
 var (
 	errConnect      = errors.New("Google ended the sign-in, so connect YouTube again")
 	errDisconnected = errors.New("YouTube isn't connected")
+	errPages        = errors.New("YouTube gave too many pages")
 )
 
 // Service is the reader's YouTube account.

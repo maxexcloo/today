@@ -111,7 +111,11 @@ func (s *server) underway(ctx context.Context, v view) ([]group, error) {
 	// Opening what is in progress doesn't finish it, so Hide Read is only for the rest.
 	add("Queue", view{Source: "queue"}, v.hide(slices.DeleteFunc(queued, func(i store.Item) bool { return shown[i.ID] })))
 	groups, _ = page(groups, 0)
-	return groups, s.file(ctx, groups, store.NoList, false)
+	lists, err := s.lists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return groups, s.file(ctx, groups, lists, store.NoList, false)
 }
 
 // day is what the reader's day holds, or nil when that isn't known or is nothing. A failure is only logged, as

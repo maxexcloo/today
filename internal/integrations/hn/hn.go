@@ -30,8 +30,9 @@ const (
 // Service is Hacker News. It needs no setting up.
 type Service struct {
 	*integration.Job
-	client *http.Client
-	store  *store.Store
+	client    *http.Client
+	refreshed time.Time // When the last two days' stories last were.
+	store     *store.Store
 }
 
 // New is one that isn't started yet.
@@ -49,7 +50,7 @@ func (s *Service) Meta() integration.Meta {
 // Connected is always true, as it has no sign-in.
 func (s *Service) Connected(context.Context) bool { return true }
 
-// update saves the front page, with which stories are on it, and refreshes the last two days' stories. An error or
+// update saves the front page, with which stories are on it, and refreshes the last two days' stories hourly. An error or
 // an empty front page leaves the ones last on it, and a story that fails doesn't hold up the rest. Then it reads the
 // numbers of a few saved threads.
 func (s *Service) update(ctx context.Context) error {
@@ -63,7 +64,7 @@ func (s *Service) update(ctx context.Context) error {
 		homepage = append(homepage, strconv.FormatInt(id, 10))
 		ids[homepage[len(homepage)-1]] = true
 	}
-	if time.Now().Minute() < 5 {
+	if time.Since(s.refreshed) >= time.Hour {
 		recent, err := s.store.Since(ctx, "hn", time.Now().Add(-48*time.Hour))
 		if err != nil {
 			return err
@@ -71,6 +72,7 @@ func (s *Service) update(ctx context.Context) error {
 		for _, i := range recent {
 			ids[i.ExternalID] = true
 		}
+		s.refreshed = time.Now()
 	}
 	var group errgroup.Group
 	group.SetLimit(6)

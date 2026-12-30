@@ -35,7 +35,10 @@ type account struct {
 	conf   config.Service
 }
 
-const every = 5 * time.Minute
+const (
+	every    = 5 * time.Minute
+	maxPages = 500 // Of 100 bookmarks each.
+)
 
 // New is one that isn't started yet, with the account that tabs are synced to if there is one. It calls opened once
 // some of those marked items as read.
@@ -157,9 +160,10 @@ func (k *Service) listsHolding(ctx context.Context, id string) ([]list, error) {
 	return found.Lists, err
 }
 
-// bookmarks reads every page of them, giving the links and every ID.
+// bookmarks reads every page of them, giving the links and every ID. Too many pages is an error, as some would be missing.
 func (a account) bookmarks(ctx context.Context, from string) (entries []store.Entry, ids []string, err error) {
-	for cursor := ""; ; {
+	cursor := ""
+	for range maxPages {
 		var page struct {
 			Bookmarks []struct {
 				ID, Title string
@@ -187,4 +191,5 @@ func (a account) bookmarks(ctx context.Context, from string) (entries []store.En
 			return entries, ids, nil
 		}
 	}
+	return nil, nil, errors.New("Karakeep gave too many pages of bookmarks")
 }

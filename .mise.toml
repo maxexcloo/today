@@ -1,9 +1,14 @@
 [tools]
 go = "1.27.5"
+oxlint = "1.100.0"
 
 # Development
 [tasks.check]
-depends = ["check:base", "check:go", "test:go"]
+depends = ["check:base", "check:go", "check:javascript", "test:go"]
+
+[tasks."check:javascript"]
+description = "Lint JavaScript"
+run = "oxlint --deny-warnings"
 
 [tasks.serve]
 description = "Serve The App On Port 8080"
@@ -11,7 +16,3 @@ run = '''
 mkdir -p data
 DATA_DIR=data go run .
 '''
-
-[tasks."test:go"]
-description = "Run Go Tests"
-run = "go test ./..."

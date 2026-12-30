@@ -22,7 +22,8 @@ func (y *Service) Lists(ctx context.Context) ([]store.List, error) {
 	}
 	y.queue.listed = false
 	var lists []store.List
-	for page := ""; ; {
+	page := ""
+	for range maxPages {
 		var found struct {
 			Items []struct {
 				ID             string
@@ -45,6 +46,7 @@ func (y *Service) Lists(ctx context.Context) ([]store.List, error) {
 			return lists, nil
 		}
 	}
+	return nil, errPages
 }
 
 // Entries are a playlist's videos.
@@ -65,7 +67,8 @@ func (y *Service) Entries(ctx context.Context, remote string) ([]store.Entry, er
 // read gives the entries on the first pages, or on all of them for 0.
 func (y *Service) read(ctx context.Context, path string, pages int) ([]store.Entry, error) {
 	var entries []store.Entry
-	for n, page := 1, ""; ; n++ {
+	page := ""
+	for n := range maxPages {
 		var found struct {
 			Items []struct {
 				ID             string
@@ -92,10 +95,11 @@ func (y *Service) read(ctx context.Context, path string, pages int) ([]store.Ent
 				Key: i.ID, URL: store.VideoURL(i.ContentDetails.VideoID), Title: i.Snippet.Title, Section: i.Snippet.VideoOwnerChannelTitle, At: at, Channel: i.Snippet.VideoOwnerChannelID,
 			})
 		}
-		if page = found.NextPageToken; page == "" || n == pages {
+		if page = found.NextPageToken; page == "" || n+1 == pages {
 			return entries, nil
 		}
 	}
+	return nil, errPages
 }
 
 // Create makes a private playlist.

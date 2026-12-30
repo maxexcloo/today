@@ -57,7 +57,8 @@ func (y *Service) SyncSubscriptions(ctx context.Context) error {
 func (y *Service) readSubscriptions(ctx context.Context) (category int64, missing []string, whole bool, err error) {
 	channels, total, unread := map[string]bool{}, 0, false
 	var follows []store.Follow
-	for page := ""; ; {
+	page := ""
+	for range maxPages {
 		var list struct {
 			Items []struct {
 				Snippet struct {
@@ -89,6 +90,7 @@ func (y *Service) readSubscriptions(ctx context.Context) (category int64, missin
 			break
 		}
 	}
+	unread = unread || page != "" // There were too many pages.
 
 	if len(channels) == 0 {
 		return 0, nil, false, errors.New("kept the channels in Miniflux, as YouTube gave no subscriptions")

@@ -458,3 +458,16 @@ func TestKarakeepBookmarksInNoList(t *testing.T) {
 		t.Errorf("got %v", l.Karakeep.Bookmarks)
 	}
 }
+
+func TestEndlessPagesAreAnError(t *testing.T) {
+	l := apptest.New(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"bookmarks":[{"id":"one"}],"nextCursor":"again"}`)
+	}))
+	defer server.Close()
+	l.Config.Karakeep = config.Service{Key: "key", URL: server.URL}
+	l.Build()
+	if entries, err := l.App.Karakeep.Entries(t.Context(), "one"); err == nil {
+		t.Errorf("got %d entries", len(entries))
+	}
+}

@@ -1,0 +1,35 @@
+{
+  "env": { "browser": true, "es2024": true },
+  "globals": {
+    "anchor": "readonly",
+    "ask": "readonly",
+    "copies": "readonly",
+    "enter": "readonly",
+    "entries": "readonly",
+    "fail": "readonly",
+    "holding": "readonly",
+    "hush": "readonly",
+    "isSelecting": "readonly",
+    "kept": "readonly",
+    "leave": "readonly",
+    "openSide": "readonly",
+    "pageOf": "readonly",
+    "resend": "readonly",
+    "showUnread": "readonly",
+    "shown": "writable",
+    "stay": "writable",
+    "swapPage": "readonly",
+    "swapSide": "readonly",
+    "tell": "readonly",
+    "topStory": "readonly",
+    "turn": "readonly",
+    "undo": "readonly",
+    "undoing": "readonly",
+    "unsaved": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-expressions": ["error", { "allowShortCircuit": true, "allowTernary": true }],
+    "no-unused-vars": ["error", { "vars": "local" }]
+  }
+}
