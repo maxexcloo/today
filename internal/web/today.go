@@ -279,7 +279,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	} else if v.Source == "own" {
 		shown = store.QueueOwn
 	}
-	if err := s.file(r.Context(), groups, shown, service == "karakeep"); err != nil {
+	if err := s.file(r.Context(), groups, lists, shown, service == "karakeep"); err != nil {
 		fail(w, err)
 		return
 	}
@@ -528,7 +528,7 @@ func (s *server) empty(v view, connect, held, matched bool, status []integration
 
 // file gives cards whether they are saved, and whether they have a menu of lists and any holds them. A story has
 // Karakeep's only on Saved, as Save only saves it elsewhere. Those in the list shown also get the ones they can move to.
-func (s *server) file(ctx context.Context, groups []group, shown int64, saved bool) error {
+func (s *server) file(ctx context.Context, groups []group, lists []store.List, shown int64, saved bool) error {
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
 	}
@@ -556,9 +556,8 @@ func (s *server) file(ctx context.Context, groups []group, shown int64, saved bo
 			g.Cards[n].Picks = connected && g.Cards[n].Source == "youtube"
 		}
 	}
-	lists, err := s.lists(ctx)
-	if err != nil || len(lists) == 0 {
-		return err
+	if len(lists) == 0 {
+		return nil
 	}
 	in, err := s.store.Placed(ctx, urls)
 	if err != nil {
