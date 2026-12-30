@@ -87,7 +87,7 @@ func TestLikingSaves(t *testing.T) {
 
 func TestLikingSavesOnlyNewsAndLinks(t *testing.T) {
 	l := apptest.WithLists(t)
-	for source, saves := range map[string]bool{"book": false, "feed": true, "hn": true, "link": true, "podcast": false, "reddit": true, "stremio": false, "trakt": false, "youtube": false} {
+	for source, saves := range map[string]bool{"book": false, "feed": true, "hn": true, "link": true, "podcast": false, "reddit": true, "stremio": false, "youtube": false} {
 		address := "https://example.com/liked/" + source
 		if err := l.Store.Save(t.Context(), store.Item{Source: source, ExternalID: "liked", Title: "Liked", URL: address, At: time.Now()}); err != nil {
 			t.Fatal(err)

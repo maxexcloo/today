@@ -358,8 +358,6 @@ A show or film leaves Queue once it is watched there or taken out of the library
 nothing. Disconnecting keeps everything already here. Posters and stills come straight to your browser from Stremio's
 `metahub.space`, which passes stills on to TMDB's `image.tmdb.org`.
 
-Stremio took the place of Trakt, whose settings now do nothing. What Trakt brought stays in the database and in Search.
-
 Links open Stremio's web app at `web.stremio.com`.
 
 ## JSON API

@@ -227,11 +227,9 @@ func (i story) Keeps() bool {
 }
 
 // Kind is the source whose icon the item has. A saved link, or a Karakeep entry that isn't an item,
-// came from no feed, so it has its site's. What Trakt brought opens in Stremio, which took its place.
+// came from no feed, so it has its site's.
 func (i story) Kind() string {
 	switch {
-	case i.Source == "trakt":
-		return "stremio"
 	case i.Source != "link" && (i.Source != "feed" || i.ID != 0):
 		return i.Source
 	case i.Thread() != "":
@@ -283,11 +281,10 @@ func (i story) Place() string {
 // feed, or from a channel or show whose ID isn't known. It is "" when there is none, as for a Hacker News story that isn't stored.
 func (i story) Origin() string {
 	name, in := i.Section, i.Source
-	if in == "stremio" || in == "trakt" {
+	if in == "stremio" {
 		if !strings.HasPrefix(i.ExternalID, store.StremioEpisode+":") {
 			return "" // Its section only says what it is.
 		}
-		in = "stremio"
 	}
 	page := map[string]string{"podcast": i.Show, "reddit": name, "youtube": i.Channel}[in]
 	switch {

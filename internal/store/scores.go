@@ -48,7 +48,7 @@ func (s *Store) Signalled(ctx context.Context, signal Signal) ([]Item, error) {
 		limit = maxWeak
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, points, comments, at FROM items
-		WHERE source NOT IN ('book', 'stremio', 'trakt') AND (`+where+`) ORDER BY at DESC, id DESC LIMIT ?`, limit)
+		WHERE source NOT IN ('book', 'stremio') AND (`+where+`) ORDER BY at DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (s *Store) Signalled(ctx context.Context, signal Signal) ([]Item, error) {
 
 // isRankable are the untouched items from after a time. Links the reader saved are no suggestions, and neither are
 // their own books or what they follow in Stremio.
-const isRankable = `at > ? AND source NOT IN ('book', 'link', 'stremio', 'trakt') AND ` + isUntouched
+const isRankable = `at > ? AND source NOT IN ('book', 'link', 'stremio') AND ` + isUntouched
 
 // Unscored are the untouched items from after a time that have no score, newest first.
 func (s *Store) Unscored(ctx context.Context, from time.Time) ([]Item, error) {

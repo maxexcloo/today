@@ -36,7 +36,7 @@ const itsOrigin = `CASE source WHEN 'book' THEN IFNULL((SELECT library_id FROM b
 // Item is a story, post, video, episode, show, film, book or saved link.
 type Item struct {
 	ID            int64
-	Source        string // book, feed, hn, link, podcast, reddit, stremio or youtube, or trakt from before Stremio took its place
+	Source        string // book, feed, hn, link, podcast, reddit, stremio or youtube
 	ExternalID    string
 	Title         string
 	URL           string

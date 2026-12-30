@@ -33,8 +33,7 @@ type Filing struct {
 }
 
 // Containing are the items that may hold every word, the newest first, which is for the caller to decide. They have
-// only what that and choosing between them takes, and Whole gives the rest. One kept from Trakt is left out once
-// Stremio has it too.
+// only what that and choosing between them takes, and Whole gives the rest.
 func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) {
 	var patterns []any
 	for _, word := range words {
@@ -42,7 +41,7 @@ func (s *Store) Containing(ctx context.Context, words []string) ([]Item, error) 
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, source, title, url, discussion_url, section, at, read, watch, IFNULL((SELECT watched FROM stremio_library WHERE item_id = items.id), 0),
 		IFNULL((SELECT bookmarks.at FROM bookmarks WHERE item_id = items.id AND wanted = 1), 0)
-		FROM items WHERE NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words))+`
+		FROM items WHERE TRUE`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words))+`
 		ORDER BY at DESC, id DESC`, patterns...)
 	if err != nil {
 		return nil, err
