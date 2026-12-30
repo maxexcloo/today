@@ -33,7 +33,7 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
-          tools: arbitre go node oxfmt
+          tools: go
       - name: Cache Go Modules & Builds
         uses: actions/cache@v6
         with:
