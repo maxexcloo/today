@@ -126,6 +126,7 @@ func TestOnlyWholeSubscriptionsRemoveFeeds(t *testing.T) {
 		"no total":     {`{"items":[` + one + `,` + two + `]}`, false, []string{"DELETE /v1/feeds/9", "POST /v1/feeds"}},
 		"one unread":   {`{"items":[` + two + `,` + unread + `],"pageInfo":{"totalResults":2}}`, true, []string{"POST /v1/feeds"}},
 		"some missing": {`{"items":[` + two + `],"pageInfo":{"totalResults":2}}`, true, []string{"POST /v1/feeds"}},
+		"endless":      {`{"items":[` + one + `,` + two + `],"nextPageToken":"again"}`, true, []string{"POST /v1/feeds"}},
 		"none":         {`{"items":[],"pageInfo":{"totalResults":2}}`, true, nil},
 	} {
 		t.Run(name, func(t *testing.T) {

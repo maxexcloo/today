@@ -3,6 +3,7 @@ package youtube_test
 import (
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -145,5 +146,21 @@ func TestAHangingConnectionTimesOut(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatalf("%s is still being waited for", name)
 		}
+	}
+}
+
+func TestEndlessPagesAreAnError(t *testing.T) {
+	l := apptest.WithLists(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"items":[{"id":"one"}],"nextPageToken":"again"}`)
+	}))
+	defer server.Close()
+	l.YouTubeAPI = server.URL
+	l.Build()
+	if lists, err := l.App.YouTube.Lists(t.Context()); err == nil {
+		t.Errorf("got %d playlists", len(lists))
+	}
+	if entries, err := l.App.YouTube.Entries(t.Context(), "one"); err == nil {
+		t.Errorf("got %d entries", len(entries))
 	}
 }
