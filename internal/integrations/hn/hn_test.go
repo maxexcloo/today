@@ -284,3 +284,28 @@ func TestReadingNumbersLeavesWhatTheReaderDid(t *testing.T) {
 		t.Errorf("got %v, want %v", got, kept)
 	}
 }
+
+func TestRecentStoriesAreRefreshedHourly(t *testing.T) {
+	l := apptest.New(t)
+	l.Web = map[string]string{
+		api + "/topstories.json": `[]`,
+		api + "/item/1.json":     `{"id":1,"title":"A story","score":5,"time":1200000000}`,
+	}
+	if err := l.Store.Save(t.Context(), store.Item{Source: "hn", ExternalID: "1", Title: "A story", URL: "https://example.com/story", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(when string, want int) {
+		t.Helper()
+		l.Asked = nil
+		if err := hn.Update(l.App.HackerNews, t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(l.Asked) - 1; got != want {
+			t.Errorf("%s: asked for %d stories, want %d", when, got, want)
+		}
+	}
+	expect("at first", 1)
+	expect("moments later", 0)
+	l.App.HackerNews.Pass(time.Hour)
+	expect("an hour later", 1)
+}
