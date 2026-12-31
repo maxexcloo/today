@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -91,5 +92,12 @@ func TestFasterQueriesGiveTheSameRows(t *testing.T) {
 		if err != nil || incomplete != nil || failed != nil || !slices.Equal(whole, want) || len(want) == 0 && words[0] != "missing" {
 			t.Errorf("%q: got %d, %v, %v, want %d, %v", words, len(whole), err, incomplete, len(want), failed)
 		}
+	}
+}
+
+func TestADayIsFoundWithoutReadingItsSource(t *testing.T) {
+	l := apptest.New(t)
+	if plan, err := l.Store.DayPlan(t.Context()); err != nil || !strings.Contains(plan, "(source=? AND at>? AND at<?)") {
+		t.Errorf("got %q, %v", plan, err)
 	}
 }
