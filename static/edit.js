@@ -105,6 +105,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 // change asks the server for one thing for several items, and gives how each went, or nothing when it didn't work.
+// Again gives what tries it again by then, if its page is still here.
 async function change(sent, again) {
   const response = await fetch("/edit", {
     body: sent,
@@ -117,7 +118,7 @@ async function change(sent, again) {
     // It says so below.
   }
   if (response?.status === 400) fail(await response.text());
-  else fail(unsaved, again);
+  else fail(unsaved, again());
 }
 
 document.addEventListener("submit", async (event) => {
@@ -140,7 +141,7 @@ document.addEventListener("submit", async (event) => {
   submitter.closest("[popover]")?.hidePopover();
   const { signal } = stay;
   changing = true;
-  const answer = await change(sent, resend(submitter));
+  const answer = await change(sent, () => resend(submitter));
   changing = false;
   if (!answer) return;
   kept.clear(); // They may have what was changed, or count it.
@@ -160,7 +161,7 @@ function showRead({ done, left, said }, chosen, signal) {
   tell(said, async function unread() {
     const back = undoing;
     const items = done.map((name) => ["item", name]);
-    const answer = await change(new URLSearchParams([["do", "unread"], ...items]), unread);
+    const answer = await change(new URLSearchParams([["do", "unread"], ...items]), () => unread);
     if (!answer) return;
     for (const name of answer.done) showUnread(chosen.get(name));
     kept.clear();

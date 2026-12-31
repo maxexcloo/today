@@ -32,7 +32,7 @@ func (l *ListSync) Read() time.Time { return l.read }
 func (l *ListSync) Reset() { l.read = time.Time{} }
 
 // Due is whether the lists are read the next time.
-func (l *ListSync) Due() bool { return time.Since(l.read) >= l.Every }
+func (l *ListSync) Due() bool { return Due(l.read, l.Every) }
 
 // Sync makes new lists, reads every list when that is due, and sends the reader's changes.
 func (l *ListSync) Sync(ctx context.Context) error {

@@ -22,7 +22,7 @@ type ratings struct{ read, newest time.Time }
 // are in no playlist. Those made here are never sent there.
 func (y *Service) ReadLikes(ctx context.Context) error {
 	r := &y.ratings
-	if time.Since(r.read) < every {
+	if !integration.Due(r.read, every) {
 		return nil
 	}
 	playlist, err := y.store.Setting(ctx, "youtube-likes")

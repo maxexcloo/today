@@ -29,13 +29,14 @@ type Service struct {
 	client *http.Client
 	redlib config.Redlib
 	store  *store.Store
+	tried  map[string]time.Time // When each longer period last was, whether or not it worked.
 
 	Pause time.Duration // Before each listing.
 }
 
 // New is one that isn't started yet.
 func New(conf config.Redlib, client *http.Client, st *store.Store) *Service {
-	s := &Service{client: client, redlib: conf, store: st, Pause: 3 * time.Second}
+	s := &Service{client: client, redlib: conf, store: st, tried: map[string]time.Time{}, Pause: 3 * time.Second}
 	s.Job = integration.NewJob(integration.Reddit, "Reddit", time.Hour, s.update)
 	return s
 }
@@ -106,6 +107,7 @@ func (s *Service) update(ctx context.Context) error {
 		return err
 	}
 	_, _, failed := s.fetchTop(ctx, subreddits, "day")
+	var due []string
 	for _, period := range longer {
 		value, err := s.store.Setting(ctx, "reddit-"+period.name)
 		if err != nil {
@@ -113,10 +115,16 @@ func (s *Service) update(ctx context.Context) error {
 		}
 		fetched, _ := strconv.ParseInt(value, 10, 64)
 		if time.Since(time.Unix(fetched, 0)) >= period.every {
-			return errors.Join(failed, s.updatePeriod(ctx, subreddits, period.name))
+			due = append(due, period.name)
 		}
 	}
-	return failed
+	if len(due) == 0 {
+		return failed
+	}
+	// One that fails stays due, so the one tried longest ago goes first and it can't hold up the rest.
+	period := slices.MinFunc(due, func(x, y string) int { return s.tried[x].Compare(s.tried[y]) })
+	s.tried[period] = time.Now()
+	return errors.Join(failed, s.updatePeriod(ctx, subreddits, period))
 }
 
 // updatePeriod replaces a longer period's posts, unless most subreddits didn't load.

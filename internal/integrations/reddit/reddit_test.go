@@ -182,6 +182,45 @@ func TestFailedFetchKeepsAPeriodsPosts(t *testing.T) {
 	}
 }
 
+// A period that keeps failing by itself takes turns with the others, and is caught up on once it works.
+func TestFailingPeriodDoesNotHoldUpTheRest(t *testing.T) {
+	var asked []string
+	down := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			fmt.Fprint(w, `<div id="feed_list"><a href="/r/a">a</a></div>`)
+			return
+		}
+		period := r.FormValue("t")
+		if period != "day" {
+			asked = append(asked, period)
+		}
+		if period == "week" && down {
+			http.Error(w, "Down", http.StatusBadGateway)
+			return
+		}
+		fmt.Fprint(w, `<div class="post" id="one"><a class="post_subreddit">r/a</a><span class="created" title="Jan 02 2020, 03:04:05 UTC"></span>
+			<h2 class="post_title"><a>A post</a></h2><a class="post_comments" href="/a" title="1 comment"></a></div>`)
+	}))
+	defer server.Close()
+	l := apptest.New(t)
+	l.SetRedlib(server.URL)
+	for _, want := range []string{"week", "month", "year", "all", "week"} {
+		asked = nil
+		err := reddit.UpdateNow(l.App.Reddit, t.Context())
+		if !slices.Equal(asked, []string{want}) || (err != nil) != (want == "week") {
+			t.Errorf("asked for %v with %v, want %s", asked, err, want)
+		}
+	}
+	down = false
+	for _, want := range [][]string{{"week"}, nil} {
+		asked = nil
+		if err := reddit.UpdateNow(l.App.Reddit, t.Context()); err != nil || !slices.Equal(asked, want) {
+			t.Errorf("asked for %v with %v, want %v once it works", asked, err, want)
+		}
+	}
+}
+
 // The list is kept even when there are no posts, without Redlib's own feeds of everything.
 func TestFollowedSubredditsAreKept(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

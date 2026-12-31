@@ -25,7 +25,7 @@ func (p *Service) run(ctx context.Context) {
 			p.Reset()
 		}
 		if p.Connected(ctx) {
-			reading := time.Since(p.due.upNext) >= every
+			reading := integration.Due(p.due.upNext, every)
 			err := p.Sync(ctx)
 			if ctx.Err() != nil {
 				return
@@ -70,7 +70,7 @@ func (p *Service) Sync(ctx context.Context) error {
 	}
 	read := func(at *time.Time, every time.Duration, now bool, run func() error) func() error {
 		return func() error {
-			if !now && time.Since(*at) < every {
+			if !now && !integration.Due(*at, every) {
 				return nil
 			}
 			err := run()
