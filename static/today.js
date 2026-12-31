@@ -58,6 +58,8 @@ document.addEventListener("submit", async (event) => {
   }
   if (!button.dataset.on) return;
   event.preventDefault();
+  // As it is sent, since a second press before the answer sends the same again.
+  const on = button.getAttribute("aria-pressed") !== "true";
   const response = await fetch(event.target.action, {
     body: new URLSearchParams(new FormData(event.target, button)),
     method: "POST",
@@ -68,7 +70,6 @@ document.addEventListener("submit", async (event) => {
     else fail(unsaved, resend(button));
     return;
   }
-  const on = button.getAttribute("aria-pressed") !== "true";
   turn(button, on);
   if (!on) return;
   const story = event.target.closest("article");
@@ -327,6 +328,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector(":popover-open")) return;
   const side = openSide();
   if (!side) return;
+  event.preventDefault(); // It does only this, and leaves what is selected.
   side.open = false;
   side.querySelector("summary").focus();
 });

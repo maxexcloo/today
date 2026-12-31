@@ -99,8 +99,8 @@ document.addEventListener("reset", ({ target }) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || !isSelecting()) return;
-  if (document.querySelector(":popover-open") || openSide()) return;
+  if (event.key !== "Escape" || event.defaultPrevented || !isSelecting()) return;
+  if (document.querySelector(":popover-open")) return;
   document.querySelector("#edit").reset();
 });
 

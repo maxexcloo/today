@@ -143,7 +143,7 @@ function close() {
 }
 
 function moveTo(at) {
-  const to = Math.min(Math.max(at, 0), length() || at);
+  const to = Math.max(Math.min(at, length() || at), 0);
   if (start === undefined) audio.currentTime = to;
   else start = to;
   remember(!audio.paused);

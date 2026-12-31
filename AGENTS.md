@@ -11,7 +11,8 @@ them here.
 `main.go` only wires: `internal/config` reads the environment, `internal/store` has all the SQL, `internal/web` has the
 pages, and each service is a package in `internal/integrations`, registered once in `integrations.go`. What services
 have in common is in `internal/integration`; `web` finds what one can do by the small interfaces there, never by
-importing it. `cmd/measure` tests ranking on a copy of the database, by hand. `internal/apptest` runs the whole app against made-up services for tests.
+importing it. `cmd/measure` tests ranking on a copy of the database, by hand. `internal/apptest` runs the whole app against made-up services for tests. `tests/` runs the scripts in `static/`
+against a made-up page.
 
 ## Invariants
 
