@@ -12,7 +12,6 @@
     "isSelecting": "readonly",
     "kept": "readonly",
     "leave": "readonly",
-    "openSide": "readonly",
     "pageOf": "readonly",
     "resend": "readonly",
     "showUnread": "readonly",

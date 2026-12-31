@@ -4,7 +4,13 @@ oxlint = "1.100.0"
 
 # Development
 [tasks.check]
-depends = ["check:base", "check:go", "check:javascript", "test:go"]
+depends = [
+  "check:base",
+  "check:go",
+  "check:javascript",
+  "test:go",
+  "test:javascript",
+]
 
 [tasks."check:javascript"]
 description = "Lint JavaScript"
@@ -16,3 +22,10 @@ run = '''
 mkdir -p data
 DATA_DIR=data go run .
 '''
+
+[tasks."test:javascript"]
+description = "Run JavaScript Tests"
+run = [
+  "npm ci --ignore-scripts --no-audit --no-fund --silent",
+  "node --test 'tests/*.test.js'",
+]
