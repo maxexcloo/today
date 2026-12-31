@@ -31,7 +31,7 @@ func TestFasterQueriesGiveTheSameRows(t *testing.T) {
 		}
 	}
 	for id := range 1500 {
-		source := pick("book", "feed", "hn", "link", "podcast", "reddit", "stremio", "trakt", "youtube")
+		source := pick("book", "feed", "hn", "link", "podcast", "reddit", "stremio", "youtube")
 		link := address()
 		do(`INSERT INTO items (id, source, external_id, title, url, discussion_url, section, points, comments, picture, at, read) VALUES (?, ?, ?, ?, ?, '', ?, 0, 0, '', ?, ?)`,
 			id+1, source, fmt.Sprint(r.Intn(1<<40)), title(), link, pick("Rust", "rust", "RUST", "Other"), today.Add(-time.Duration(r.Intn(96))*time.Hour).Unix(), r.Intn(2))

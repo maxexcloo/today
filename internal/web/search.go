@@ -164,7 +164,7 @@ func (s *server) scopes(lists []store.List, filed map[store.Filing]bool) []searc
 		}
 		// Karakeep's other entries came from no feed.
 		scopes = append(scopes, searchScope{label: m.Label, name: m.Source, holds: func(i store.Item) bool {
-			return (i.Source == m.Source || m.Source == "stremio" && i.Source == "trakt") && (i.ID != 0 || m.Source != "feed")
+			return i.Source == m.Source && (i.ID != 0 || m.Source != "feed")
 		}})
 	}
 	if s.registry.Has(integration.Karakeep) {

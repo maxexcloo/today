@@ -60,5 +60,5 @@ func (s *Store) PlainContaining(ctx context.Context, words []string) ([]Item, er
 	for _, word := range words {
 		patterns = append(patterns, pattern(word))
 	}
-	return s.items(ctx, `NOT (source = 'trakt' AND url IN (SELECT url FROM items WHERE source = 'stremio'))`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
+	return s.items(ctx, `TRUE`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
 }

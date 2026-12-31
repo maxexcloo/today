@@ -406,17 +406,3 @@ func TestAShowOpensWhereItGoesOn(t *testing.T) {
 		}
 	}
 }
-
-// What Trakt brought before Stremio took its place stays, as Stremio's.
-func TestWhatTraktBroughtStays(t *testing.T) {
-	l, _ := apptest.WithStremio(t)
-	l.Shows(false)
-	l.Do(`INSERT INTO items (source, external_id, title, url, discussion_url, section, points, comments, picture, at) VALUES
-		('trakt', 'show:7', 'A Series (2026)', 'https://web.stremio.com/#/detail/series/tt200', '', 'Show', 0, 0, '', 1),
-		('trakt', 'show:8', 'Old Series', 'https://web.stremio.com/#/detail/series/tt800', '', 'Show', 0, 0, '', 1)`)
-	expectTitles(t, "search", ask(t, l, http.MethodGet, "/api/search?q=series&in=stremio", http.StatusOK).Items, "A Series", "Old Series")
-	page := l.Page("/search?q=old+series")
-	if !strings.Contains(page, "#icon-stremio") || strings.Contains(page, "icon-trakt") || strings.Contains(page, "in=trakt") {
-		t.Errorf("got %s", page)
-	}
-}
