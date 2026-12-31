@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var least = map[string]string{"DATA_DIR": "/data", "REDLIB_PUBLIC_URL": "https://reddit.example/", "REDLIB_URL": "http://redlib:8080/"}
+var least = map[string]string{"DATA_DIR": "/data", "REDLIB_PUBLIC_URL": "https://reddit.example/", "REDLIB_URL": "http://redlib:8080/", "TZ": "Australia/Sydney"}
 
 func load(more map[string]string) (Config, error) {
 	all := maps.Clone(least)
@@ -16,7 +16,7 @@ func load(more map[string]string) (Config, error) {
 
 func TestOptionalServicesAreLeftOut(t *testing.T) {
 	c, err := load(nil)
-	want := Config{DataDir: "/data", Port: "8080", Redlib: Redlib{PublicURL: "https://reddit.example", URL: "http://redlib:8080"}}
+	want := Config{DataDir: "/data", Port: "8080", Redlib: Redlib{PublicURL: "https://reddit.example", URL: "http://redlib:8080"}, TimeZone: "Australia/Sydney"}
 	if err != nil || c != want {
 		t.Errorf("got %+v, %v", c, err)
 	}
@@ -36,10 +36,10 @@ func TestEverySettingIsRead(t *testing.T) {
 		"BOOKORBIT_API_KEY": "four", "BOOKORBIT_PUBLIC_URL": "https://books.example/", "BOOKORBIT_URL": "http://bookorbit:3000/",
 		"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "HOME_ASSISTANT_TOKEN": "five", "HOME_ASSISTANT_URL": "http://homeassistant:8123/", "KARAKEEP_API_KEY": "one", "KARAKEEP_TABS_API_KEY": "six", "KARAKEEP_URL": "https://karakeep.example/",
 		"MINIFLUX_API_KEY": "two", "MINIFLUX_URL": "https://miniflux.example", "OPENAI_API_KEY": "three", "OPENAI_BASE_URL": "https://ai.example/v1/", "OPENAI_MODEL": "model",
-		"PORT": "9000", "PUBLIC_URL": "https://today.example/", "TZ": "Australia/Sydney",
+		"PORT": "9000", "PUBLIC_URL": "https://today.example/", "TZ": "Europe/London",
 	})
 	want := Config{
-		DataDir: "/data", Port: "9000", PublicURL: "https://today.example", TimeZone: "Australia/Sydney",
+		DataDir: "/data", Port: "9000", PublicURL: "https://today.example", TimeZone: "Europe/London",
 		BookOrbit: BookOrbit{Key: "four", PublicURL: "https://books.example", URL: "http://bookorbit:3000"},
 		Google:    Google{ID: "id", Secret: "secret"}, HomeAssistant: Service{Key: "five", URL: "http://homeassistant:8123"}, Karakeep: Service{Key: "one", URL: "https://karakeep.example"}, KarakeepTabs: Service{Key: "six", URL: "https://karakeep.example"}, Miniflux: Service{Key: "two", URL: "https://miniflux.example"},
 		OpenAI: OpenAI{Key: "three", Model: "model", URL: "https://ai.example/v1"}, Redlib: Redlib{PublicURL: "https://reddit.example", URL: "http://redlib:8080"},
@@ -56,6 +56,7 @@ func TestMissingSettingsAreNamed(t *testing.T) {
 	}{
 		{map[string]string{"DATA_DIR": ""}, "DATA_DIR"},
 		{map[string]string{"REDLIB_URL": "", "REDLIB_PUBLIC_URL": ""}, "REDLIB_PUBLIC_URL REDLIB_URL"},
+		{map[string]string{"TZ": ""}, "TZ"},
 		{map[string]string{"BOOKORBIT_URL": "secret"}, "BOOKORBIT_API_KEY BOOKORBIT_PUBLIC_URL"},
 		{map[string]string{"BOOKORBIT_URL": "secret", "BOOKORBIT_API_KEY": "secret"}, "BOOKORBIT_PUBLIC_URL"},
 		{map[string]string{"HOME_ASSISTANT_URL": "secret"}, "HOME_ASSISTANT_TOKEN"},
@@ -82,7 +83,7 @@ func TestMissingSettingsAreNamed(t *testing.T) {
 }
 
 func TestTimeZoneMustBeKnown(t *testing.T) {
-	for zone, known := range map[string]bool{"": true, "UTC": true, ":Australia/Sydney": true, "/etc/localtime": true, "Australia/Sidney": false} {
+	for zone, known := range map[string]bool{"": false, "UTC": true, ":Australia/Sydney": true, "/etc/localtime": true, "Australia/Sidney": false} {
 		if _, err := load(map[string]string{"TZ": zone}); (err == nil) != known {
 			t.Errorf("%q: got %v", zone, err)
 		}

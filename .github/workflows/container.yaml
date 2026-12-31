@@ -75,7 +75,7 @@ jobs:
       - name: Smoke-Test Image
         run: |
           docker run --cap-drop=ALL --detach --name smoke --publish 8080:8080 --read-only \
-            --env DATA_DIR=/data --env REDLIB_PUBLIC_URL=http://127.0.0.1:1 --env REDLIB_URL=http://127.0.0.1:1 \
+            --env DATA_DIR=/data --env REDLIB_PUBLIC_URL=http://127.0.0.1:1 --env REDLIB_URL=http://127.0.0.1:1 --env TZ=UTC \
             --tmpfs /data:uid=568,gid=568 today
           trap 'docker logs smoke; docker rm --force smoke' EXIT
           for _ in {1..30}; do

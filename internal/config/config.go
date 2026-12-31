@@ -51,7 +51,7 @@ func Load(getenv func(string) string) (Config, error) {
 		DataDir:  required("DATA_DIR"),
 		Port:     cmp.Or(getenv("PORT"), "8080"),
 		Redlib:   Redlib{PublicURL: required("REDLIB_PUBLIC_URL"), URL: required("REDLIB_URL")},
-		TimeZone: getenv("TZ"),
+		TimeZone: required("TZ"),
 	}
 	if getenv("BOOKORBIT_URL") != "" {
 		c.BookOrbit = BookOrbit{Key: required("BOOKORBIT_API_KEY"), PublicURL: required("BOOKORBIT_PUBLIC_URL"), URL: required("BOOKORBIT_URL")}
@@ -73,7 +73,7 @@ func Load(getenv func(string) string) (Config, error) {
 		c.Google = Google{ID: required("GOOGLE_CLIENT_ID"), Secret: required("GOOGLE_CLIENT_SECRET")}
 		c.PublicURL = required("PUBLIC_URL")
 	}
-	// The time package would use UTC without a word.
+	// The time package would use UTC without a word, for one that is missing too.
 	if zone := strings.TrimPrefix(c.TimeZone, ":"); !filepath.IsAbs(zone) {
 		if _, err := time.LoadLocation(zone); err != nil {
 			*failed = append(*failed, errors.New("TZ is not a time zone's name, such as Australia/Sydney"))
