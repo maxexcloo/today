@@ -8,7 +8,7 @@ import (
 
 // These are the queries as they were first written, which the ones in use must give the same rows as, in the same order.
 const (
-	plainTallies = `SELECT source, ` + itsOrigin + ` AS origin, SUM(NOT ` + isSeen + `) FROM items
+	plainTallies = `SELECT source, ` + itsOrigin + ` AS origin, SUM(NOT ` + isSeen + `) FROM items INDEXED BY sqlite_autoindex_items_1
 		WHERE CASE WHEN source = 'reddit' AND ?1 != '' THEN id IN (SELECT item_id FROM listed WHERE period = ?1)
 			WHEN source = 'book' THEN TRUE ELSE at >= ?2 AND at < ?3 AND ` + isDated + ` END
 		GROUP BY source, origin COLLATE NOCASE`
@@ -61,4 +61,10 @@ func (s *Store) PlainContaining(ctx context.Context, words []string) ([]Item, er
 		patterns = append(patterns, pattern(word))
 	}
 	return s.items(ctx, `TRUE`+strings.Repeat(` AND title || ' r/' || section || ' ' || url LIKE ? ESCAPE '\'`, len(words)), patterns...)
+}
+
+// DayPlan is how SQLite finds a source's items of a day, as Between and Before do.
+func (s *Store) DayPlan(ctx context.Context) (plan string, err error) {
+	err = s.db.QueryRowContext(ctx, `EXPLAIN QUERY PLAN SELECT at FROM items WHERE `+from+` AND at >= ?3 AND at < ?4 ORDER BY at DESC`, "reddit", "", 0, 1).Scan(new(any), new(any), new(any), &plan)
+	return plan, err
 }

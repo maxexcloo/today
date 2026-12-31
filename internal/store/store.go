@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS items (
   UNIQUE (source, external_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS items_at ON items (at);
+-- Without it, a day of a source is found by reading everything from that source.
+CREATE INDEX IF NOT EXISTS items_source_at ON items (source, at);
 CREATE INDEX IF NOT EXISTS items_url ON items (url);
 -- The IDs of the libraries in BookOrbit that books are in.
 CREATE TABLE IF NOT EXISTS book_libraries (item_id INTEGER PRIMARY KEY, library_id TEXT NOT NULL) STRICT, WITHOUT ROWID;

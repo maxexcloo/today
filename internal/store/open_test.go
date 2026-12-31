@@ -99,9 +99,9 @@ func TestFlatDatabaseOpensAsItIs(t *testing.T) {
 		t.Errorf("got %+v, %v", presses, err)
 	}
 	s.Close()
-	// Only the tables and index made since are added.
+	// Only the tables and indexes made since are added.
 	added := func(line string) bool {
-		return strings.HasPrefix(line, "indexitems_url") || strings.HasPrefix(line, "tablebook_libraries") || strings.HasPrefix(line, "tablebooks") || strings.HasPrefix(line, "tablefiled") || strings.HasPrefix(line, "tableflairs") || strings.HasPrefix(line, "tablehn_") || strings.HasPrefix(line, "tablescored") || strings.HasPrefix(line, "tablestremio") || strings.HasPrefix(line, "tabletabs") || strings.HasPrefix(line, "tablevideo_lengths")
+		return strings.HasPrefix(line, "indexitems_source_at") || strings.HasPrefix(line, "indexitems_url") || strings.HasPrefix(line, "tablebook_libraries") || strings.HasPrefix(line, "tablebooks") || strings.HasPrefix(line, "tablefiled") || strings.HasPrefix(line, "tableflairs") || strings.HasPrefix(line, "tablehn_") || strings.HasPrefix(line, "tablescored") || strings.HasPrefix(line, "tablestremio") || strings.HasPrefix(line, "tabletabs") || strings.HasPrefix(line, "tablevideo_lengths")
 	}
 	if after := slices.DeleteFunc(contents(t, path), added); !slices.Equal(after, before) {
 		t.Errorf("opening it changed %q to %q", before, after)
