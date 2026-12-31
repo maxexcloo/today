@@ -345,30 +345,37 @@ func TestViewsAreRememberedForEachGroup(t *testing.T) {
 		"stremio": {"/tv", "/queue/stremio"},
 		"saved":   {"/feeds", "/saved", "/saved/feed", "/saved/karakeep", "/saved/unsorted", karakeepList, "/search?q=story"},
 	}
+	unchosen := map[string]string{}
+	for _, pages := range groups {
+		for _, path := range pages {
+			unchosen[path] = shownView(open(path).Body.String())
+		}
+	}
 	for group, pages := range groups {
 		for _, chosen := range []string{"cards", "list", "thumbnails"} {
+			var cookies []*http.Cookie // The same from every page of the group.
 			for _, path := range pages {
 				join := "?"
 				if strings.Contains(path, "?") {
 					join = "&"
 				}
 				response := open(path + join + "view=" + chosen)
-				cookies := response.Result().Cookies()
+				cookies = response.Result().Cookies()
 				if response.Code != http.StatusSeeOther || response.Header().Get("Location") != path || len(cookies) != 1 || cookies[0].Name != "view-"+group || cookies[0].Value != chosen {
 					t.Fatalf("%s as %s: got %d to %q with %v", path, chosen, response.Code, response.Header().Get("Location"), cookies)
 				}
-				for other, pages := range groups {
-					for _, path := range pages {
-						want := chosen
-						if group == "podcast" && want == "list" {
-							want = "episodes"
-						}
-						if other != group {
-							want = shownView(open(path).Body.String())
-						}
-						if got := shownView(open(path, cookies...).Body.String()); got != want {
-							t.Errorf("%s is %q with %s as %s", path, got, group, chosen)
-						}
+			}
+			for other, pages := range groups {
+				for _, path := range pages {
+					want := chosen
+					if group == "podcast" && want == "list" {
+						want = "episodes"
+					}
+					if other != group {
+						want = unchosen[path]
+					}
+					if got := shownView(open(path, cookies...).Body.String()); got != want {
+						t.Errorf("%s is %q with %s as %s", path, got, group, chosen)
 					}
 				}
 			}

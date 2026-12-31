@@ -124,3 +124,22 @@ test("removing several is asked about first, and one that is refused says why", 
   assert.equal(page.find("#undo span").textContent, "Nothing Was Chosen");
   assert.deepEqual(page.chosen(), ["1", "2"]);
 });
+
+test("a change that fails once its page is gone can't be tried again there", async (t) => {
+  let answered;
+  const page = select(t, pageOf(`${four}<a id="next" href="/reddit">Reddit</a>`), {
+    answer: ({ pathname }) =>
+      pathname === "/edit"
+        ? new Promise((done) => (answered = () => done({ ok: false, status: 500 })))
+        : { text: pageOf(story(5)) },
+  });
+  page.click("#edit .all");
+  page.click('.deeds [value="like"]');
+  page.click("#edit [type=reset]");
+  page.click("#next");
+  await page.settle();
+  answered();
+  await page.settle();
+  assert.equal(page.find("#undo span").textContent, "That didn't save.");
+  assert.ok(page.find("#undo .again").hidden);
+});

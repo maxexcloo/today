@@ -192,8 +192,8 @@ videos have sound only through HLS, so set `REDLIB_DEFAULT_USE_HLS=on` in Redlib
 can't play HLS, such as Firefox on a computer, play them without sound and link to the post.
 
 The day's posts are fetched hourly, the week's every six hours and the rest daily, with at most one
-of these longer periods an hour. With N subreddits, each fetch takes N/6 requests, and one more for each
-subreddit that had no posts among them.
+of these longer periods an hour. One that fails is tried again after any others that are due. With N subreddits, each
+fetch takes N/6 requests, and one more for each subreddit that had no posts among them.
 
 ### AI
 

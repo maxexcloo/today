@@ -55,6 +55,10 @@ func Until(read time.Time, every time.Duration) time.Duration {
 	return every
 }
 
+// Due is whether it is time for another reading. A round is timed from its first, and those after it were a little
+// later, so one that is nearly due is read with the rest rather than a whole round late.
+func Due(read time.Time, every time.Duration) bool { return time.Since(read) >= every-every/10 }
+
 // Pause waits, and is false once the context ends.
 func Pause(ctx context.Context, d time.Duration) bool {
 	select {
