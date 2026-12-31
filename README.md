@@ -172,6 +172,7 @@ something that signs people in**: the app has no sign-in of its own.
 | `DATA_DIR`                                 | Where the database lives                                                                                      |
 | `REDLIB_URL`                               | [Redlib](https://github.com/redlib-org/redlib), as the app reaches it                                         |
 | `REDLIB_PUBLIC_URL`                        | Redlib, as your browser reaches it, for links                                                                 |
+| `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                                                         |
 | `BOOKORBIT_URL`, `BOOKORBIT_API_KEY`       | Optional: [BookOrbit](https://github.com/bookorbit/bookorbit) 3.14 or later, for books, as the app reaches it |
 | `BOOKORBIT_PUBLIC_URL`                     | BookOrbit, as your browser reaches it, needed with `BOOKORBIT_URL`                                            |
 | `HOME_ASSISTANT_URL`                       | Optional: [Home Assistant](https://www.home-assistant.io), for your day in the Daily Briefing                 |
@@ -184,7 +185,6 @@ something that signs people in**: the app has no sign-in of its own.
 | `OPENAI_API_KEY`, `OPENAI_MODEL`           | Its key and model, needed with `OPENAI_BASE_URL`                                                              |
 | `PUBLIC_URL`                               | This app's address, needed for YouTube sign-in                                                                |
 | `PORT`                                     | Defaults to 8080                                                                                              |
-| `TZ`                                       | Decides when a day starts, such as `Australia/Sydney`                                                         |
 
 Reddit posts come from the subreddits in Redlib's `REDLIB_DEFAULT_SUBSCRIPTIONS`, and their
 pictures and videos are passed on from Redlib, so browsers needn't reach it for them. Reddit
@@ -449,7 +449,7 @@ Install the [shared Mise configuration](https://github.com/maxexcloo/dotfiles#sh
 
 ```sh
 mise run check
-REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example mise run serve
+REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example TZ=Australia/Sydney mise run serve
 ```
 
 To see how well stories are ranked, give a copy of the database to the measuring tool. It ranks your newest choices by your earlier
