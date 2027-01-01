@@ -18,7 +18,8 @@ import (
 	"github.com/maxexcloo/today/internal/store"
 )
 
-// The JSON API and MCP only read what is stored: nothing here changes anything, counts a visit or asks a service.
+// The JSON API only reads: no GET changes anything or counts a visit. All of it but a thread, which is asked for live in
+// reading.go, is what is stored, and so is all of MCP.
 
 // How many items an answer has when a request doesn't say, and at most.
 const (
@@ -69,6 +70,9 @@ func explain(err error) (int, failure) {
 		return http.StatusBadRequest, failure{bad.Error()}
 	case errors.Is(err, sql.ErrNoRows):
 		return http.StatusNotFound, failure{"Not found"}
+	case errors.Is(err, errComments):
+		log.Print(err)
+		return http.StatusBadGateway, failure{"The comments didn't load. Try again shortly."}
 	}
 	log.Print(err)
 	return http.StatusInternalServerError, failure{"Something went wrong. Try again shortly."}
@@ -208,33 +212,17 @@ func (s *server) overview(ctx context.Context, limit int) (any, error) {
 		}
 	}
 
-	unread := unreadCounts{BySource: map[string]int{}}
-	var sources []string
-	for _, each := range s.registry.All() {
-		if m := each.Meta(); hasPage(m) {
-			sources, unread.BySource[m.Source] = append(sources, m.Source), 0
-		}
-	}
-	today := store.Midnight(now)
-	items, err := s.store.Unread(ctx, sources, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1))
+	items, sources, err := s.best(ctx, now)
 	if err != nil {
 		return nil, err
+	}
+	unread := unreadCounts{Total: len(items), BySource: map[string]int{}}
+	for _, source := range sources {
+		unread.BySource[source] = 0
 	}
 	for _, i := range items {
-		unread.Total++
 		unread.BySource[i.Source]++
 	}
-	preferences, err := s.store.Preferences(ctx)
-	if err != nil {
-		return nil, err
-	}
-	ranked := preferences.Ranking && s.registry.Has(integration.AI)
-	slices.SortStableFunc(items, func(x, y store.Item) int { // They come with the newest first.
-		if ranked && x.Score != y.Score {
-			return cmp.Compare(y.Score, x.Score)
-		}
-		return cmp.Compare(y.Points, x.Points)
-	})
 	shown.Top, shown.Counts.Unread = entries(items, limit), unread
 
 	if s.registry.Has(integration.Karakeep) {
@@ -255,6 +243,31 @@ func (s *server) overview(ctx context.Context, limit int) (any, error) {
 		}
 	}
 	return shown, nil
+}
+
+// best are the unread items of today and yesterday, the best first, and the sources they can be from.
+func (s *server) best(ctx context.Context, now time.Time) (items []store.Item, sources []string, err error) {
+	for _, each := range s.registry.All() {
+		if m := each.Meta(); hasPage(m) {
+			sources = append(sources, m.Source)
+		}
+	}
+	today := store.Midnight(now)
+	if items, err = s.store.Unread(ctx, sources, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1)); err != nil {
+		return nil, nil, err
+	}
+	preferences, err := s.store.Preferences(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	ranked := preferences.Ranking && s.registry.Has(integration.AI)
+	slices.SortStableFunc(items, func(x, y store.Item) int { // They come with the newest first.
+		if ranked && x.Score != y.Score {
+			return cmp.Compare(y.Score, x.Score)
+		}
+		return cmp.Compare(y.Points, x.Points)
+	})
+	return items, sources, nil
 }
 
 // queued is what Queue holds of one service, or of every one for "", the newest first as on its page, and how many each has.

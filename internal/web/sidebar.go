@@ -55,19 +55,9 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 	for _, t := range tallies {
 		unread[t.Source] += t.Unread
 	}
-	var affinity map[string]int // Left empty for A to Z, which is the order of those liked the same.
-	preferences, err := s.store.Preferences(r.Context())
+	affinity, err := s.affinity(r)
 	if err != nil {
 		return nil, err
-	}
-	order := chosen(r, "follows")
-	if order != "liked" && order != "title" {
-		order = preferences.FollowsOrder
-	}
-	if order == "liked" {
-		if affinity, err = s.store.Affinity(r.Context()); err != nil {
-			return nil, err
-		}
 	}
 	var sections []sideSection
 	for _, each := range s.registry.All() {
@@ -97,6 +87,23 @@ func (s *server) places(r *http.Request, v view, only string, last time.Time) ([
 		under.Places = append(under.Places, p)
 	}
 	return sections, nil
+}
+
+// affinity is how much the reader likes what they follow, or nothing for A to Z, which is the order of those liked the
+// same.
+func (s *server) affinity(r *http.Request) (map[string]int, error) {
+	preferences, err := s.store.Preferences(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	order := chosen(r, "follows")
+	if order != "liked" && order != "title" {
+		order = preferences.FollowsOrder
+	}
+	if order != "liked" {
+		return nil, nil
+	}
+	return s.store.Affinity(r.Context())
 }
 
 // followed are links to a source's subreddits, channels, shows or libraries, and to the one shown if it isn't among

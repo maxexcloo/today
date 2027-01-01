@@ -362,9 +362,10 @@ Links open Stremio's web app at `web.stremio.com`.
 
 ## JSON API
 
-Dashboards and displays such as TRMNL can read what is stored here as JSON. Every address only takes `GET`, changes
-nothing, counts no visits and asks no other service. It has no sign-in of its own either, so give a display its way
-past the one in front of the app.
+Dashboards, displays such as TRMNL and the [KOReader plugin](#koreader) can read Today as JSON. Every address only takes
+`GET`, changes nothing and counts no visits. They give what is stored here, but for a thread, whose comments are asked for
+from Hacker News or Redlib each time, as its page does. It has no sign-in of its own either, so give a display its way past
+the one in front of the app.
 
 | Address             | Gives                                                                                                                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -421,6 +422,27 @@ past the one in front of the app.
 }
 ```
 
+For a reader, these give stories as their pages have them:
+
+| Address               | Gives                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /api/stories`    | A page of up to 100 `items`, the `choices` its page has, and the address of `more`, or `""`         |
+| `GET /api/subreddits` | The `subreddits` in the sidebar, each with its `name` and how many are `unread`                     |
+| `GET /api/item?id=1`  | A Hacker News thread. Reddit's are at `/api/r/name/comments/...`, as their pages are without `/api` |
+
+- **Stories:** `source` is `hn`, `reddit`, `saved`, or `top` for up to 100 of the best unread of today and yesterday. The rest
+  are as on the pages: `day`, `sort`, `top`, `unread=1`, and for Reddit `sub` and `t`. Choices a page doesn't have are left out.
+  `from` skips that many, read or not, so reading a page never makes `more` skip any.
+- **Items:** have `place`, `flair`, the `heading` they are under, `unlikely`, `read`, `saved`, and the address of their `thread`, or
+  `""`, as well as what every item has.
+- **Threads:** have the `item`, the post's `body`, the `link` of a saved thread, the `summary` if one is already held, and
+  `replies`, each with its `author`, whether they are the `poster`, `points`, `at`, `body` and `replies`. Bodies are sanitised
+  HTML. Reading one leaves its story unread, and comments that don't load are a 502.
+
+Pages' buttons are what change anything, such as `POST /item/1/read` for opening a story, `/item/1/skip` for marking it as read,
+`/item/1/unread`, and `/item/1/save` with `value` 1 or 0. For an item without an ID, use `/item/0/` with its `source` and `url`.
+With the header `Sec-Fetch-Dest: empty`, they answer 204 instead of with a page to go to.
+
 With BookOrbit, `by_source` and `queue` also count each `book`. Items are the same everywhere. `id` is null for a list's entry that isn't stored as an item, `duration` is an episode's or a video's
 seconds or 0, and times are UTC, or null when unknown. `briefing` is null when there is none from the last 24 hours, or it is
 off. `day` is Home Assistant's `weather`, `events` and `reminders` for today as text, and when they were read, as `at`. Each is
@@ -428,10 +450,41 @@ left out when there is none, and so is `day`. The last event or reminder can be 
 `{"error": "..."}`, with 400 for a wrong value, 404 for a list or scope that doesn't exist or Saved
 without Karakeep, and 405 for anything but `GET`.
 
+## KOReader
+
+A plugin reads Today on an e-ink reader with [KOReader](https://koreader.rocks) 2026.07.1 or later: the Daily Briefing, Top, Hacker
+News, Reddit, each subreddit and Saved, with their threads. Tap a story for its comments, or hold it to mark it as read, save it or
+show its link as a QR code for your phone. The menu at the top left refreshes, sorts and filters a list, and on Home has Download
+Threads, which keeps the lists and the best unread threads to read without Wi-Fi. What you press without Wi-Fi is sent once there is some.
+
+To install it on a Kindle that has KOReader:
+
+1. Download [today.koplugin.zip](https://github.com/maxexcloo/today/releases/download/koreader/today.koplugin.zip) on a computer and unzip it.
+2. Exit KOReader, then connect the Kindle by USB.
+3. Copy the `today.koplugin` folder into `koreader/plugins` on the Kindle, so that it has `koreader/plugins/today.koplugin/main.lua`. To
+   update the plugin, delete the old folder first.
+4. To skip typing them on the Kindle, put the settings below in `koreader/settings/today.lua`.
+5. Eject the Kindle, start KOReader, and open Today under the magnifying glass in the top menu. Without a settings file, it asks for
+   the address. A gesture can open it too.
+
+```lua
+return {
+    ["address"] = "https://today.example",
+    ["access_client_id"] = "",
+    ["access_client_secret"] = "",
+    ["threads_to_keep"] = 20,
+    ["font_size"] = 20,
+}
+```
+
+Only `address` is needed. Behind Cloudflare Access, add a service token's client ID and secret, and a Service Auth policy for it. They are
+only sent to that address, over HTTPS, once its certificate is checked, and never on to where it redirects. The secret is stored as it is
+in that file, and in `today.lua.old` beside it after a change, so delete the token in Cloudflare if you lose the Kindle.
+
 ## MCP
 
 Chat clients and agents such as LibreChat can ask for the same answers at `/mcp`, over MCP's Streamable HTTP. Its tools
-are read-only, as the JSON API is: they change nothing, count no visits and ask no other service. It has no sign-in of its own,
+are read-only: they change nothing, count no visits and ask no other service, so they give no threads. It has no sign-in of its own,
 so give a client its way past the one in front of the app. Browsers can't call it from other sites.
 
 | Tool           | Gives                                                                                |
@@ -451,6 +504,8 @@ Install the [shared Mise configuration](https://github.com/maxexcloo/dotfiles#sh
 mise run check
 REDLIB_URL=https://redlib.example REDLIB_PUBLIC_URL=https://redlib.example TZ=Australia/Sydney mise run serve
 ```
+
+The KOReader plugin's tests run inside KOReader itself, without a screen, which Mise installs on Linux. They need Python and OpenSSL.
 
 To see how well stories are ranked, give a copy of the database to the measuring tool. It ranks your newest choices by your earlier
 ones, only reads the copy, and prints only totals. With `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` set, it asks that model too, in about eight

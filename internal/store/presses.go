@@ -137,6 +137,11 @@ func (s *Store) Unskip(ctx context.Context, id int64) error {
 		`DELETE FROM skipped WHERE item_id = ?1`, unsent("read", isEntry))
 }
 
+// MarkUnread marks an item as unread, even if it was opened.
+func (s *Store) MarkUnread(ctx context.Context, id int64) error {
+	return s.each(ctx, []any{id}, `UPDATE items SET read = 0 WHERE id = ?1`, `DELETE FROM skipped WHERE item_id = ?1`, unsent("read", isEntry))
+}
+
 // Presses are those of the kinds still to be sent, the oldest first. An episode Pocket Casts said nothing
 // of has none of what can be chosen for it. A position is always sent, as it may have moved there since.
 func (s *Store) Presses(ctx context.Context, kinds ...string) ([]Press, error) {
