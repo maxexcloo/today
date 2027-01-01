@@ -1,4 +1,7 @@
 [tools]
+"github:koreader/koreader" = { version = "2026.07.1", asset_pattern = "koreader-linux-x86_64-*.tar.xz", os = [
+  "linux/x64",
+] }
 go = "1.27.5"
 oxlint = "1.100.0"
 
@@ -10,6 +13,7 @@ depends = [
   "check:javascript",
   "test:go",
   "test:javascript",
+  "test:koreader",
 ]
 
 [tasks."check:javascript"]
@@ -29,3 +33,7 @@ run = [
   "npm ci --ignore-scripts --no-audit --no-fund --silent",
   "node --test 'tests/*.test.js'",
 ]
+
+[tasks."test:koreader"]
+description = "Run KOReader Plugin Tests"
+run = "koreader/tests/run.sh"

@@ -89,6 +89,26 @@ jobs:
           done
           exit 1
 
+  plugin:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    name: Plugin
+    needs: check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      # One release keeps the address in the README the same.
+      - name: Publish KOReader Plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive --format=zip --output=today.koplugin.zip --prefix=today.koplugin/ HEAD:koreader/today.koplugin
+          gh release view koreader > /dev/null 2>&1 ||
+            gh release create koreader --notes "The latest plugin from main. The README has how to install it." --target "$GITHUB_SHA" --title "KOReader Plugin"
+          gh release upload koreader today.koplugin.zip --clobber
+
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Publish

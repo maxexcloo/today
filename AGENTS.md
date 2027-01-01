@@ -12,7 +12,7 @@ them here.
 pages, and each service is a package in `internal/integrations`, registered once in `integrations.go`. What services
 have in common is in `internal/integration`; `web` finds what one can do by the small interfaces there, never by
 importing it. `cmd/measure` tests ranking on a copy of the database, by hand. `internal/apptest` runs the whole app against made-up services for tests. `tests/` runs the scripts in `static/`
-against a made-up page.
+against a made-up page. `koreader/` has the KOReader plugin, and its tests, which run inside KOReader.
 
 ## Invariants
 
