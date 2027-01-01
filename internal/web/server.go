@@ -57,9 +57,13 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("/api/", answer(func(*http.Request) (any, error) { return nil, sql.ErrNoRows }))
 	mux.HandleFunc("/api/briefing", answer(s.briefingJSON))
+	mux.HandleFunc("/api/item", answer(s.threadJSON))
 	mux.HandleFunc("/api/queue", answer(s.queueJSON))
+	mux.HandleFunc("/api/r/{sub}/comments/{id}/{rest...}", answer(s.threadJSON))
 	mux.HandleFunc("/api/saved", answer(s.savedJSON))
 	mux.HandleFunc("/api/search", answer(s.searchJSON))
+	mux.HandleFunc("/api/stories", answer(s.storiesJSON))
+	mux.HandleFunc("/api/subreddits", answer(s.subredditsJSON))
 	if s.registry.Has(integration.BookOrbit) {
 		mux.HandleFunc("GET /books", s.today(view{Source: "book"}))
 		mux.HandleFunc("GET /books/{sub}", s.today(view{Source: "book"}))
@@ -98,6 +102,7 @@ func (s *server) handler(files fs.FS, hashes map[string]string) http.Handler {
 	mux.HandleFunc("POST /item/{id}/rating", s.rate)
 	mux.HandleFunc("POST /item/{id}/read", s.mark(s.store.Read))
 	mux.HandleFunc("POST /item/{id}/skip", s.mark(s.store.Skip))
+	mux.HandleFunc("POST /item/{id}/unread", s.mark(s.store.MarkUnread))
 	mux.HandleFunc("POST /item/{id}/unskip", s.mark(s.store.Unskip))
 	mux.HandleFunc("POST /item/{id}/watch", s.watch)
 	if s.registry.Has(integration.Karakeep) {

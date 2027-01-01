@@ -155,6 +155,18 @@ func (v view) tops() []string {
 	return nil
 }
 
+// periods are the lengths of time the view's page offers, each with its label.
+func (v view) periods() []string {
+	if v.Source != "reddit" {
+		return nil
+	}
+	periods := []string{"Day", ""}
+	for _, p := range longer {
+		periods = append(periods, p.label, p.name)
+	}
+	return periods
+}
+
 // progresses are the filters by how far the reader is that the view's page offers, each with its label.
 func (v view) progresses() []string {
 	switch {
@@ -217,15 +229,8 @@ func barOf(groups ...choices) *bar {
 
 // bar is the page's, or nil when there is nothing to choose.
 func (v view) bar() *bar {
-	var periods []string
-	if v.Source == "reddit" {
-		periods = []string{"Day", ""}
-		for _, p := range longer {
-			periods = append(periods, p.label, p.name)
-		}
-	}
 	return barOf(
-		choices{Name: "period", Label: "Period", Options: v.options("period", v.Period, periods...)},
+		choices{Name: "period", Label: "Period", Options: v.options("period", v.Period, v.periods()...)},
 		choices{Name: "sort", Label: "Sort", Options: v.options("sort", v.Sort, v.sorts()...)},
 		choices{Name: "filter", Label: "Filter", Options: v.options("top", v.Top, v.tops()...)},
 		choices{Name: "filter", Label: "Filter", Options: v.options("progress", v.Progress, v.progresses()...)},

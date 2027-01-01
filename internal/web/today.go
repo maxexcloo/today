@@ -21,6 +21,92 @@ var longer = []struct{ name, label, title string }{
 	{"week", "Week", "This Week"}, {"month", "Month", "This Month"}, {"year", "Year", "This Year"}, {"all", "All Time", "All Time"},
 }
 
+// periodTitle is the heading of the view's longer period, or "" when it has none.
+func (v view) periodTitle() string {
+	for _, p := range longer {
+		if p.name == v.Period {
+			return p.title
+		}
+	}
+	return ""
+}
+
+// parseDay reads a day from an address.
+func parseDay(day string) (time.Time, error) {
+	parsed, err := time.ParseInLocation(time.DateOnly, day, time.Local)
+	if err != nil {
+		return time.Time{}, badRequest("Choose a day such as 2026-01-31")
+	}
+	return parsed, nil
+}
+
+// dated is what a page that goes by day, or by a longer period, holds.
+type dated struct {
+	groups        []group
+	held, matched bool   // Whether there is anything here, and anything the filter keeps, read or not.
+	next          string // The next earlier day with anything, or "".
+}
+
+// dated gives a view's longer period, or the two days up to the last, with a line where the reader was up to when they
+// visited unless that is zero.
+func (s *server) dated(ctx context.Context, v view, last, visited time.Time) (d dated, err error) {
+	add := func(heading string, items []store.Item) {
+		likely, unlikely := v.choose(items)
+		d.held, d.matched = d.held || len(items) > 0, d.matched || len(likely)+len(unlikely) > 0
+		likely, unlikely = v.hide(likely), v.hide(unlikely)
+		shown := []group{{day: heading, Cards: cards(likely, 1)}, {day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)}}
+		if v.Source == "hn" {
+			tiers := tiers(items)
+			for _, g := range shown {
+				for n := range g.Cards {
+					g.Cards[n].Tier = tiers[g.Cards[n].ID]
+				}
+			}
+		}
+		if v.newest() {
+			shown = slices.Concat(since(shown[0], visited, len(d.groups) > 0), shown[1:])
+		}
+		d.groups = append(d.groups, shown...)
+	}
+	if v.Period != "" {
+		items, err := s.store.InPeriod(ctx, v.Source, v.Sub, v.Period)
+		if err != nil {
+			return d, err
+		}
+		add(v.periodTitle(), items)
+		return d, nil
+	}
+	newest := last
+	if v.Progress != "" && v.Day == "" { // Which few of the last days may have any of.
+		day, any, err := s.store.Before(ctx, v.Source, v.Sub, v.Progress, v.Unread, last.AddDate(0, 0, 1))
+		if err != nil {
+			return d, err
+		}
+		if any {
+			newest = store.Midnight(day)
+		}
+	}
+	for n := range 2 {
+		start := newest.AddDate(0, 0, -n)
+		items, err := s.store.Between(ctx, v.Source, v.Sub, v.Progress, start, start.AddDate(0, 0, 1))
+		if err != nil {
+			return d, err
+		}
+		add(v.heading(start), items)
+	}
+	d.next, err = s.earlier(ctx, v, newest.AddDate(0, 0, -1))
+	return d, err
+}
+
+// earlier is the last day before a time with anything of the view's, or "". Days without are skipped.
+func (s *server) earlier(ctx context.Context, v view, end time.Time) (string, error) {
+	day, any, err := s.store.Before(ctx, v.Source, v.Sub, v.Progress, v.Unread, end)
+	if !any {
+		return "", err
+	}
+	return day.Format(time.DateOnly), err
+}
+
 // today shows the page a view names, with the rest of its choices from the address.
 func (s *server) today(v view) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { s.show(w, r, v) }
@@ -52,13 +138,7 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 			return
 		}
 	}
-	title := ""
-	for _, p := range longer {
-		if p.name == v.Period {
-			title = p.title
-		}
-	}
-	if title == "" {
+	if v.periodTitle() == "" {
 		v.Period = ""
 	}
 	if v.Period != "" || v.across() {
@@ -66,12 +146,10 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	last := store.Midnight(time.Now())
 	if v.Day != "" {
-		parsed, err := time.ParseInLocation(time.DateOnly, v.Day, time.Local)
-		if err != nil {
-			http.Error(w, "Choose a day such as 2026-01-31", http.StatusBadRequest)
+		if last, err = parseDay(v.Day); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		last = parsed
 	}
 
 	lists, err := s.lists(r.Context())
@@ -197,51 +275,11 @@ func (s *server) show(w http.ResponseWriter, r *http.Request, v view) {
 				break
 			}
 		}
-		add := func(heading string, items []store.Item, err error) error {
-			if err != nil {
-				return err
-			}
-			likely, unlikely := v.choose(items)
-			held, matched = held || len(items) > 0, matched || len(likely)+len(unlikely) > 0
-			likely, unlikely = v.hide(likely), v.hide(unlikely)
-			shown := []group{{day: heading, Cards: cards(likely, 1)}, {day: heading, Unlikely: true, Cards: cards(unlikely, len(likely)+1)}}
-			if v.Source == "hn" {
-				tiers := tiers(items)
-				for _, g := range shown {
-					for n := range g.Cards {
-						g.Cards[n].Tier = tiers[g.Cards[n].ID]
-					}
-				}
-			}
-			if v.newest() {
-				shown = slices.Concat(since(shown[0], visited, len(groups) > 0), shown[1:])
-			}
-			groups = append(groups, shown...)
-			return nil
-		}
-		if v.Period != "" {
-			items, failed := s.store.InPeriod(r.Context(), v.Source, v.Sub, v.Period)
-			err = add(title, items, failed)
-		} else {
-			newest := last
-			if v.Progress != "" && v.Day == "" { // Which few of the last days may have any of.
-				if day, any, failed := s.store.Before(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, last.AddDate(0, 0, 1)); failed != nil {
-					err = failed
-				} else if any {
-					newest = store.Midnight(day)
-				}
-			}
-			for n := range 2 {
-				start := newest.AddDate(0, 0, -n)
-				items, failed := s.store.Between(r.Context(), v.Source, v.Sub, v.Progress, start, start.AddDate(0, 0, 1))
-				err = cmp.Or(err, add(v.heading(start), items, failed))
-			}
-			if err == nil { // Days without anything are skipped.
-				var next time.Time
-				var any bool
-				if next, any, err = s.store.Before(r.Context(), v.Source, v.Sub, v.Progress, v.Unread, newest.AddDate(0, 0, -1)); any {
-					older = v.With("day", next.Format(time.DateOnly))
-				}
+		var shown dated
+		if shown, err = s.dated(r.Context(), v, last, visited); err == nil {
+			groups, held, matched = shown.groups, shown.held, shown.matched
+			if shown.next != "" {
+				older = v.With("day", shown.next)
 			}
 		}
 	}
@@ -532,23 +570,9 @@ func (s *server) file(ctx context.Context, groups []group, lists []store.List, s
 	if err := s.nameChannels(ctx, groups); err != nil {
 		return err
 	}
-	var urls []string
-	for _, g := range groups {
-		for _, c := range g.Cards {
-			urls = append(urls, c.URL)
-		}
-	}
-	kept, err := s.store.Kept(ctx, urls...)
+	urls, err := s.markKept(ctx, groups)
 	if err != nil {
 		return err
-	}
-	for _, g := range groups {
-		for n := range g.Cards {
-			c := &g.Cards[n]
-			if c.Held, c.Kept = kept[c.URL]; c.Source == "podcast" {
-				c.Held, c.Kept = false, c.Bookmarked != 0 // Its star is in Pocket Casts, whatever Karakeep has.
-			}
-		}
 	}
 	connected := s.registry.Connected(ctx, integration.YouTube)
 	for _, g := range groups {
@@ -591,6 +615,28 @@ func (s *server) file(ctx context.Context, groups []group, lists []store.List, s
 		}
 	}
 	return nil
+}
+
+// markKept gives cards whether they are saved, and is all of their addresses.
+func (s *server) markKept(ctx context.Context, groups []group) (urls []string, err error) {
+	for _, g := range groups {
+		for _, c := range g.Cards {
+			urls = append(urls, c.URL)
+		}
+	}
+	kept, err := s.store.Kept(ctx, urls...)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		for n := range g.Cards {
+			c := &g.Cards[n]
+			if c.Held, c.Kept = kept[c.URL]; c.Source == "podcast" {
+				c.Held, c.Kept = false, c.Bookmarked != 0 // Its star is in Pocket Casts, whatever Karakeep has.
+			}
+		}
+	}
+	return urls, nil
 }
 
 // number gives saved threads the comments and points of their stories, where those are known.

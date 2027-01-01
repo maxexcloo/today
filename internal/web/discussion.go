@@ -18,7 +18,7 @@ const minComments = 10 // Fewer than these are quicker read than summarised.
 var threadWait = 10 * time.Second // How long the page waits for comments before it shows without them.
 
 // discussed is the item whose comments an address is for, with the original thread's address when
-// that is in the same form.
+// that is in the same form. One that is only a bookmark in Karakeep has no ID.
 func (s *server) discussed(r *http.Request) (i store.Item, original string, err error) {
 	id := r.PathValue("id")
 	switch {
@@ -66,6 +66,12 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 	if done {
 		return
 	}
+	if i.ID == 0 { // Only a bookmark in Karakeep so far.
+		if i, err = s.store.Keep(r.Context(), i); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	var discussion integration.Thread
 	failed := false
 	if discussion, err = s.thread(r.Context(), i); err != nil {
@@ -82,8 +88,7 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query()
 	summary := ""
-	assistant, ok := integration.Find[integration.Assistant](s.registry, integration.AI)
-	summarisable := ok && discussion.Count() >= minComments
+	assistant, summarisable := s.summariser(discussion)
 	if summarisable {
 		summary, err = assistant.Summary(r.Context(), i, discussion)
 		if err == nil && summary == "" && query.Get("summary") == "1" {
@@ -114,6 +119,12 @@ func (s *server) discussion(w http.ResponseWriter, r *http.Request) {
 		"Replies": remarks(discussion.Replies, 0), "Comments": max(i.Comments, discussion.Count()), "Failed": failed, "Item": shown[0].Cards[0], "Look": look, "Places": places, "Summarisable": summarisable, "Summarise": "?" + query.Encode(),
 		"Summary": summary, "SummaryFailed": summaryFailed, "Thread": discussion, "Title": story{i}.Headline() + " · Today",
 	})
+}
+
+// summariser is what summarises a thread, when one is set up and there is enough to summarise.
+func (s *server) summariser(t integration.Thread) (integration.Assistant, bool) {
+	assistant, ok := integration.Find[integration.Assistant](s.registry, integration.AI)
+	return assistant, ok && t.Count() >= minComments
 }
 
 // remark is a comment as the page shows it.

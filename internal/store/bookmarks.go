@@ -360,5 +360,5 @@ func (s *Store) SavedThread(ctx context.Context, id string, karakeep bool) (Item
 	if held == "" {
 		return Item{}, sql.ErrNoRows
 	}
-	return s.EntryItem(ctx, held, "karakeep")
+	return s.EntryOf(ctx, held, "karakeep")
 }
